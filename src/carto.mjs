@@ -44,7 +44,7 @@
           if (!E) {
             const p = fwd ? a : b, q = fwd ? b : a, pts = [p];
             if (rim(p, q)) pts.push(q); else split(p, q, 5, 0.085, pts);
-            E = { pts, regions: [], rim: rim(p, q) }; edges.set(k, E);
+            E = { pts: ctSmooth(pts, 2, false), regions: [], rim: rim(p, q) }; edges.set(k, E);
           }
           E.regions.push(id);
           const seg = fwd ? E.pts : E.pts.slice().reverse();
@@ -135,33 +135,36 @@
 
     // Label placement: every mark and every word reserves its box; a name that
     // cannot find clear ground is left off rather than stacked on another.
+    // `within` narrows one call to a smaller frame, such as the part of the map in view.
     function ctPlacer(bounds) {
       const boxes = [];
-      const hit = (b) => b[0] < bounds[0] || b[1] < bounds[1] || b[2] > bounds[2] || b[3] > bounds[3] ||
+      const hit = (b, F) => b[0] < F[0] || b[1] < F[1] || b[2] > F[2] || b[3] > F[3] ||
         boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
       return {
         reserve: (x0, y0, x1, y1) => boxes.push([x0, y0, x1, y1]),
         // a point label: right of the mark first, then the other conventional seats
-        point: (x, y, r, w, h, below) => {
+        point: (x, y, r, w, h, below, within) => {
           const g = r + h * 0.22, m = h * 0.32, t = h + (below || 0);
           const seats = [[x + g, y + m, "start"], [x - g, y + m, "end"], [x, y - g - h * 0.1, "middle"], [x, y + g + h * 0.72, "middle"],
             [x + g * 0.8, y - g * 0.6, "start"], [x + g * 0.8, y + g * 0.6 + h * 0.6, "start"], [x - g * 0.8, y - g * 0.6, "end"], [x - g * 0.8, y + g * 0.6 + h * 0.6, "end"]];
           for (const [sx, sy, anchor] of seats) {
             const x0 = anchor === "start" ? sx : anchor === "end" ? sx - w : sx - w / 2;
             const b = [x0, sy - h * 0.78, x0 + w, sy - h * 0.78 + t];
-            if (!hit(b)) { boxes.push(b); return { x: sx, y: sy, anchor }; }
+            if (!hit(b, within || bounds)) { boxes.push(b); return { x: sx, y: sy, anchor }; }
           }
           return null;
         },
         // a line label: slide along until the whole run is clear and nearly straight
-        along: (pts, w, h, straight) => {
+        along: (pts, w, h, straight, within) => {
           const L = ctLen(pts); if (L < w * 1.04) return null;
           const tries = [0.5, 0.45, 0.55, 0.4, 0.6, 0.35, 0.65, 0.3, 0.7, 0.25, 0.75, 0.2, 0.8, 0.15, 0.85, 0.1, 0.9];
+          // a close view holds a short piece of a long line, so look for it in finer steps
+          if (within) for (let c = 0.025; c < 1; c += 0.025) tries.push(c);
           for (const c of tries) {
             const s = ctStretch(pts, L * c - w / 2, L * c + w / 2); if (!s) continue;
             const chord = Math.hypot(s[9][0] - s[0][0], s[9][1] - s[0][1]); if (chord < w * (straight || 0.95)) continue;
             const bs = s.map(p => [p[0] - h * 0.5, p[1] - h * 1.1, p[0] + h * 0.5, p[1] + h * 0.3]);
-            if (bs.some(hit)) continue;
+            if (bs.some(b => hit(b, within || bounds))) continue;
             boxes.push(...bs); return s;
           }
           return null;

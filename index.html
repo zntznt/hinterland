@@ -776,7 +776,7 @@
   #sheetDek { font:400 15px/1.25 var(--sans); color:var(--muted); margin-top:3px; }
   .sheet-tools { display:flex; flex-direction:column; align-items:flex-end; gap:6px; flex:none; font-size:13.5px; }
   .map-frame { position:relative; aspect-ratio:16/10; overflow:hidden; background:#bcd9e4; outline:1px solid var(--ink); }
-  #relief { position:absolute; display:block; }
+  #relief, #reliefZoom { position:absolute; display:block; }
   #stage { position:absolute; inset:0; }
   #stage svg { position:absolute; inset:0; display:block; width:100%; height:100%; cursor:crosshair; touch-action:none; }
   .sheet-foot { display:flex; align-items:flex-start; min-height:50px; padding-top:9px; gap:24px; }
@@ -1108,6 +1108,7 @@
       </div>
       <div class="map-frame">
         <canvas id="relief" aria-hidden="true"></canvas>
+        <canvas id="reliefZoom" aria-hidden="true"></canvas>
         <div id="stage"></div>
         <div class="hud-zoom">
           <button type="button" id="camZoomIn" title="Zoom in (+)" aria-label="Zoom in">+</button>
@@ -12999,17 +13000,50 @@
       }
       return h;
     }
-    function rlResize(f, W, H, W2, H2) {
-      const o = new Float32Array(W2 * H2), sx = W / W2, sy = H / H2;
-      for (let y = 0; y < H2; y++) {
-        const v = Math.max(0, Math.min(H - 1.001, (y + 0.5) * sy - 0.5)), y0 = v | 0, fy0 = v - y0;
-        for (let x = 0; x < W2; x++) {
-          const u = Math.max(0, Math.min(W - 1.001, (x + 0.5) * sx - 0.5)), x0 = u | 0, fx = u - x0, i = y0 * W + x0;
-          const a = f[i] + (f[i + 1] - f[i]) * fx, b = f[i + W] + (f[i + W + 1] - f[i + W]) * fx;
-          o[y * W2 + x] = a + (b - a) * fy0;
+    // `win` = [x, y, w, h] of the source to cover, in 0..1 (default: all of it).
+    // Cubic, because light reads slope: linear steps would show as facets.
+    function rlResize(f, W, H, W2, H2, win) {
+      const [vx, vy, vw, vh] = win || [0, 0, 1, 1], o = new Float32Array(W2 * H2);
+      const taps = (n, m, from, span) => { // four neighbours and weights per output sample
+        const at = new Int32Array(m * 4), wt = new Float32Array(m * 4);
+        for (let k = 0; k < m; k++) {
+          const u = Math.max(0, Math.min(n - 1, (from + (k + 0.5) / m * span) * n - 0.5)), i = Math.floor(u), t = u - i, t2 = t * t, t3 = t2 * t;
+          for (let q = 0; q < 4; q++) at[k * 4 + q] = Math.max(0, Math.min(n - 1, i - 1 + q));
+          wt[k * 4] = (-t3 + 2 * t2 - t) / 2; wt[k * 4 + 1] = (3 * t3 - 5 * t2 + 2) / 2; wt[k * 4 + 2] = (-3 * t3 + 4 * t2 + t) / 2; wt[k * 4 + 3] = (t3 - t2) / 2;
         }
+        return [at, wt];
+      };
+      const [ax, wx] = taps(W, W2, vx, vw), [ay, wy] = taps(H, H2, vy, vh);
+      const r0 = ay[0], r1 = ay[H2 * 4 - 1], mid = new Float32Array((r1 - r0 + 1) * W2);
+      for (let y = r0; y <= r1; y++) for (let x = 0, k = 0; x < W2; x++, k += 4)
+        mid[(y - r0) * W2 + x] = f[y * W + ax[k]] * wx[k] + f[y * W + ax[k + 1]] * wx[k + 1] + f[y * W + ax[k + 2]] * wx[k + 2] + f[y * W + ax[k + 3]] * wx[k + 3];
+      for (let y = 0, k = 0; y < H2; y++, k += 4) {
+        const a = (ay[k] - r0) * W2, b = (ay[k + 1] - r0) * W2, c = (ay[k + 2] - r0) * W2, d = (ay[k + 3] - r0) * W2;
+        for (let x = 0; x < W2; x++) o[y * W2 + x] = mid[a + x] * wy[k] + mid[b + x] * wy[k + 1] + mid[c + x] * wy[k + 2] + mid[d + x] * wy[k + 3];
       }
       return o;
+    }
+
+    // Gullies finer than the terrain grid, for a closer look: waves laid across the
+    // fall line, so they run downhill and branch as they shrink. A function of world
+    // position alone, so ground looks the same however you came to it. Each octave
+    // fades in only once `px` (world units per pixel) is fine enough to draw it.
+    function rlGully(x, y, gx, gy, px) {
+      let e = 0, amp = 1, dx = -gy, dy = gx;
+      for (let oct = 0, len = 15; oct < 3; oct++, len *= 0.5, amp *= 0.5) {
+        const seen = 1 - rlSmooth(len / 26, len / 13, px); if (seen <= 0) break;
+        const u = x / len + oct * 17.3, v = y / len + oct * 9.1, iu = Math.floor(u), iv = Math.floor(v), fu = u - iu, fv = v - iv;
+        let sum = 0, wt = 0, sx = 0;
+        for (let j = -1; j <= 2; j++) for (let i = -1; i <= 2; i++) {
+          let q = Math.imul(iu + i, 374761393) + Math.imul(iv + j, 668265263) | 0; q = Math.imul(q ^ (q >>> 13), 1274126177); q ^= q >>> 16;
+          const a = fu - i + (q & 255) / 510, b = fv - j + (q >>> 8 & 255) / 510, w = 1 - (a * a + b * b) / 1.6;
+          if (w <= 0) continue;
+          const ph = (a * dx + b * dy) * 6.283, ww = w * w; sum += Math.cos(ph) * ww; sx += Math.sin(ph) * ww; wt += ww;
+        }
+        e += amp * seen * sum / wt;
+        const k = -0.7 * sx / wt, ox = dx; dx += k * -dy; dy += k * ox; // the next octave branches off this one
+      }
+      return e;
     }
 
     // Build the terrain. `src`:
@@ -13098,14 +13132,15 @@
     const RL_LAND = { grassland: [205, 212, 160], forest: [150, 178, 130], steppe: [226, 218, 178], badland: [228, 206, 170], moor: [192, 192, 158], marsh: [170, 198, 166], alpine: [208, 204, 194] };
     const RL_ROCK = [176, 164, 150], RL_SNOW = [250, 250, 250];
 
-    // Light and colour. Returns two opaque RGBA buffers at the requested size:
-    // `land` (full colour, or neutral grey 128 = flat when opts.neutral) and `sea`.
-    // The caller clips them against the vector coast, so the shoreline stays crisp.
-    function shadeRelief(R, sites, OW, OH, neutral) {
-      const { W, H, noise } = R, N = OW * OH, WX0 = W * R.cell;
-      const h = rlResize(R.h, W, H, OW, OH), px = WX0 / OW; // world units per output pixel
+    // the slow, resolution-free fields behind the shading, worked out once per terrain
+    function rlFields(R, sites) {
+      if (R.fields) return R.fields;
+      const { W, H, noise } = R, WX0 = W * R.cell;
       // broad blur = the surrounding ground; height above it lights ridges, below it fills valleys
       const wide = R.h.slice(); rlBlur(wide, W, H, 7);
+      const near = R.h.slice(); rlBlur(near, W, H, 2); // the fall line, for the fine gullies
+      const gx = new Float32Array(W * H), gy = new Float32Array(W * H);
+      for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; gx[i] = (near[i + 1] - near[i - 1]) * 31; gy[i] = (near[i + W] - near[i - W]) * 31; }
       // climate, melted across the cell borders so no polygon shows through
       const cw = 200, ch = 125, bio = [0, 1, 2, 3].map(() => new Float32Array(cw * ch));
       for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
@@ -13116,15 +13151,42 @@
         bio[0][i] = c[0]; bio[1][i] = c[1]; bio[2][i] = c[2]; bio[3][i] = b && b.biome === "forest" ? 1 : 0;
       }
       bio.forEach(f => rlBlur(f, cw, ch, 4));
-      const [BR, BG, BB, BF] = bio.map(f => rlResize(f, cw, ch, OW, OH));
-      const WD = rlResize(wide, W, H, OW, OH);
+      const dry = Uint8Array.from(R.water, v => v ? 0 : 1);
+      const D = rlDistance(dry, W, H).d; for (let i = 0; i < D.length; i++) D[i] = Math.min(D[i], 400);
+      return R.fields = { wide, gx, gy, cw, ch, bio, off: rlBlur(D, W, H, 1) };
+    }
+
+    // Light and colour, as an opaque RGBA buffer of OW x OH: full colour, or neutral
+    // grey (128 = flat) when `neutral`. `view` = {x, y, w, h} in world units, default
+    // the whole map. The caller clips land against sea on the vector coast, so the
+    // shoreline stays crisp.
+    function shadeRelief(R, sites, OW, OH, neutral, view) {
+      const { W, H, noise } = R, F = rlFields(R, sites), N = OW * OH, WX0 = W * R.cell, WY0 = H * R.cell;
+      const V = view || { x: 0, y: 0, w: WX0, h: WY0 }, px = V.w / OW, win = [V.x / WX0, V.y / WY0, V.w / WX0, V.h / WY0];
+      // heights carry a one-pixel rim, so a map shaded in strips has no seams
+      const PW = OW + 2, PH = OH + 2, h = rlResize(R.h, W, H, PW, PH, [(V.x - px) / WX0, (V.y - px) / WY0, (V.w + 2 * px) / WX0, (V.h + 2 * px) / WY0]);
+      if (px < 1.1) { // closer than the terrain grid can show: grow the gullies
+        const pw = [(V.x - px) / WX0, (V.y - px) / WY0, (V.w + 2 * px) / WX0, (V.h + 2 * px) / WY0];
+        const GX = rlResize(F.gx, W, H, PW, PH, pw), GY = rlResize(F.gy, W, H, PW, PH, pw);
+        for (let i = 0; i < h.length; i++) {
+          const m = Math.hypot(GX[i], GY[i]), a = rlSmooth(0.10, 0.9, m); if (a < 0.02) continue;
+          const wx = V.x + (i % PW - 0.5) * px, wy = V.y + (((i / PW) | 0) - 0.5) * px;
+          // uneven on purpose: some faces are cut deep, some stand as bare rock, and none runs straight
+          const cut = rlSmooth(-0.55, 0.6, noise(wx * 0.021 + 9, wy * 0.021)), bend = 0.9 * noise(wx * 0.06, wy * 0.06 + 40), k = 1.05 / m;
+          const ux = (GX[i] - bend * GY[i]) * k, uy = (GY[i] + bend * GX[i]) * k; // direction only; steepness sets the depth
+          h[i] += a * 0.0115 * (0.3 + 0.7 * cut) * rlGully(wx + 2.5 * noise(wx * 0.11, wy * 0.11), wy + 2.5 * noise(wx * 0.11 + 7, wy * 0.11), ux, uy, px);
+          for (let f = 0.16, q = 0.0052; f < 2.6 && f * px < 0.16; f *= 2.1, q *= 0.46) h[i] += a * q * (1 - 0.5 * cut) * (0.5 - Math.abs(noise(wx * f + 3, wy * f))) * (1 - rlSmooth(0.07, 0.16, f * px)); // crags
+        }
+      }
+      const [BR, BG, BB, BF] = F.bio.map(f => rlResize(f, F.cw, F.ch, OW, OH, win));
+      const WD = rlResize(F.wide, W, H, OW, OH, win);
       const land = new Uint8ClampedArray(N * 4);
       const Z = 62 / px, L1 = [-0.60, -0.60, 0.53], L2 = [-0.95, 0.10, 0.30], L3 = [0.05, -0.95, 0.30]; // NW sun, W and N fill
       const flat = 0.66 * L1[2] + 0.17 * L2[2] + 0.17 * L3[2];
       for (let y = 0; y < OH; y++) for (let x = 0; x < OW; x++) {
-        const i = y * OW + x, xm = x ? i - 1 : i, xp = x < OW - 1 ? i + 1 : i, ym = y ? i - OW : i, yp = y < OH - 1 ? i + OW : i;
-        const e = h[i], wv = x * px, wu = y * px;
-        let gx = (h[xp] - h[xm]) * Z, gy = (h[yp] - h[ym]) * Z;
+        const i = y * OW + x, c = (y + 1) * PW + x + 1;
+        const e = h[c], wv = V.x + x * px, wu = V.y + y * px;
+        let gx = (h[c + 1] - h[c - 1]) * Z, gy = (h[c + PW] - h[c - PW]) * Z;
         const fo = BF[i] * (1 - rlSmooth(0.38, 0.6, e));
         if (fo > 0.05) { // canopy: a fine nap that only shows where trees stand
           const q = 0.30 * fo * rlSmooth(0.35, 0.75, fo + 0.35 * noise(wv * 0.02, wu * 0.02));
@@ -13150,14 +13212,12 @@
       }
       return land;
     }
-    function shadeSea(R, OW, OH) {
-      const { W, H, noise } = R, N = OW * OH, px = W * R.cell / OW;
-      const dry = Uint8Array.from(R.water, v => v ? 0 : 1);
-      const D = rlDistance(dry, W, H).d; for (let i = 0; i < D.length; i++) D[i] = Math.min(D[i], 400);
-      const d = rlResize(rlBlur(D, W, H, 1), W, H, OW, OH), sea = new Uint8ClampedArray(N * 4);
+    function shadeSea(R, sites, OW, OH, view) {
+      const { W, H, noise } = R, N = OW * OH, WX0 = W * R.cell, WY0 = H * R.cell, V = view || { x: 0, y: 0, w: WX0, h: WY0 }, px = V.w / OW;
+      const d = rlResize(rlFields(R, sites).off, W, H, OW, OH, [V.x / WX0, V.y / WY0, V.w / WX0, V.h / WY0]), sea = new Uint8ClampedArray(N * 4);
       const T = [[214, 233, 238], [190, 219, 230], [166, 204, 220], [146, 189, 209], [130, 175, 199]]; // shelf to deep
       for (let i = 0; i < N; i++) {
-        const x = (i % OW) * px, y = ((i / OW) | 0) * px;
+        const x = V.x + (i % OW) * px, y = V.y + ((i / OW) | 0) * px;
         const z = d[i] * R.cell * (1 + 0.30 * noise(x * 0.012, y * 0.012)) + 5 * noise(x * 0.04, y * 0.04);
         // stepped tints with softened risers: the printed bathymetry convention
         let q = rlSmooth(4, 13, z) + rlSmooth(27, 33, z) + rlSmooth(62, 70, z) + rlSmooth(118, 130, z);
@@ -13209,7 +13269,7 @@
           if (!E) {
             const p = fwd ? a : b, q = fwd ? b : a, pts = [p];
             if (rim(p, q)) pts.push(q); else split(p, q, 5, 0.085, pts);
-            E = { pts, regions: [], rim: rim(p, q) }; edges.set(k, E);
+            E = { pts: ctSmooth(pts, 2, false), regions: [], rim: rim(p, q) }; edges.set(k, E);
           }
           E.regions.push(id);
           const seg = fwd ? E.pts : E.pts.slice().reverse();
@@ -13300,33 +13360,36 @@
 
     // Label placement: every mark and every word reserves its box; a name that
     // cannot find clear ground is left off rather than stacked on another.
+    // `within` narrows one call to a smaller frame, such as the part of the map in view.
     function ctPlacer(bounds) {
       const boxes = [];
-      const hit = (b) => b[0] < bounds[0] || b[1] < bounds[1] || b[2] > bounds[2] || b[3] > bounds[3] ||
+      const hit = (b, F) => b[0] < F[0] || b[1] < F[1] || b[2] > F[2] || b[3] > F[3] ||
         boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
       return {
         reserve: (x0, y0, x1, y1) => boxes.push([x0, y0, x1, y1]),
         // a point label: right of the mark first, then the other conventional seats
-        point: (x, y, r, w, h, below) => {
+        point: (x, y, r, w, h, below, within) => {
           const g = r + h * 0.22, m = h * 0.32, t = h + (below || 0);
           const seats = [[x + g, y + m, "start"], [x - g, y + m, "end"], [x, y - g - h * 0.1, "middle"], [x, y + g + h * 0.72, "middle"],
             [x + g * 0.8, y - g * 0.6, "start"], [x + g * 0.8, y + g * 0.6 + h * 0.6, "start"], [x - g * 0.8, y - g * 0.6, "end"], [x - g * 0.8, y + g * 0.6 + h * 0.6, "end"]];
           for (const [sx, sy, anchor] of seats) {
             const x0 = anchor === "start" ? sx : anchor === "end" ? sx - w : sx - w / 2;
             const b = [x0, sy - h * 0.78, x0 + w, sy - h * 0.78 + t];
-            if (!hit(b)) { boxes.push(b); return { x: sx, y: sy, anchor }; }
+            if (!hit(b, within || bounds)) { boxes.push(b); return { x: sx, y: sy, anchor }; }
           }
           return null;
         },
         // a line label: slide along until the whole run is clear and nearly straight
-        along: (pts, w, h, straight) => {
+        along: (pts, w, h, straight, within) => {
           const L = ctLen(pts); if (L < w * 1.04) return null;
           const tries = [0.5, 0.45, 0.55, 0.4, 0.6, 0.35, 0.65, 0.3, 0.7, 0.25, 0.75, 0.2, 0.8, 0.15, 0.85, 0.1, 0.9];
+          // a close view holds a short piece of a long line, so look for it in finer steps
+          if (within) for (let c = 0.025; c < 1; c += 0.025) tries.push(c);
           for (const c of tries) {
             const s = ctStretch(pts, L * c - w / 2, L * c + w / 2); if (!s) continue;
             const chord = Math.hypot(s[9][0] - s[0][0], s[9][1] - s[0][1]); if (chord < w * (straight || 0.95)) continue;
             const bs = s.map(p => [p[0] - h * 0.5, p[1] - h * 1.1, p[0] + h * 0.5, p[1] + h * 0.3]);
-            if (bs.some(hit)) continue;
+            if (bs.some(b => hit(b, within || bounds))) continue;
             boxes.push(...bs); return s;
           }
           return null;
@@ -13719,48 +13782,82 @@
       }
       return p;
     }
-    function rasterOf(buf) {
-      const cv = document.createElement("canvas"); cv.width = RELIEF_W; cv.height = RELIEF_H;
-      cv.getContext("2d").putImageData(new ImageData(buf, RELIEF_W, RELIEF_H), 0, 0);
-      return cv;
-    }
+    function rasterOf(w, h) { const cv = document.createElement("canvas"); cv.width = w; cv.height = h; return cv; }
+    function shadeInto(cv, y, rows, buf) { cv.getContext("2d").putImageData(new ImageData(buf, cv.width, rows), 0, y); return cv; }
     // Atlas: the lit land. Data: the lens colours with neutral relief over them
     // (hard-light, where flat ground is mid-grey and leaves the colour untouched,
     // so a cell on a plain matches its legend swatch exactly).
-    function paintBase(atlas, fillOf) {
-      const cv = document.getElementById("relief");
-      if (!cv || !HAS_CANVAS) return false;
-      const live = !!(cart && cart.R);
-      cv.style.display = live ? "" : "none";
-      if (!live) return false;
-      if (cv.width !== RELIEF_W) { cv.width = RELIEF_W; cv.height = RELIEF_H; }
-      const g = cv.getContext("2d"), k = RELIEF_W / WX;
-      cart.sea = cart.sea || rasterOf(shadeSea(cart.R, RELIEF_W, RELIEF_H));
-      g.globalCompositeOperation = "source-over"; g.globalAlpha = 1;
-      if (atlas) {
-        cart.land = cart.land || rasterOf(shadeRelief(cart.R, cart.sites, RELIEF_W, RELIEF_H, false));
-        g.drawImage(cart.land, 0, 0);
-      } else {
-        cart.grey = cart.grey || rasterOf(shadeRelief(cart.R, cart.sites, RELIEF_W, RELIEF_H, true));
+    // `T` is a shaded view of the world: { x, y, w, h, land | grey, sea }.
+    function composeBase(cv, T, atlas, fillOf) {
+      const shade = atlas ? T.land : T.grey, g = cv.getContext("2d"), k = shade.width / T.w;
+      if (cv.width !== shade.width || cv.height !== shade.height) { cv.width = shade.width; cv.height = shade.height; }
+      const world = () => g.setTransform(k, 0, 0, k, -T.x * k, -T.y * k), pixels = () => g.setTransform(1, 0, 0, 1, 0, 0);
+      if (atlas) g.drawImage(shade, 0, 0);
+      else {
         cart.cellP = cart.cellP || cart.cellD.map(d => new Path2D(d));
-        g.save(); g.scale(k, k); g.lineWidth = 1.6; g.lineJoin = "round";
+        world(); g.lineWidth = 1.6; g.lineJoin = "round";
         cart.cellP.forEach((p, i) => { g.fillStyle = g.strokeStyle = fillOf(i); g.fill(p); g.stroke(p); });
-        g.restore();
-        g.globalCompositeOperation = "hard-light"; g.globalAlpha = 0.44;
-        g.drawImage(cart.grey, 0, 0);
+        pixels(); g.globalCompositeOperation = "hard-light"; g.globalAlpha = 0.44;
+        g.drawImage(shade, 0, 0);
         g.globalCompositeOperation = "source-over"; g.globalAlpha = 1;
       }
       if (cart.waterD) {
-        g.save(); g.scale(k, k); g.clip(new Path2D(cart.waterD), "evenodd"); g.scale(1 / k, 1 / k);
-        g.drawImage(cart.sea, 0, 0); g.restore();
+        g.save(); world(); g.clip(new Path2D(cart.waterD), "evenodd"); pixels();
+        g.drawImage(T.sea, 0, 0); g.restore();
       }
+    }
+    function paintBase(atlas, fillOf) {
+      const cv = document.getElementById("relief"), zoom = document.getElementById("reliefZoom");
+      if (!cv || !HAS_CANVAS) return false;
+      const live = !!(cart && cart.R), kind = atlas ? "land" : "grey";
+      cv.style.display = live ? "" : "none"; zoom.style.display = "none";
+      if (!live) return false;
+      const T = cart.whole = cart.whole || { x: 0, y: 0, w: WX, h: WY };
+      T.sea = T.sea || shadeInto(rasterOf(RELIEF_W, RELIEF_H), 0, RELIEF_H, shadeSea(cart.R, cart.sites, RELIEF_W, RELIEF_H));
+      T[kind] = T[kind] || shadeInto(rasterOf(RELIEF_W, RELIEF_H), 0, RELIEF_H, shadeRelief(cart.R, cart.sites, RELIEF_W, RELIEF_H, !atlas));
+      composeBase(cv, T, atlas, fillOf);
+      sharpen(zoom, kind, atlas, fillOf);
       return true;
     }
-    // keep the raster under the vector map at any pan or zoom
+    // Zoomed past what the whole-map raster can carry, shade just the view at screen
+    // resolution. It is worked in short strips between frames and shown when whole,
+    // so a pan or zoom is never held up; any newer paint abandons the older one.
+    let _sharpen = 0;
+    function sharpen(cv, kind, atlas, fillOf) {
+      const job = ++_sharpen, C = cart, box = mapBox();
+      const show = () => { composeBase(cv, C.tile, atlas, fillOf); cv.style.display = ""; placeBase(); };
+      if (C.tile && C.tile[kind]) show(); // still true ground, even if the view has moved on
+      if (!box || !cam) return;
+      const x = Math.max(0, cam.x), y = Math.max(0, cam.y), w = Math.min(WX, cam.x + cam.w) - x, h = Math.min(WY, cam.y + cam.h) - y;
+      let k = box.width * (window.devicePixelRatio || 1) / cam.w;
+      if (k < 1.3 * RELIEF_W / WX) { C.tile = null; cv.style.display = "none"; return; }
+      k *= Math.min(1, Math.sqrt(2.4e6 / (w * h * k * k))); // ponytail: 2.4 Mpx a view; move to a worker if 4K screens want more
+      const OW = Math.round(w * k), OH = Math.round(h * OW / w), px = w / OW, rows = Math.max(8, Math.ceil(3e4 / OW));
+      let T = C.tile && ["x", "y", "w"].every((q, i) => Math.abs(C.tile[q] - [x, y, w][i]) < 1e-6) && C.tile.sea.width === OW ? C.tile : null;
+      if (T && T[kind]) return;
+      T = T ? { ...T } : { x, y, w, h: OH * px };
+      const shade = rasterOf(OW, OH), sea = T.sea ? null : rasterOf(OW, OH);
+      let at = 0;
+      const strip = () => {
+        if (job !== _sharpen || C !== cart) return;
+        const n = Math.min(rows, OH - at), V = { x, y: y + at * px, w, h: n * px };
+        shadeInto(shade, at, n, shadeRelief(C.R, C.sites, OW, n, !atlas, V));
+        if (sea) shadeInto(sea, at, n, shadeSea(C.R, C.sites, OW, n, V));
+        at += n;
+        if (at < OH) { setTimeout(strip, 0); return; }
+        T[kind] = shade; if (sea) T.sea = sea;
+        C.tile = T; show();
+      };
+      setTimeout(strip, 0);
+    }
+    // keep the rasters under the vector map at any pan or zoom
     function placeBase() {
-      const cv = document.getElementById("relief"); if (!cv || !cam) return;
-      cv.style.left = -100 * cam.x / cam.w + "%"; cv.style.top = -100 * cam.y / cam.h + "%";
-      cv.style.width = 100 * WX / cam.w + "%"; cv.style.height = 100 * WY / cam.h + "%";
+      if (!cam || !HAS_CANVAS) return;
+      for (const [id, T] of [["relief", cart && cart.whole], ["reliefZoom", cart && cart.tile]]) {
+        const cv = document.getElementById(id); if (!cv || !T) continue;
+        cv.style.left = 100 * (T.x - cam.x) / cam.w + "%"; cv.style.top = 100 * (T.y - cam.y) / cam.h + "%";
+        cv.style.width = 100 * T.w / cam.w + "%"; cv.style.height = 100 * T.h / cam.h + "%";
+      }
     }
     let _ruler = null;
     function textWidth(s, px, face) {
@@ -13950,7 +14047,9 @@
       if (atlas) model.ridges.forEach(R => parts.push(`<path class="ridge" d="${ctD(R.pts.map(flip))}" fill="none" stroke="none"/>`));
 
       // ---- marks ----
-      const place = ctPlacer([0, 0, WX, WY]);
+      // names keep inside the view when their mark does, so the frame never cuts one off
+      const place = ctPlacer([0, 0, WX, WY]), seen = zc < 1 ? [cam.x, cam.y, cam.x + cam.w, cam.y + cam.h] : null;
+      const seatAt = (x, y, r, w, h, below) => (seen && x > seen[0] && x < seen[2] && y > seen[1] && y < seen[3] && place.point(x, y, r, w, h, below, seen)) || place.point(x, y, r, w, h, below);
       const mark = (sym, kind, id, x, y, o) => {
         o = o || {}; const s = u * (o.size || 1);
         const ring = o.held && o.held !== "none" ? `<circle class="gatering" r="7.4" fill="none" stroke="${BLOC_COLORS[o.held]}" stroke-width="1.3"/>` : "";
@@ -13968,7 +14067,7 @@
       const FACE = { town: "'Alegreya Sans'", relief: "Marcellus" };
       const along = (cls, id, str, pts, px, track, dy, into) => {
         const caps = cls === "n-relief", face = caps ? FACE.relief : "Alegreya", w = (textWidth(caps ? str.toUpperCase() : str, px, face) + str.length * track) * u * 1.05;
-        const s = place.along(pts, w, px * u, caps ? 0.9 : 0.96); if (!s) return false;
+        const fit = caps ? 0.9 : 0.96, s = (seen && place.along(pts, w, px * u, fit, seen)) || place.along(pts, w, px * u, fit); if (!s) return false;
         into.push(`<defs><path id="${id}" d="${ctD(ctSmooth(ease(s), 2, false))}"/></defs><text class="${cls}" font-size="${(px * u).toFixed(2)}" letter-spacing="${(track * u).toFixed(2)}" stroke-width="${(2.4 * u).toFixed(2)}" dy="${(dy * u).toFixed(1)}"><textPath href="#${id}" startOffset="50%" text-anchor="middle">${esc(str)}</textPath></text>`);
         return true;
       };
@@ -14069,14 +14168,14 @@
       byRank.forEach(t => {
         const k = RANK[t.s.tier], px = SIZE[k], h = px * u, val = showVal ? String(cellValue(t.reg)) : "", vh = 12.5 * u;
         const w = textWidth(t.s.name, px, FACE.town) * u * (k < 2 ? 1.1 : 1.04);
-        const sit = (r) => place.point(t.x, t.y, r, w, h, showVal ? vh : 0);
+        const sit = (r) => seatAt(t.x, t.y, r, w, h, showVal ? vh : 0);
         let seat = (k < 3 || zc < 1) ? sit(t.r) : null;
         // the capital is always named: a step further out, or over the clutter if it must
         if (!seat && k === 0) seat = sit(t.r * 2) || sit(t.r * 3) || { x: t.x + (t.x > WX / 2 ? -1 : 1) * (t.r + h * 0.22), y: t.y + h * 0.12, anchor: t.x > WX / 2 ? "end" : "start" };
         if (seat) parts.push(textAt("placename n-" + CLS[k], t.s.name, seat, px));
         if (showVal) {
           const v = seat ? { x: seat.x, y: seat.y + vh * 0.98, anchor: seat.anchor }
-            : place.point(t.x, t.y, t.r, textWidth(val, 12.5, FACE.town) * u, vh, 0) || { x: t.x, y: t.y + t.r + vh, anchor: "middle" };
+            : seatAt(t.x, t.y, t.r, textWidth(val, 12.5, FACE.town) * u, vh, 0) || { x: t.x, y: t.y + t.r + vh, anchor: "middle" };
           parts.push(textAt("cellval", val, v, 12.5));
         }
       });
@@ -14105,7 +14204,7 @@
         const still = model.regions.filter(r => r.stillair === 1);
         if (still.length) names.push([model.stillName, still.reduce((a, r) => a + r.c[0], 0) / still.length, fy(still.reduce((a, r) => a + r.c[1], 0) / still.length), 14 * u, 12, "minor"]);
       }
-      names.forEach(([str, x, y, r, px, cls]) => { const seat = place.point(x, y, r, textWidth(str, px, FACE.town) * u * 1.04, px * u, 0); if (seat) parts.push(textAt("n-" + cls, str, seat, px)); });
+      names.forEach(([str, x, y, r, px, cls]) => { const seat = seatAt(x, y, r, textWidth(str, px, FACE.town) * u * 1.04, px * u, 0); if (seat) parts.push(textAt("n-" + cls, str, seat, px)); });
 
       // ---- what the reader has picked ----
       if (inspectId >= 0 && inspectId < model.regions.length)

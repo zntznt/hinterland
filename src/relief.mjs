@@ -215,17 +215,50 @@
       }
       return h;
     }
-    function rlResize(f, W, H, W2, H2) {
-      const o = new Float32Array(W2 * H2), sx = W / W2, sy = H / H2;
-      for (let y = 0; y < H2; y++) {
-        const v = Math.max(0, Math.min(H - 1.001, (y + 0.5) * sy - 0.5)), y0 = v | 0, fy0 = v - y0;
-        for (let x = 0; x < W2; x++) {
-          const u = Math.max(0, Math.min(W - 1.001, (x + 0.5) * sx - 0.5)), x0 = u | 0, fx = u - x0, i = y0 * W + x0;
-          const a = f[i] + (f[i + 1] - f[i]) * fx, b = f[i + W] + (f[i + W + 1] - f[i + W]) * fx;
-          o[y * W2 + x] = a + (b - a) * fy0;
+    // `win` = [x, y, w, h] of the source to cover, in 0..1 (default: all of it).
+    // Cubic, because light reads slope: linear steps would show as facets.
+    function rlResize(f, W, H, W2, H2, win) {
+      const [vx, vy, vw, vh] = win || [0, 0, 1, 1], o = new Float32Array(W2 * H2);
+      const taps = (n, m, from, span) => { // four neighbours and weights per output sample
+        const at = new Int32Array(m * 4), wt = new Float32Array(m * 4);
+        for (let k = 0; k < m; k++) {
+          const u = Math.max(0, Math.min(n - 1, (from + (k + 0.5) / m * span) * n - 0.5)), i = Math.floor(u), t = u - i, t2 = t * t, t3 = t2 * t;
+          for (let q = 0; q < 4; q++) at[k * 4 + q] = Math.max(0, Math.min(n - 1, i - 1 + q));
+          wt[k * 4] = (-t3 + 2 * t2 - t) / 2; wt[k * 4 + 1] = (3 * t3 - 5 * t2 + 2) / 2; wt[k * 4 + 2] = (-3 * t3 + 4 * t2 + t) / 2; wt[k * 4 + 3] = (t3 - t2) / 2;
         }
+        return [at, wt];
+      };
+      const [ax, wx] = taps(W, W2, vx, vw), [ay, wy] = taps(H, H2, vy, vh);
+      const r0 = ay[0], r1 = ay[H2 * 4 - 1], mid = new Float32Array((r1 - r0 + 1) * W2);
+      for (let y = r0; y <= r1; y++) for (let x = 0, k = 0; x < W2; x++, k += 4)
+        mid[(y - r0) * W2 + x] = f[y * W + ax[k]] * wx[k] + f[y * W + ax[k + 1]] * wx[k + 1] + f[y * W + ax[k + 2]] * wx[k + 2] + f[y * W + ax[k + 3]] * wx[k + 3];
+      for (let y = 0, k = 0; y < H2; y++, k += 4) {
+        const a = (ay[k] - r0) * W2, b = (ay[k + 1] - r0) * W2, c = (ay[k + 2] - r0) * W2, d = (ay[k + 3] - r0) * W2;
+        for (let x = 0; x < W2; x++) o[y * W2 + x] = mid[a + x] * wy[k] + mid[b + x] * wy[k + 1] + mid[c + x] * wy[k + 2] + mid[d + x] * wy[k + 3];
       }
       return o;
+    }
+
+    // Gullies finer than the terrain grid, for a closer look: waves laid across the
+    // fall line, so they run downhill and branch as they shrink. A function of world
+    // position alone, so ground looks the same however you came to it. Each octave
+    // fades in only once `px` (world units per pixel) is fine enough to draw it.
+    function rlGully(x, y, gx, gy, px) {
+      let e = 0, amp = 1, dx = -gy, dy = gx;
+      for (let oct = 0, len = 15; oct < 3; oct++, len *= 0.5, amp *= 0.5) {
+        const seen = 1 - rlSmooth(len / 26, len / 13, px); if (seen <= 0) break;
+        const u = x / len + oct * 17.3, v = y / len + oct * 9.1, iu = Math.floor(u), iv = Math.floor(v), fu = u - iu, fv = v - iv;
+        let sum = 0, wt = 0, sx = 0;
+        for (let j = -1; j <= 2; j++) for (let i = -1; i <= 2; i++) {
+          let q = Math.imul(iu + i, 374761393) + Math.imul(iv + j, 668265263) | 0; q = Math.imul(q ^ (q >>> 13), 1274126177); q ^= q >>> 16;
+          const a = fu - i + (q & 255) / 510, b = fv - j + (q >>> 8 & 255) / 510, w = 1 - (a * a + b * b) / 1.6;
+          if (w <= 0) continue;
+          const ph = (a * dx + b * dy) * 6.283, ww = w * w; sum += Math.cos(ph) * ww; sx += Math.sin(ph) * ww; wt += ww;
+        }
+        e += amp * seen * sum / wt;
+        const k = -0.7 * sx / wt, ox = dx; dx += k * -dy; dy += k * ox; // the next octave branches off this one
+      }
+      return e;
     }
 
     // Build the terrain. `src`:
@@ -314,14 +347,15 @@
     const RL_LAND = { grassland: [205, 212, 160], forest: [150, 178, 130], steppe: [226, 218, 178], badland: [228, 206, 170], moor: [192, 192, 158], marsh: [170, 198, 166], alpine: [208, 204, 194] };
     const RL_ROCK = [176, 164, 150], RL_SNOW = [250, 250, 250];
 
-    // Light and colour. Returns two opaque RGBA buffers at the requested size:
-    // `land` (full colour, or neutral grey 128 = flat when opts.neutral) and `sea`.
-    // The caller clips them against the vector coast, so the shoreline stays crisp.
-    function shadeRelief(R, sites, OW, OH, neutral) {
-      const { W, H, noise } = R, N = OW * OH, WX0 = W * R.cell;
-      const h = rlResize(R.h, W, H, OW, OH), px = WX0 / OW; // world units per output pixel
+    // the slow, resolution-free fields behind the shading, worked out once per terrain
+    function rlFields(R, sites) {
+      if (R.fields) return R.fields;
+      const { W, H, noise } = R, WX0 = W * R.cell;
       // broad blur = the surrounding ground; height above it lights ridges, below it fills valleys
       const wide = R.h.slice(); rlBlur(wide, W, H, 7);
+      const near = R.h.slice(); rlBlur(near, W, H, 2); // the fall line, for the fine gullies
+      const gx = new Float32Array(W * H), gy = new Float32Array(W * H);
+      for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; gx[i] = (near[i + 1] - near[i - 1]) * 31; gy[i] = (near[i + W] - near[i - W]) * 31; }
       // climate, melted across the cell borders so no polygon shows through
       const cw = 200, ch = 125, bio = [0, 1, 2, 3].map(() => new Float32Array(cw * ch));
       for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
@@ -332,15 +366,42 @@
         bio[0][i] = c[0]; bio[1][i] = c[1]; bio[2][i] = c[2]; bio[3][i] = b && b.biome === "forest" ? 1 : 0;
       }
       bio.forEach(f => rlBlur(f, cw, ch, 4));
-      const [BR, BG, BB, BF] = bio.map(f => rlResize(f, cw, ch, OW, OH));
-      const WD = rlResize(wide, W, H, OW, OH);
+      const dry = Uint8Array.from(R.water, v => v ? 0 : 1);
+      const D = rlDistance(dry, W, H).d; for (let i = 0; i < D.length; i++) D[i] = Math.min(D[i], 400);
+      return R.fields = { wide, gx, gy, cw, ch, bio, off: rlBlur(D, W, H, 1) };
+    }
+
+    // Light and colour, as an opaque RGBA buffer of OW x OH: full colour, or neutral
+    // grey (128 = flat) when `neutral`. `view` = {x, y, w, h} in world units, default
+    // the whole map. The caller clips land against sea on the vector coast, so the
+    // shoreline stays crisp.
+    function shadeRelief(R, sites, OW, OH, neutral, view) {
+      const { W, H, noise } = R, F = rlFields(R, sites), N = OW * OH, WX0 = W * R.cell, WY0 = H * R.cell;
+      const V = view || { x: 0, y: 0, w: WX0, h: WY0 }, px = V.w / OW, win = [V.x / WX0, V.y / WY0, V.w / WX0, V.h / WY0];
+      // heights carry a one-pixel rim, so a map shaded in strips has no seams
+      const PW = OW + 2, PH = OH + 2, h = rlResize(R.h, W, H, PW, PH, [(V.x - px) / WX0, (V.y - px) / WY0, (V.w + 2 * px) / WX0, (V.h + 2 * px) / WY0]);
+      if (px < 1.1) { // closer than the terrain grid can show: grow the gullies
+        const pw = [(V.x - px) / WX0, (V.y - px) / WY0, (V.w + 2 * px) / WX0, (V.h + 2 * px) / WY0];
+        const GX = rlResize(F.gx, W, H, PW, PH, pw), GY = rlResize(F.gy, W, H, PW, PH, pw);
+        for (let i = 0; i < h.length; i++) {
+          const m = Math.hypot(GX[i], GY[i]), a = rlSmooth(0.10, 0.9, m); if (a < 0.02) continue;
+          const wx = V.x + (i % PW - 0.5) * px, wy = V.y + (((i / PW) | 0) - 0.5) * px;
+          // uneven on purpose: some faces are cut deep, some stand as bare rock, and none runs straight
+          const cut = rlSmooth(-0.55, 0.6, noise(wx * 0.021 + 9, wy * 0.021)), bend = 0.9 * noise(wx * 0.06, wy * 0.06 + 40), k = 1.05 / m;
+          const ux = (GX[i] - bend * GY[i]) * k, uy = (GY[i] + bend * GX[i]) * k; // direction only; steepness sets the depth
+          h[i] += a * 0.0115 * (0.3 + 0.7 * cut) * rlGully(wx + 2.5 * noise(wx * 0.11, wy * 0.11), wy + 2.5 * noise(wx * 0.11 + 7, wy * 0.11), ux, uy, px);
+          for (let f = 0.16, q = 0.0052; f < 2.6 && f * px < 0.16; f *= 2.1, q *= 0.46) h[i] += a * q * (1 - 0.5 * cut) * (0.5 - Math.abs(noise(wx * f + 3, wy * f))) * (1 - rlSmooth(0.07, 0.16, f * px)); // crags
+        }
+      }
+      const [BR, BG, BB, BF] = F.bio.map(f => rlResize(f, F.cw, F.ch, OW, OH, win));
+      const WD = rlResize(F.wide, W, H, OW, OH, win);
       const land = new Uint8ClampedArray(N * 4);
       const Z = 62 / px, L1 = [-0.60, -0.60, 0.53], L2 = [-0.95, 0.10, 0.30], L3 = [0.05, -0.95, 0.30]; // NW sun, W and N fill
       const flat = 0.66 * L1[2] + 0.17 * L2[2] + 0.17 * L3[2];
       for (let y = 0; y < OH; y++) for (let x = 0; x < OW; x++) {
-        const i = y * OW + x, xm = x ? i - 1 : i, xp = x < OW - 1 ? i + 1 : i, ym = y ? i - OW : i, yp = y < OH - 1 ? i + OW : i;
-        const e = h[i], wv = x * px, wu = y * px;
-        let gx = (h[xp] - h[xm]) * Z, gy = (h[yp] - h[ym]) * Z;
+        const i = y * OW + x, c = (y + 1) * PW + x + 1;
+        const e = h[c], wv = V.x + x * px, wu = V.y + y * px;
+        let gx = (h[c + 1] - h[c - 1]) * Z, gy = (h[c + PW] - h[c - PW]) * Z;
         const fo = BF[i] * (1 - rlSmooth(0.38, 0.6, e));
         if (fo > 0.05) { // canopy: a fine nap that only shows where trees stand
           const q = 0.30 * fo * rlSmooth(0.35, 0.75, fo + 0.35 * noise(wv * 0.02, wu * 0.02));
@@ -366,14 +427,12 @@
       }
       return land;
     }
-    function shadeSea(R, OW, OH) {
-      const { W, H, noise } = R, N = OW * OH, px = W * R.cell / OW;
-      const dry = Uint8Array.from(R.water, v => v ? 0 : 1);
-      const D = rlDistance(dry, W, H).d; for (let i = 0; i < D.length; i++) D[i] = Math.min(D[i], 400);
-      const d = rlResize(rlBlur(D, W, H, 1), W, H, OW, OH), sea = new Uint8ClampedArray(N * 4);
+    function shadeSea(R, sites, OW, OH, view) {
+      const { W, H, noise } = R, N = OW * OH, WX0 = W * R.cell, WY0 = H * R.cell, V = view || { x: 0, y: 0, w: WX0, h: WY0 }, px = V.w / OW;
+      const d = rlResize(rlFields(R, sites).off, W, H, OW, OH, [V.x / WX0, V.y / WY0, V.w / WX0, V.h / WY0]), sea = new Uint8ClampedArray(N * 4);
       const T = [[214, 233, 238], [190, 219, 230], [166, 204, 220], [146, 189, 209], [130, 175, 199]]; // shelf to deep
       for (let i = 0; i < N; i++) {
-        const x = (i % OW) * px, y = ((i / OW) | 0) * px;
+        const x = V.x + (i % OW) * px, y = V.y + ((i / OW) | 0) * px;
         const z = d[i] * R.cell * (1 + 0.30 * noise(x * 0.012, y * 0.012)) + 5 * noise(x * 0.04, y * 0.04);
         // stepped tints with softened risers: the printed bathymetry convention
         let q = rlSmooth(4, 13, z) + rlSmooth(27, 33, z) + rlSmooth(62, 70, z) + rlSmooth(118, 130, z);

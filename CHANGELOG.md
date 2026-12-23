@@ -10,6 +10,9 @@
   legend shows exactly those classes. The page is a landscape sheet set in Marcellus,
   Alegreya and Alegreya Sans (SIL OFL, inlined in the bundle). Points of interest are
   off by default on data plates. "Read the report" no longer resets the world.
+  Zoomed in, the view is shaded again at screen resolution, with gullies and crags
+  finer than the terrain grid, in short strips so the map never stalls; names keep
+  inside the frame.
 - **the voices ship: the street and the ledger disagree on the record** (issue #138,
   D2; **schema 57 → 58, additive but NOT byte-neutral** — every export gains
   `hinterland.voices`, so all 30 fixtures are a declared regen; verified field by

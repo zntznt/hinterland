@@ -13,6 +13,8 @@ import * as d3d from "d3-delaunay";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildRelief } from '../src/relief.mjs';
+import { ctPlacer } from '../src/carto.mjs';
 
 const pool = createPool();
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
@@ -731,10 +733,22 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
   if (ridgeWorld) {
     ridgeWorld.doc.getElementById("modeAtlas").click(); // #63: terrain ink is atlas ink
     const svg = ridgeWorld.doc.querySelectorAll.bind(ridgeWorld.doc);
-    const hach = svg("#stage svg line.hachure").length, pk = svg("#stage svg text.peak").length, fine = svg("#stage svg path.contourfine").length;
-    if (hach >= 20 && pk >= 1 && fine >= 1)
-      ok(`THE MOUNTAIN IS MASS: ${hach} hachure strokes down the flanks, ${pk} peaks, ${fine} fine-contour paths — the range reads as terrain, not a line`);
-    else fail(`mountains still a line: ${hach} hachures, ${pk} peaks, ${fine} fine contours`);
+    const pk = svg("#stage svg .peak").length;
+    // the mass itself is raster, which jsdom cannot paint, so ask the relief directly:
+    // the high ground must be broken into slopes, not a smooth swell
+    const g = Float32Array.from({ length: 97 * 97 }, (_, k) => 20 + 75 * Math.exp(-(((k / 97 | 0) - 48) ** 2) / 90));
+    const R = buildRelief({ seed: 7, WX: 1600, WY: 1000, seaLevel: 10, grid: { n: 96, v: g }, seas: [], lakes: [], rivers: [], dry: [] });
+    let turns = 0; const row = 290 * R.W; // along the flank: the input is dead level here
+    for (let x = 2; x < R.W - 2; x++) if ((R.h[row + x] - R.h[row + x - 1]) * (R.h[row + x + 1] - R.h[row + x]) < 0) turns++;
+    if (pk >= 1 && turns >= 20 && R.h.every(Number.isFinite))
+      ok(`THE MOUNTAIN IS MASS: ${pk} peaks marked, and a smooth flank erodes into ${turns} spurs and gullies`);
+    else fail(`mountains still a line: ${pk} peaks, ${turns} slope breaks along the flank`);
+    // labels: whatever the placer seats never overlaps
+    const pl = ctPlacer([0, 0, 200, 200]), seats = [];
+    for (let i = 0; i < 40; i++) { const x = (i * 37) % 200, y = (i * 53) % 200, s = pl.point(x, y, 2, 40, 10); if (s) { const x0 = s.anchor === "start" ? s.x : s.anchor === "end" ? s.x - 40 : s.x - 20; seats.push([x0, s.y - 7.8, x0 + 40, s.y + 2.2]); } }
+    if (seats.length > 5 && seats.length < 40 && seats.every((a, i) => seats.every((b, j) => i === j || a[0] >= b[2] - 1e-9 || b[0] >= a[2] - 1e-9 || a[1] >= b[3] - 1e-9 || b[1] >= a[3] - 1e-9)))
+      ok(`no name is stacked on another: ${seats.length}/40 crowded labels seated clear, the rest left off`);
+    else fail(`the label placer stacks names (${seats.length}/40 seated)`);
     const seaPath = ridgeWorld.doc.querySelector("#stage svg path.sea");
     if (!seaPath || seaPath.getAttribute("fill-rule") === "evenodd")
       ok("islands render as land: the sea path fills even-odd (holes cut through)");
@@ -1049,7 +1063,7 @@ console.log("# The Dominion X1 acceptance: sovereignty is the last inequality");
   else fail(`no risings under the Dominion`);
   // the surface, on a world the Dominion actually holds
   if (domWorld) {
-    const flags = domWorld.doc.querySelectorAll("#stage svg text.dominion").length;
+    const flags = domWorld.doc.querySelectorAll("#stage svg .dominion").length;
     if (flags === 1) ok("the Dominion's standard flies at its foothold (one flag glyph)");
     else fail(`flag glyphs: ${flags}`);
     if (/the dominion/.test(domWorld.doc.getElementById("info").textContent) &&
@@ -1148,8 +1162,8 @@ console.log("# The skyway S1 acceptance: geography is destiny only for those who
   else fail("no sky view chip");
   const spA1 = A1.gj.features.filter(f => f.properties.kind === "skyport").length;
   A1.doc.getElementById("modeAtlas").click(); // #63: data mode gates the lanes to the sky lens
-  const glyphs = A1.doc.querySelectorAll("#stage svg text.skyport").length;
-  const laneEls = A1.doc.querySelectorAll("#stage svg line.skylane").length;
+  const glyphs = A1.doc.querySelectorAll("#stage svg .skyport").length;
+  const laneEls = A1.doc.querySelectorAll("#stage svg .skylane").length;
   A1.doc.getElementById("modeData").click();
   if (glyphs === spA1 && laneEls === spA1 * (spA1 - 1) / 2)
     ok(`the aeries and lanes are drawn (${glyphs} glyphs, ${laneEls} lanes)`);
@@ -1182,7 +1196,7 @@ console.log("# The argument surface A1 acceptance: the app says what it measures
   const F = A1.gj.hinterland.findings;
   const setLens = (v) => { const r = A1.doc.querySelector(`input[name=view][value="${v}"]`); r.checked = true; r.dispatchEvent(new A1.window.Event("change", { bubbles: true })); };
   setLens("injustice");
-  const twinLines = A1.doc.querySelectorAll("#stage svg line.twin").length;
+  const twinLines = A1.doc.querySelectorAll("#stage svg .twin").length;
   if (twinLines === (F.twins ? 1 : 0)) ok(`the twin exhibit is drawn on the injustice lens when the twins exist (${twinLines} line, twins ${F.twins ? "present" : "absent"})`);
   else fail(`twin line mismatch: ${twinLines} vs ${JSON.stringify(F.twins)}`);
   setLens("wealth");

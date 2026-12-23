@@ -711,31 +711,29 @@
   Dependency: d3-delaunay via CDN (needs internet even when opened from disk).
 -->
 <style>
+  @font-face { font-family:'Alegreya'; font-weight:400; font-style:normal; font-display:block; src:url(./vendor/fonts/alegreya-latin-400-normal.woff2) format('woff2'); }
+  @font-face { font-family:'Alegreya'; font-weight:500; font-style:italic; font-display:block; src:url(./vendor/fonts/alegreya-latin-500-italic.woff2) format('woff2'); }
+  @font-face { font-family:'Alegreya'; font-weight:700; font-style:normal; font-display:block; src:url(./vendor/fonts/alegreya-latin-700-normal.woff2) format('woff2'); }
+  @font-face { font-family:'Alegreya Sans'; font-weight:400; font-style:normal; font-display:block; src:url(./vendor/fonts/alegreya-sans-latin-400-normal.woff2) format('woff2'); }
+  @font-face { font-family:'Alegreya Sans'; font-weight:500; font-style:normal; font-display:block; src:url(./vendor/fonts/alegreya-sans-latin-500-normal.woff2) format('woff2'); }
+  @font-face { font-family:'Alegreya Sans'; font-weight:700; font-style:normal; font-display:block; src:url(./vendor/fonts/alegreya-sans-latin-700-normal.woff2) format('woff2'); }
+  @font-face { font-family:'Marcellus'; font-weight:400; font-style:normal; font-display:block; src:url(./vendor/fonts/marcellus-latin-400-normal.woff2) format('woff2'); }
   :root {
-    --paper:#efe9dd; --card:#fbf8f1; --ink:#221d16; --muted:#5b544a; --line:#d8cfbe;
-    --dark:#26221c; --dark2:#332d24; --gold:#d9b96c; --oxblood:#7a1f1f; --blue:#2b5f8a;
-    /* the cartographer's ink — a MIRROR of the hardcoded palette inside render()
-       (SVG presentation attributes cannot var(), and the test suite asserts literal
-       fill hexes, so the map keeps its own copies; change one home, change both) */
-    --ink-parchment:#f4ecd8; --ink-contour:#6d604c; --ink-hachure:#5b4a33;
-    --ink-ridge:#4a3421; --ink-road:#6b5844; --ink-neatline:#8a7a5c;
-    --ink-sea:#4a7fae; --ink-sea-deep:#2b5f8a; --ink-river:#3d7ab5;
-    --ink-shore:#9dbdd9; --ink-capital:#d62728; --ink-select:#c2670a;
-    --serif: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
-    --sans: system-ui, -apple-system, 'Segoe UI', sans-serif;
-    --shadow: 0 1px 2px rgba(34,29,22,.08), 0 4px 14px rgba(34,29,22,.07);
+    /* a printed sheet on a map table: white paper, sea blues, one map red */
+    --paper:#dfe7ea; --card:#fdfdfc; --ink:#22303a; --muted:#5a6971; --line:#d2dadd;
+    --dark:#173443; --sea:#1f6484; --shoal:#a9d0df; --red:#a8402d; --hover:#eaf1f3; --track:#c3ced2;
+    --serif: Alegreya, Georgia, serif;
+    --sans: 'Alegreya Sans', 'Gill Sans', system-ui, sans-serif;
+    --title: Marcellus, Alegreya, Georgia, serif;
+    --shadow: 0 1px 2px rgba(23,52,67,.10), 0 6px 22px rgba(23,52,67,.12);
     --rule: 1px solid var(--line);
-    --focus: 2px solid var(--gold);
+    --focus: 2px solid var(--sea);
     --z-hud:10; --z-drawer:40; --z-toast:60;
-    /* paper grain as a pre-rasterized repeating tile (a live feTurbulence filter
-       over a scrolling page would repaint on the CPU); stitchTiles keeps it seamless */
-    --tex-paper: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.35 0 0 0 0 0.30 0 0 0 0 0.23 0 0 0 0.08 0'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23g)'/%3E%3C/svg%3E");
-    --tex-vignette: radial-gradient(ellipse at 50% 48%, transparent 62%, rgba(42,32,24,.16) 100%);
   }
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-  body { margin:0; font:14px/1.45 var(--sans); color:var(--ink); background:var(--tex-paper), var(--paper); }
+  body { margin:0; font:15px/1.4 var(--sans); color:var(--ink); background:var(--paper); }
   :focus-visible { outline: var(--focus); outline-offset: 1px; }
 
   /* ---- the plate language: type roles ---- */
@@ -744,76 +742,77 @@
   .t-body { font:15px/1.75 var(--serif); }
   .t-caption { font:11.5px/1.4 var(--sans); color:var(--muted); }
   /* the magazine eyebrow — one voice for every section label */
-  .t-eyebrow, .eyebrow, .findings-title, .sec-title, .lens-cap, .insp-sec, .cf-cap, .fig-cap {
-    font:700 11px/1 var(--sans); letter-spacing:.2em; text-transform:uppercase; color:var(--muted);
+  .t-eyebrow, .findings-title, .sec-title, .lens-cap, .insp-sec, .cf-cap, .fig-cap, .drawer-title {
+    display:block; font:400 18px/1.2 var(--title); letter-spacing:0; text-transform:lowercase; color:var(--ink);
   }
+  .findings-title::first-letter, .sec-title::first-letter, .lens-cap::first-letter, .insp-sec::first-letter, .cf-cap::first-letter, .drawer-title::first-letter { text-transform:uppercase; }
 
   /* ---- masthead: thin and sticky — the plate owns the viewport ---- */
   :root { --mast-h: 52px; }
-  .masthead { position:sticky; top:0; z-index:50; height:var(--mast-h); background:var(--dark); color:#f0ead9; border-bottom:2px solid var(--gold); }
+  .masthead { position:sticky; top:0; z-index:50; height:var(--mast-h); background:var(--dark); color:#fff; }
   .masthead-inner { height:100%; padding:0 18px; display:flex; gap:18px; align-items:center; justify-content:space-between; }
   .brand-line { display:flex; align-items:baseline; gap:14px; min-width:0; }
-  .eyebrow { color:var(--gold); }
-  .brand-line h1 { font:700 17px/1 var(--serif); margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .mast-tag { color:#8d8471; display:none; }
-  @media (min-width:960px) { .mast-tag { display:inline; } }
+  .wordmark { font:400 23px/1 var(--title); letter-spacing:.02em; }
+  .brand-line h1 { font:400 17px/1 var(--serif); color:var(--shoal); margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .mast-actions { display:flex; align-items:center; gap:14px; flex:none; }
-  .mast-link { color:var(--gold); font:600 12px var(--sans); letter-spacing:.06em; text-decoration:none; white-space:nowrap; }
+  .mast-link { color:var(--shoal); font:600 12px var(--sans); letter-spacing:.06em; text-decoration:none; white-space:nowrap; }
   .mast-link:hover { text-decoration:underline; }
 
-  /* ---- the plate: a viewport-height map, letterboxed square stage ----
-     The letterbox is the FRAME, never the SVG: click-to-region math needs the
-     SVG's CSS box square. The gutters are the mat the drawers slide over. */
-  #plate { position:relative; height:calc(100dvh - var(--mast-h)); display:flex; align-items:center; justify-content:center;
-    padding:14px 48px; background:var(--tex-paper), var(--paper); transition:padding .2s ease; }
-  /* an open drawer claims its gutter so it never covers the square */
-  body.controls-open #plate { padding-left:356px; }
-  body.inspect-open #plate { padding-right:356px; }
+  /* ---- the plate: one landscape sheet. Title and legend above the map, scale
+     and time below it, and nothing laid over the land but the zoom buttons ---- */
+  #plate { position:relative; min-height:calc(100dvh - var(--mast-h)); display:flex; align-items:center; justify-content:center;
+    padding:14px 46px; background:var(--paper); transition:padding .2s ease; }
+  body.controls-open #plate { padding-left:360px; }
+  body.inspect-open #plate { padding-right:360px; }
   @media (prefers-reduced-motion:reduce) { #plate { transition:none; } }
-  #plate::after { content:""; position:absolute; inset:0; pointer-events:none; background:var(--tex-vignette); }
-  .plate-square { position:relative; width:min(100%, calc(100dvh - var(--mast-h) - 28px)); aspect-ratio:1/1;
-    border:var(--rule); outline:3px double var(--ink-neatline); outline-offset:3px; background:#f6f2e8; z-index:1; }
-  #plateHud { position:absolute; inset:0; pointer-events:none; z-index:var(--z-hud); font:11px var(--sans); }
-  .hud { position:absolute; display:flex; align-items:center; gap:10px; pointer-events:auto;
-    background:rgba(251,248,241,.9); border:var(--rule); padding:5px 9px; }
-  .hud-tl { top:10px; left:10px; }
-  .hud-br { bottom:10px; right:10px; flex-direction:column; align-items:flex-end; gap:4px; max-width:220px; }
-  .hud-br #legendLabel { text-align:right; }
-  .hud-bc { bottom:10px; left:50%; transform:translateX(-50%); width:min(280px,34%); }
-  /* the scale bar floats bare on the map so its 20% width stays an honest 20 leagues */
-  .hud-bl { bottom:10px; left:10px; width:20%; background:none; border:none; padding:0; flex-direction:column; align-items:flex-start; gap:2px; }
-  #scaleBar { width:100%; }
-  .scale-rule { width:100%; height:6px; border-bottom:2px solid var(--ink-ridge); position:relative; }
-  .scale-rule::before, .scale-rule::after { content:""; position:absolute; bottom:0; width:2px; height:6px; background:var(--ink-ridge); }
-  .scale-rule::before { left:0; } .scale-rule::after { right:0; }
-  .scale-cap { font:10px var(--sans); color:var(--ink); letter-spacing:.08em; text-shadow:0 0 3px #f6f2e8, 0 0 3px #f6f2e8; }
-  /* the camera's zoom furniture: screen-fixed chrome, left mat, vertically centred */
-  .hud-zoom { top:50%; left:10px; transform:translateY(-50%); flex-direction:column; gap:4px; padding:4px; background:rgba(251,248,241,.9); }
-  .hud-zoom button { width:30px; height:30px; padding:0; margin:0; font:700 17px/1 var(--sans); color:var(--ink); border:1px solid var(--ink-neatline); background:var(--card); }
-  .hud-zoom button:hover { background:#f1ecdf; }
-  #camFit { font-size:15px; }
-  #scrubRow { display:flex; flex-direction:column; width:100%; }
-  #scrubRow label { font-weight:600; display:flex; justify-content:space-between; gap:10px; }
-  #ageLabel { font-weight:400; font-style:italic; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .sheet { container-type:inline-size; width:min(100%, calc((100dvh - var(--mast-h) - 28px - 172px) * 1.6 + 28px)); min-width:0;
+    background:var(--card); padding:12px 14px 10px; box-shadow:var(--shadow); }
+  .sheet-head { display:flex; justify-content:space-between; align-items:flex-end; gap:12px 28px; min-height:58px; padding-bottom:10px; }
+  .sheet-title { min-width:0; flex:1 0 auto; max-width:62%; }
+  #lensChip { display:block; max-width:100%; padding:0; border:none; background:none; text-align:left; cursor:pointer;
+    font:400 clamp(21px,2.75cqi,32px)/1.08 var(--title); color:var(--ink); }
+  #lensChip:hover { background:none; color:var(--sea); }
+  #lensChip::after { content:""; display:inline-block; width:.3em; height:.3em; margin:0 0 .2em .4em; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); opacity:.6; }
+  #sheetDek { font:400 15px/1.25 var(--sans); color:var(--muted); margin-top:3px; }
+  .sheet-tools { display:flex; flex-direction:column; align-items:flex-end; gap:6px; flex:none; font-size:13.5px; }
+  .map-frame { position:relative; aspect-ratio:16/10; overflow:hidden; background:#bcd9e4; outline:1px solid var(--ink); }
+  #relief { position:absolute; display:block; }
+  #stage { position:absolute; inset:0; }
+  #stage svg { position:absolute; inset:0; display:block; width:100%; height:100%; cursor:crosshair; touch-action:none; }
+  .sheet-foot { display:flex; align-items:flex-start; min-height:50px; padding-top:9px; gap:24px; }
+  /* the bar is 20% of the map's own width, so its 20 leagues stay honest */
+  #scaleBar { flex:0 0 20%; }
+  .scale-rule { width:100%; height:5px; border:1px solid var(--ink); background:linear-gradient(to right, var(--ink) 25%, var(--card) 25% 50%, var(--ink) 50% 75%, var(--card) 75%); }
+  .scale-cap { font:13px var(--sans); color:var(--ink); }
+  #windMark { display:inline-flex; align-items:center; gap:4px; font:13px var(--sans); color:var(--muted); flex:none; }
+  #windMark svg { width:20px; height:20px; fill:none; stroke:var(--ink); stroke-width:1.3; stroke-linecap:round; stroke-linejoin:round; }
+  .hud-zoom { position:absolute; left:10px; bottom:10px; z-index:var(--z-hud); display:flex; flex-direction:column; box-shadow:var(--shadow); }
+  .hud-zoom button { width:30px; height:30px; padding:0; margin:0; font:500 19px/1 var(--sans); border:none; border-bottom:var(--rule); background:var(--card); }
+  .hud-zoom button:last-child { border-bottom:none; }
+  .hud-zoom button:hover { background:var(--hover); }
+  #scrubRow { flex:1 1 auto; min-width:0; }
+  #scrubRow label { font:500 14px/1.2 var(--sans); display:flex; gap:7px; }
+  #scrubVal { color:var(--sea); }
+  #ageLabel { font:italic 500 14.5px/1.1 var(--serif); color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   /* the timeline: age bands + gini spark + event ticks, with the native range
      laid transparently over them so drag and arrow keys come free */
   .tl-wrap { position:relative; width:100%; margin-top:4px; }
-  #timeline { width:100%; height:34px; }
-  #timeline svg { display:block; width:100%; height:100%; background:rgba(244,236,216,.6); border:1px solid var(--line); }
+  #timeline { width:100%; height:26px; }
+  #timeline svg { display:block; width:100%; height:100%; background:#f1f5f6; border:1px solid var(--line); }
   .tl-wrap input[type=range] { position:absolute; inset:0; width:100%; height:100%; margin:0; background:transparent; }
-  .tl-wrap input[type=range]::-webkit-slider-thumb { width:5px; height:32px; border-radius:1px; background:var(--gold); border:1px solid #241d10; }
-  .tl-wrap input[type=range]::-moz-range-thumb { width:5px; height:32px; border-radius:1px; background:var(--gold); border:1px solid #241d10; }
+  .tl-wrap input[type=range]::-webkit-slider-thumb { width:5px; height:26px; border-radius:1px; background:var(--shoal); border:1px solid #173443; }
+  .tl-wrap input[type=range]::-moz-range-thumb { width:5px; height:26px; border-radius:1px; background:var(--shoal); border:1px solid #173443; }
   .edge-tab { position:absolute; top:50%; transform:translateY(-50%); z-index:calc(var(--z-drawer) - 2);
-    writing-mode:vertical-rl; letter-spacing:.22em; font:700 11px var(--sans); color:var(--ink);
-    padding:16px 7px; background:var(--card); border:1px solid var(--ink-neatline); box-shadow:var(--shadow); }
-  .edge-tab:hover { background:#f1ecdf; }
+    writing-mode:vertical-rl; font:500 15px var(--sans); color:var(--ink);
+    padding:16px 7px; background:var(--card); border:1px solid var(--track); box-shadow:var(--shadow); }
+  .edge-tab:hover { background:var(--hover); }
   .edge-left { left:0; border-left:none; }
   .edge-right { right:0; border-right:none; }
 
   /* ---- drawers: overlay the mat, never push the plate ---- */
   .drawer { position:fixed; top:var(--mast-h); bottom:0; width:min(340px,92vw); overflow-y:auto;
-    background:var(--tex-paper), var(--card); box-shadow:var(--shadow); z-index:var(--z-drawer);
-    transition:transform .2s ease; border-top:3px double var(--ink-neatline); }
+    background:var(--card); box-shadow:var(--shadow); z-index:var(--z-drawer);
+    transition:transform .2s ease; border-top:1px solid var(--track); }
   .drawer-left { left:0; border-right:var(--rule); transform:translateX(-103%); }
   .drawer-right { right:0; border-left:var(--rule); transform:translateX(103%); }
   .drawer.open { transform:none; }
@@ -824,7 +823,6 @@
   @media (prefers-reduced-motion:reduce) { .drawer { transition:none; } }
   .drawer::-webkit-scrollbar { width:8px; } .drawer::-webkit-scrollbar-thumb { background:var(--line); border-radius:4px; }
   .drawer-head { display:flex; justify-content:space-between; align-items:center; padding:10px 14px 8px; border-bottom:var(--rule); }
-  .drawer-title { font:700 11px/1 var(--sans); letter-spacing:.2em; text-transform:uppercase; color:var(--muted); }
   .drawer-close { border:none; background:none; font:700 14px var(--sans); color:var(--muted); cursor:pointer; padding:2px 6px; }
   .drawer-note { padding:12px 14px; color:var(--muted); font-size:12px; }
   #drawerInspect .sidecard { border:none; }
@@ -836,45 +834,47 @@
   .sec-title { margin-bottom:10px; }
   .controls .row { margin-bottom:11px; }
   .controls label { display:block; font-weight:600; margin-bottom:4px; }
-  .controls label.mini { font-weight:400; margin:7px 0 2px; color:#4d463c; }
-  .controls .val { font-weight:600; color:var(--blue); float:right; }
+  .controls label.mini { font-weight:400; margin:7px 0 2px; color:var(--ink); }
+  .controls .val { font-weight:600; color:var(--sea); float:right; }
   .controls input[type=text] { width:100%; padding:7px 9px; font:inherit; border:var(--rule); border-radius:0; background:#fff; }
-  .controls input[type=text]:focus { outline:2px solid var(--gold); outline-offset:-1px; }
+  .controls input[type=text]:focus { outline:2px solid var(--shoal); outline-offset:-1px; }
   .controls .inline { display:flex; gap:6px; }
-  .hint { color:#93887a; font-size:11.5px; margin-top:4px; line-height:1.4; }
+  .hint { color:var(--muted); font-size:11.5px; margin-top:4px; line-height:1.4; }
   input[type=range] { width:100%; height:4px; -webkit-appearance:none; appearance:none; background:var(--line); border-radius:2px; margin:8px 0 2px; }
-  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:14px; height:14px; border-radius:50%; background:var(--dark); border:2px solid var(--gold); cursor:pointer; }
-  input[type=range]::-moz-range-thumb { width:11px; height:11px; border-radius:50%; background:var(--dark); border:2px solid var(--gold); cursor:pointer; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:14px; height:14px; border-radius:50%; background:var(--dark); border:2px solid var(--shoal); cursor:pointer; }
+  input[type=range]::-moz-range-thumb { width:11px; height:11px; border-radius:50%; background:var(--dark); border:2px solid var(--shoal); cursor:pointer; }
 
   button { font:600 12.5px var(--sans); padding:8px 12px; cursor:pointer; color:var(--ink);
-    border:1px solid var(--ink-neatline); background:var(--card); border-radius:0; transition:background .12s, transform .06s; }
-  button:hover { background:#f1ecdf; } button:active { transform:translateY(1px); }
-  button.primary { background:var(--gold); color:#241d10; border-color:#b3924a; }
-  button.primary:hover { background:#e2c67f; }
-  button.ghost { background:transparent; color:#e9e1cd; border-color:#5a5142; }
-  button.ghost:hover { background:#3a342a; }
+    border:1px solid var(--track); background:var(--card); border-radius:0; transition:background .12s, transform .06s; }
+  button:hover { background:var(--hover); } button:active { transform:translateY(1px); }
+  button.primary { background:var(--shoal); color:#173443; border-color:var(--sea); }
+  button.primary:hover { background:#c0dde8; }
+  button.ghost { background:transparent; color:#fff; border-color:#4d7183; }
+  button.ghost:hover { background:#234b5f; }
   button.wide { width:100%; }
 
-  /* ---- plate furniture: legend, stage, the lens dock ---- */
-  #legendLabel { font:600 12px var(--sans); color:var(--muted); max-width:260px; }
-  .legend-wrap .bar { height:10px; width:170px; border:var(--rule); border-radius:0; }
-  .legend-wrap .bar.cats { height:auto; width:auto; border:none; border-radius:0; }
-  .legend-wrap.no-ends .ends { display:none; }
-  .legend-wrap { width:170px; }
-  .legend-wrap .ends { display:flex; justify-content:space-between; color:var(--muted); font-size:10.5px; margin-top:2px; }
-  #stage { position:absolute; inset:0; }
-  #stage svg { display:block; width:100%; height:auto; cursor:crosshair; }
-  /* map labels take the display serif, not the browser default */
-  #stage svg text { font-family: var(--serif); }
-  /* ---- the index of plates: the lens browser over the plate's left mat ---- */
-  .hud-tc { top:10px; right:10px; max-width:52%; padding:0; border:none; background:none; box-shadow:none; }
-  #lensChip { display:flex; align-items:baseline; gap:8px; font:600 12.5px var(--sans); padding:6px 12px; max-width:52vw;
-    background:rgba(251,248,241,.94); border:1px solid var(--ink-neatline); box-shadow:var(--shadow); cursor:pointer; white-space:nowrap; }
-  #lensChip:hover { background:#f1ecdf; }
-  .lens-chip-cap { font:700 10px/1 var(--sans); letter-spacing:.18em; color:var(--muted); }
-  #lensChipQ { overflow:hidden; text-overflow:ellipsis; }
+  /* ---- the legend: steps that match the map, numbered with this world's own values ---- */
+  #legendLabel { display:none; }
+  .legend-wrap { flex:0 1 auto; }
+  .bar.steps { display:flex; }
+  .step { display:block; min-width:50px; }
+  .step i { display:block; height:13px; }
+  .step b { display:block; font:400 13px/1.3 var(--sans); color:var(--muted); text-align:center; white-space:nowrap; padding:0 3px; }
+  .bar.cats { max-width:430px; }
+  /* ---- the lettering: sans for places, italic for water, roman capitals for the land ---- */
+  #stage svg text { font-family:var(--sans); fill:#1b2730; paint-order:stroke; stroke:#fff; stroke-opacity:.72; stroke-linejoin:round; }
+  #stage svg .n-cap { font-weight:700; letter-spacing:.01em; }
+  #stage svg .n-city { font-weight:700; }
+  #stage svg .n-town { font-weight:500; }
+  #stage svg .n-post { font-weight:400; fill:#3a464d; }
+  #stage svg .cellval { font-weight:400; fill:#3a464d; }
+  #stage svg .n-sea, #stage svg .n-river { font-family:var(--serif); font-style:italic; font-weight:500; fill:#1f5f80; }
+  #stage svg .n-sea { stroke:none; }
+  #stage svg .n-relief { font-family:var(--title); text-transform:uppercase; fill:#3f332a; stroke-opacity:.55; }
+  #stage svg .n-relief-pt, #stage svg .n-minor { fill:#4d4138; font-weight:500; }
+  #stage svg.lit path[data-region] { fill-opacity:0; }
   #lensPanel { position:fixed; top:var(--mast-h); bottom:0; left:0; width:min(380px,94vw); z-index:calc(var(--z-drawer) + 2);
-    background:var(--tex-paper), var(--card); border-right:var(--rule); border-top:3px double var(--ink-neatline);
+    background:var(--card); border-right:var(--rule); border-top:1px solid var(--track);
     box-shadow:var(--shadow); transform:translateX(-103%); transition:transform .2s ease; display:flex; flex-direction:column; }
   #lensPanel.open { transform:none; }
   @media (prefers-reduced-motion:reduce) { #lensPanel { transition:none; } }
@@ -883,9 +883,9 @@
   #lensList { overflow-y:auto; padding:4px 14px 10px; flex:1; }
   #lensList .lens-cap { margin:12px 0 4px; }
   .plate-row { display:flex; align-items:center; gap:9px; width:100%; padding:5px 7px; cursor:pointer; text-align:left;
-    border:1px solid transparent; background:none; box-shadow:none; font:12.5px var(--sans); color:#4d463c; position:relative; }
-  .plate-row:hover { background:#f1ecdf; }
-  .plate-row:has(input:checked) { background:var(--dark); color:#f0ead9; border-color:var(--gold); }
+    border:1px solid transparent; background:none; box-shadow:none; font:12.5px var(--sans); color:var(--ink); position:relative; }
+  .plate-row:hover { background:var(--hover); }
+  .plate-row:has(input:checked) { background:var(--dark); color:#fff; border-color:var(--shoal); }
   .plate-row:has(input:focus-visible) { outline:var(--focus); }
   .plate-row input { position:absolute; opacity:0; pointer-events:none; }
   .lens-mini { flex:none; width:26px; height:10px; border:1px solid rgba(0,0,0,.25); }
@@ -896,29 +896,29 @@
   /* every overlay is click-transparent: clicks land on the region below */
   #stage svg text, #stage svg line, #stage svg polyline, #stage svg rect, #stage svg circle,
   #stage svg path:not([data-region]) { pointer-events: none; }
-  #stage svg path[data-region] { cursor: pointer; }
+  #stage svg path[data-region] { cursor:pointer; pointer-events:all; }
   /* hover: the region under the cursor lifts a gold outline so it is clearly clickable */
-  #stage svg path[data-region]:hover { stroke: #d9b96c; stroke-width: 3; }
-  .modectl { display:inline-flex; border:1px solid var(--ink-neatline); overflow:hidden; }
+  #stage svg path[data-region]:hover { stroke:#22303a; stroke-width:2; vector-effect:non-scaling-stroke; }
+  .modectl { display:inline-flex; border:1px solid var(--track); overflow:hidden; }
   .modectl button { font:600 11px var(--sans); padding:4px 11px; margin:0; border:none; border-radius:0; background:transparent; color:var(--muted); cursor:pointer; }
-  .modectl button.on { background:var(--gold); color:#241d10; }
+  .modectl button.on { background:var(--shoal); color:#173443; }
   .poictl { display:inline-flex; align-items:center; gap:5px; font:600 11px var(--sans); color:var(--muted); cursor:pointer; white-space:nowrap; }
   #keyCard { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:calc(var(--z-toast) - 1);
-    background:var(--tex-paper), var(--card); border:var(--rule); border-top:3px double var(--ink-neatline);
+    background:var(--card); border:var(--rule); border-top:1px solid var(--track);
     box-shadow:var(--shadow); padding:14px 20px 16px; min-width:250px; }
   #keyCard td { padding:2.5px 0; font:12.5px var(--sans); }
   #keyCard td:first-child { color:var(--muted); padding-right:16px; font-weight:700; white-space:nowrap; }
-  #toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--dark); color: #f5efe4;
-    font: 600 12.5px var(--sans); padding: 7px 14px; border: 1px solid var(--gold); box-shadow: var(--shadow);
+  #toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--dark); color: #fff;
+    font: 600 12.5px var(--sans); padding: 7px 14px; border: 1px solid var(--shoal); box-shadow: var(--shadow);
     opacity: 0; pointer-events: none; transition: opacity .25s; z-index: var(--z-toast); }
   #toast.show { opacity: 0.93; }
   .lens-cap { margin:8px 0 3px; }
-  .swatches { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
-  .swatch { display:inline-flex; align-items:center; gap:4px; font:11px var(--sans); color:var(--muted); }
-  .swatch i { width:12px; height:12px; border-radius:3px; display:inline-block; border:1px solid rgba(0,0,0,.25); }
+  .bar.cats { display:flex; gap:4px 12px; flex-wrap:wrap; align-items:center; }
+  .swatch { display:inline-flex; align-items:center; gap:4px; font:13.5px var(--sans); color:var(--muted); }
+  .swatch i { width:12px; height:12px; display:inline-block; }
   #pinCap { margin-top:6px; width:100%; padding:6px 8px; font:600 12px var(--sans); color:var(--ink);
-    background:var(--card); border:1px solid var(--ink-neatline); border-radius:0; cursor:pointer; }
-  #pinCap.armed { border-color:var(--oxblood); color:var(--oxblood); }
+    background:var(--card); border:1px solid var(--track); border-radius:0; cursor:pointer; }
+  #pinCap.armed { border-color:var(--red); color:var(--red); }
   #inspector { display:none; }
   #inspector .insp-head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
   #inspector .insp-name { font:700 17px var(--serif); }
@@ -931,18 +931,18 @@
   #inspClose { border:none; background:none; font:700 14px var(--sans); color:var(--muted); cursor:pointer; }
   /* ---- the counterfactual (C1) ---- */
   #cfBtn, #cfBtnGrid, #cfBtnBoth { margin-top:10px; width:100%; padding:8px 10px; font:600 13px var(--sans);
-    color:var(--ink); background:var(--card); border:1px solid var(--ink-neatline); border-radius:0;
+    color:var(--ink); background:var(--card); border:1px solid var(--track); border-radius:0;
     cursor:pointer; }
   #cfBtnGrid, #cfBtnBoth { margin-top:6px; }
-  #cfBtn:hover, #cfBtnGrid:hover, #cfBtnBoth:hover { border-color:var(--gold); }
+  #cfBtn:hover, #cfBtnGrid:hover, #cfBtnBoth:hover { border-color:var(--shoal); }
   #reignVerdict { max-width:1200px; margin:18px auto 0; padding:0 20px; }
   #rvJudgment { font-size:15px; line-height:1.55; margin-bottom:12px; }
   #rvTable table { border-collapse:collapse; width:100%; font-size:12.5px; }
   #rvTable th { text-align:left; color:var(--muted); font-weight:600; padding:4px 8px 4px 0; border-bottom:1px solid var(--line); }
-  #rvTable td { padding:4px 8px 4px 0; border-bottom:1px solid #e7e0d0; }
+  #rvTable td { padding:4px 8px 4px 0; border-bottom:1px solid var(--line); }
   #rvTable tr:last-child td { border-bottom:none; }
   #cfBox { max-width:1200px; margin:18px auto 0; padding:0 20px; scroll-margin-top:calc(var(--mast-h) + 10px); }
-  .cf-inner { background:var(--tex-paper), var(--card); border:var(--rule); border-top:3px double var(--ink-neatline);
+  .cf-inner { background:var(--card); border:var(--rule); border-top:1px solid var(--track);
     padding:16px 18px; }
   .cf-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:12px; }
   .cf-cap { margin-bottom:6px; }
@@ -953,31 +953,42 @@
   #cfStats th { color:var(--muted); font:600 12px var(--sans); letter-spacing:.04em; }
   @media (max-width: 760px) { .cf-grid { grid-template-columns:1fr; } }
   label.radio { display:flex; align-items:center; gap:7px; font-size:12.5px; padding:6px 9px; border:1px solid transparent;
-    border-radius:0; cursor:pointer; color:#4d463c; }
-  label.radio:hover { background:#f1ecdf; }
-  label.radio:has(input:checked) { background:var(--dark); color:#f0ead9; border-color:var(--gold); }
-  label.radio input { accent-color:var(--gold); margin:0; flex:none; }
-  .glyphkey { color:#93887a; font-size:11.5px; margin-top:9px; line-height:1.5; }
+    border-radius:0; cursor:pointer; color:var(--ink); }
+  label.radio:hover { background:var(--hover); }
+  label.radio:has(input:checked) { background:var(--dark); color:#fff; border-color:var(--shoal); }
+  label.radio input { accent-color:var(--shoal); margin:0; flex:none; }
+  .gk { display:inline-flex; align-items:center; gap:4px; width:50%; } .gk svg { width:19px; height:19px; flex:none; } .glyphkey p { margin:8px 0 0; }
+  .glyphkey { max-height:34vh; overflow-y:auto; color:var(--muted); font-size:11.5px; margin-top:9px; line-height:1.5; }
 
   /* ---- the report: standfirst, chronicle body, sidebar, colophon ---- */
-  #report { padding-bottom:34px; }
-  #findingsBox { border-top:3px double var(--ink-neatline); }
-  .findings-inner { max-width:920px; margin:0 auto; padding:26px 24px 6px; }
-  .findings-title { color:var(--oxblood); margin-bottom:14px; }
-  #findingsText { font:clamp(15px,1.5vw,17.5px)/1.65 var(--serif); }
-  #findingsText b { color:var(--oxblood); font-weight:700; }
-  .manifesto { color:var(--muted); font-size:13px; line-height:1.55; max-width:76ch; margin:18px 0 0; padding-top:12px; border-top:1px dashed var(--line); }
+  #report { padding-bottom:34px; scroll-margin-top:var(--mast-h); }
+  #findingsBox { border-top:1px solid var(--track); }
+  #findingsBox { background:var(--card); scroll-margin-top:var(--mast-h); }
+  .findings-inner { max-width:1200px; margin:0 auto; padding:44px 24px 26px; }
+  .findings-title { font-size:clamp(25px,2.6vw,34px); line-height:1.12; max-width:26em; margin-bottom:20px; }
+  /* the verdict leads at full measure; the evidence runs in two columns under it */
+  #findingsText { font:17px/1.5 var(--serif); columns:2 340px; column-gap:44px; }
+  #findingsText p { margin:0 0 11px; break-inside:avoid; }
+  #findingsText p:first-child { column-span:all; font-size:23px; line-height:1.35; max-width:36em; margin-bottom:20px; }
+  #findingsText p:first-child::first-letter { text-transform:uppercase; }
+  #findingsText p:first-child b { color:var(--red); }
+  #findingsText .lbl { display:inline-block; font:700 15px/1.2 var(--sans); color:var(--sea); text-transform:lowercase; }
+  #findingsText .lbl::first-letter { text-transform:uppercase; }
+  #findingsText .note { column-span:all; font:14px/1.4 var(--sans); color:var(--muted); margin-top:8px; }
+  .manifesto { color:var(--muted); font-size:13px; line-height:1.55; max-width:76ch; margin:18px 0 0; padding-top:12px; border-top:1px solid var(--line); }
   .manifesto b { color:var(--ink); }
   /* E2 (#143): the dilemma card, docked over the plate's lower mat. Same paper
      and neatline as every other card on the page — a decision is a document. */
   #dilemmaCard { position:absolute; left:50%; transform:translateX(-50%); bottom:14px;
-    width:min(660px, calc(100% - 40px)); max-height:calc(100% - 40px); overflow:auto; z-index:6;
-    background:var(--tex-paper), var(--card); border:var(--rule); border-top:3px double var(--ink-neatline);
-    padding:14px 16px; font-size:13px; box-shadow:0 6px 26px rgba(20,16,10,0.28); }
+    width:min(660px, calc(100% - 40px)); max-height:calc(100% - 40px); overflow:auto; z-index:calc(var(--z-hud) + 1);
+    background:var(--card); border:var(--rule); border-top:1px solid var(--track);
+    padding:14px 16px; font-size:13px; box-shadow:var(--shadow); }
+  body.controls-open #dilemmaCard { left:calc(50% + 157px); } body.inspect-open #dilemmaCard { left:calc(50% - 157px); }
+  body.controls-open.inspect-open #dilemmaCard { left:50%; }
   .dc-head { display:flex; justify-content:space-between; align-items:baseline; gap:10px;
     border-bottom:1px solid var(--line); padding-bottom:7px; margin-bottom:10px; }
   .dc-year { font-weight:700; font-size:15px; }
-  .dc-kind { color:var(--muted); text-transform:uppercase; letter-spacing:0.08em; font-size:11px; }
+  .dc-kind { color:var(--muted); font-size:13px; }
   .dc-brief { margin-bottom:11px; line-height:1.5; }
   .dc-voices:not(:empty) { margin:0 0 11px; padding-left:11px; border-left:3px solid var(--line); color:var(--muted); }
   .dc-options { display:flex; flex-direction:column; gap:7px; }
@@ -997,56 +1008,56 @@
   .insp-voice p { margin:3px 0 0; line-height:1.5; }
   .insp-band { color:var(--muted); font-size:11px; letter-spacing:0.04em; }
   .insp-note { color:var(--muted); font-size:11.5px; line-height:1.45; margin-top:6px; }
-  .sidecard { background:var(--tex-paper), var(--card); border:var(--rule); border-top:3px double var(--ink-neatline); padding:12px 14px; font-size:12.5px; }
+  .sidecard { background:var(--card); border:var(--rule); border-top:1px solid var(--track); padding:12px 14px; font-size:12.5px; }
   .sidecard table { border-collapse:collapse; width:100%; }
-  .sidecard td { padding:4px 6px 4px 0; border-bottom:1px solid #e7e0d0; vertical-align:top; }
+  .sidecard td { padding:4px 6px 4px 0; border-bottom:1px solid var(--line); vertical-align:top; }
   .sidecard tr:last-child td { border-bottom:none; }
   .sidecard td:first-child { color:var(--muted); white-space:nowrap; padding-right:10px; }
   #powersPanel { margin-bottom:16px; }
   .pw-bar { display:inline-block; width:84px; height:9px; background:var(--line); vertical-align:middle; }
   .pw-bar i { display:block; height:100%; }
   /* the tension track shades the 55–75 band where a war can catch */
-  .pw-bar.pw-tension { background:linear-gradient(to right, var(--line) 0 55%, rgba(122,31,31,.28) 55% 75%, var(--line) 75% 100%); }
-  .pw-bar.pw-tension i { background:var(--oxblood); }
+  .pw-bar.pw-tension { background:linear-gradient(to right, var(--line) 0 55%, rgba(168,64,45,.28) 55% 75%, var(--line) 75% 100%); }
+  .pw-bar.pw-tension i { background:var(--red); }
   #powersPanel .insp-ev { font:12px var(--sans); margin:2px 0; }
-  .spark { width:74px; height:16px; vertical-align:middle; margin-right:4px; background:rgba(244,236,216,.5); border-bottom:1px solid var(--line); }
+  .spark { width:74px; height:16px; vertical-align:middle; margin-right:4px; background:#f1f5f6; border-bottom:1px solid var(--line); }
   .report-grid { max-width:1200px; margin:22px auto 0; padding:0 24px; display:grid;
-    grid-template-columns:minmax(0,1fr) 300px; gap:22px; align-items:start; }
+    grid-template-columns:minmax(0,1fr) 340px; gap:28px; align-items:start; }
   #chronBox .sec-title { margin-bottom:10px; }
-  #chronText { font:14.5px/1.7 var(--serif); max-width:74ch; padding:20px 34px 28px; background:var(--tex-paper), var(--card);
-    border:var(--rule); border-top:3px double var(--ink-neatline); }
+  #chronText { font:17px/1.55 var(--serif); max-width:none; padding:20px 34px 28px; background:var(--card);
+    border:var(--rule); border-top:1px solid var(--track); }
   /* the chronicle as an article: acts, drop caps, pull quotes, the timeline echo */
   #chronText .chron-tl { margin:0 0 14px; }
-  #chronText .chron-tl svg { display:block; width:100%; height:26px; border:1px solid var(--line); background:rgba(244,236,216,.6); }
+  #chronText .chron-tl svg { display:block; width:100%; height:26px; border:1px solid var(--line); background:#f1f5f6; }
   #chronText h2.chron-title { font:700 26px/1.2 var(--serif); margin:4px 0 6px; }
-  #chronText h3.chron-act { font:700 11px/1 var(--sans); letter-spacing:.2em; text-transform:uppercase; color:var(--oxblood);
+  #chronText h3.chron-act { font:400 21px/1.2 var(--title); color:var(--red);
     margin:26px 0 8px; padding-top:14px; border-top:1px solid var(--line); }
-  #chronText p { margin:8px 0; }
-  #chronText p.lede::first-letter { font-size:3.1em; float:left; line-height:.85; padding:2px 6px 0 0; color:var(--oxblood); font-family:var(--serif); }
+  #chronText p { margin:10px 0; max-width:42em; }
+  #chronText p.lede::first-letter { font-size:3.1em; float:left; line-height:.85; padding:2px 6px 0 0; color:var(--red); font-family:var(--serif); }
   .pullquote { float:right; width:200px; margin:6px 0 10px 18px; padding:10px 0 12px;
-    border-top:3px double var(--ink-neatline); border-bottom:1px solid var(--line); font:italic 17px/1.45 var(--serif); }
-  .pullquote b { color:var(--oxblood); font-style:normal; }
+    border-top:1px solid var(--track); border-bottom:1px solid var(--line); font:italic 17px/1.45 var(--serif); }
+  .pullquote b { color:var(--red); font-style:normal; }
   #instPanel { margin-bottom:16px; }
   #instPanel .insp-ev { font:12px var(--sans); margin:6px 0 2px; }
   #colophon { max-width:1200px; margin:28px auto 0; padding:16px 24px 0; border-top:1px solid var(--line); color:var(--muted); font-size:12px; }
   .colophon-btns { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 14px; }
   .colophon-links { display:flex; gap:16px; flex-wrap:wrap; align-items:baseline; }
-  #colophon a { color:var(--blue); text-decoration:none; } #colophon a:hover { text-decoration:underline; }
+  #colophon a { color:var(--sea); text-decoration:none; } #colophon a:hover { text-decoration:underline; }
 
   /* ---- small screens (full responsive pass is scheduled work) ---- */
   @media (max-width:900px) { .report-grid { grid-template-columns:1fr; } }
   @media (max-width:760px) {
-    #plate { height:auto; padding:10px 10px 52px; }
-    /* the gutter-claiming shift is a wide-screen behavior; sheets overlay */
-    body.controls-open #plate { padding-left:10px; }
-    body.inspect-open #plate { padding-right:10px; }
-    .plate-square { width:min(100%, calc(100dvh - var(--mast-h) - 20px)); margin:0 auto; }
-    .lens-chip-cap { display:none; }
-    .brand-line h1 { font-size:15px; }
-    .hud-bc { width:56%; }
+    #plate, body.controls-open #plate, body.inspect-open #plate { min-height:0; padding:0; }
+    .sheet { width:100%; box-shadow:none; padding:10px 10px 8px; }
+    .sheet-head { flex-wrap:wrap; } .sheet-title { flex-basis:100%; max-width:none; }
+    .sheet-tools { flex-direction:row; align-items:center; }
+    .step { min-width:36px; }
+    .sheet-foot { flex-wrap:wrap; gap:8px 18px; } #scrubRow { flex-basis:100%; }
+    .brand-line h1 { display:none; }
+    body.controls-open #dilemmaCard, body.inspect-open #dilemmaCard { left:50%; }
     /* drawers become bottom sheets; the edge tabs become a bottom bar */
     .drawer { top:auto; bottom:0; left:0; right:0; width:auto; max-height:72dvh;
-      border:var(--rule); border-top:3px double var(--ink-neatline); }
+      border:var(--rule); border-top:1px solid var(--track); }
     .drawer-left, .drawer-right { transform:translateY(103%); }
     .drawer.open { transform:none; }
     body.plate-away .drawer-left, body.plate-away .drawer-right { transform:translateY(103%); }
@@ -1056,25 +1067,20 @@
     .edge-right { right:0; border-right:none; border-left:var(--rule); }
     #lensPanel { width:100%; }
   }
-  @media (max-width:480px) {
-    .hud-bl { display:none; }
-    .hud-tl .poictl { display:none; }
-  }
-  .err { color:var(--oxblood); font-weight:600; }
-  code { background:#e6dfd0; padding:1px 5px; border-radius:4px; font-size:12px; }
+  .err { color:var(--red); font-weight:600; }
+  code { background:var(--hover); padding:1px 5px; border-radius:4px; font-size:12px; }
 </style>
 </head>
 <body>
   <header class="masthead" id="masthead">
     <div class="masthead-inner">
       <div class="brand-line">
-        <span class="eyebrow">HINTERLAND</span>
+        <span class="wordmark">Hinterland</span>
         <h1>A generator of unequal worlds</h1>
-        <span class="eyebrow mast-tag">A PROCEDURAL ATLAS OF WHO PAYS</span>
       </div>
       <nav class="mast-actions">
-        <button id="share" class="ghost">&#128279; Copy share link</button>
-        <a class="mast-link" href="#report">The report &#8595;</a>
+        <button id="share" class="ghost">Copy share link</button>
+        <a class="mast-link" href="#report">Read the report</a>
       </nav>
     </div>
   </header>
@@ -1084,49 +1090,44 @@
        slide over the letterbox mat. #stage's CSS box MUST stay square — the
        click-to-region math is a linear map of getBoundingClientRect. -->
   <section id="plate">
-    <button id="tabControls" class="edge-tab edge-left" aria-expanded="false" aria-controls="drawerControls">COMPOSE</button>
-    <div class="plate-square">
-      <div id="stage"></div>
-      <div id="plateHud">
-        <div class="hud hud-tl">
+    <button id="tabControls" class="edge-tab edge-left" aria-expanded="false" aria-controls="drawerControls">Compose</button>
+    <div class="sheet">
+      <div class="sheet-head">
+        <div class="sheet-title">
+          <button id="lensChip" title="Choose another question" aria-haspopup="dialog" aria-expanded="false" aria-controls="lensPanel"><span id="lensChipQ">Who holds the coin</span></button>
+          <div id="sheetDek"></div>
+        </div>
+        <div class="legend-wrap"><span id="legendLabel"></span><div class="bar" id="legendBar"></div></div>
+        <div class="sheet-tools">
           <span class="modectl" id="mapModeCtl">
-            <button type="button" id="modeAtlas">atlas</button>
-            <button type="button" id="modeData" class="on">data</button>
+            <button type="button" id="modeAtlas">Atlas</button>
+            <button type="button" id="modeData" class="on">Data</button>
           </span>
-          <label class="poictl"><input type="checkbox" id="showPoiCk" checked /> points of interest</label>
+          <label class="poictl"><input type="checkbox" id="showPoiCk" /> Points of interest</label>
         </div>
-        <div class="hud hud-tc">
-          <button id="lensChip" aria-haspopup="dialog" aria-expanded="false" aria-controls="lensPanel">
-            <span class="lens-chip-cap">THE QUESTION</span> <span id="lensChipQ">who holds the coin</span> &#9662;
-          </button>
-        </div>
-        <div class="hud hud-bl">
-          <div id="scaleBar"><div class="scale-rule"></div><span class="scale-cap">20 leagues</span></div>
-        </div>
-        <div class="hud hud-zoom">
+      </div>
+      <div class="map-frame">
+        <canvas id="relief" aria-hidden="true"></canvas>
+        <div id="stage"></div>
+        <div class="hud-zoom">
           <button type="button" id="camZoomIn" title="Zoom in (+)" aria-label="Zoom in">+</button>
           <button type="button" id="camZoomOut" title="Zoom out (−)" aria-label="Zoom out">&#8722;</button>
-          <button type="button" id="camFit" title="Fit width" aria-label="Fit the whole plate">&#9974;</button>
+          <button type="button" id="camFit" title="Show the whole map" aria-label="Show the whole map"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2,6V2H6M10,2H14V6M14,10V14H10M6,14H2V10"/></svg></button>
         </div>
-        <div class="hud hud-br">
-          <span id="legendLabel"></span>
-          <div class="legend-wrap">
-            <div class="bar" id="legendBar"></div>
-            <div class="ends"><span>low</span><span>high</span></div>
-          </div>
-        </div>
-        <div class="hud hud-bc">
-          <div id="scrubRow" style="display:none">
-            <label for="scrub">View epoch <span class="val" id="scrubVal"></span><span id="ageLabel"></span></label>
-            <div class="tl-wrap">
-              <div id="timeline"></div>
-              <input type="range" id="scrub" min="0" max="24" step="1" />
-            </div>
+      </div>
+      <div class="sheet-foot">
+        <div id="scaleBar"><div class="scale-rule"></div><span class="scale-cap">20 leagues</span></div>
+        <span id="windMark"></span>
+        <div id="scrubRow" style="display:none">
+          <label for="scrub">Epoch <span id="scrubVal"></span><span id="ageLabel"></span></label>
+          <div class="tl-wrap">
+            <div id="timeline"></div>
+            <input type="range" id="scrub" min="0" max="24" step="1" />
           </div>
         </div>
       </div>
     </div>
-    <button id="tabInspect" class="edge-tab edge-right" aria-expanded="false" aria-controls="drawerInspect">LEDGER</button>
+    <button id="tabInspect" class="edge-tab edge-right" aria-expanded="false" aria-controls="drawerInspect">Ledger</button>
 
     <!-- E2 (#143): the dilemma card. Docked over the plate, not a <dialog>: the
          year's deltas and the gini line have to stay readable BESIDE the choice,
@@ -1164,7 +1165,7 @@
           <label for="seed">Seed</label>
           <div class="inline">
             <input type="text" id="seed" inputmode="text" />
-            <button id="diceSeed" title="Random seed">&#127922;</button>
+            <button id="diceSeed" title="Random seed">Roll</button>
           </div>
           <div class="hint">Any text or number. Drives the whole world.</div>
         </div>
@@ -1172,7 +1173,7 @@
           <label for="fate">Fate</label>
           <div class="inline">
             <input type="text" id="fate" inputmode="text" placeholder="(same as the seed)" />
-            <button id="diceFate" title="Reroll the luck">&#127922;</button>
+            <button id="diceFate" title="Reroll the luck">Roll</button>
           </div>
           <div class="hint">Same rock, different luck. Leave it blank to use the seed's own fate. A reroll changes only the politics. Geology, names, and the founding stay fixed.</div>
         </div>
@@ -1180,7 +1181,7 @@
           <label for="world">World</label>
           <div class="inline">
             <input type="text" id="world" inputmode="text" placeholder="concordat-settlement" />
-            <button id="diceWorld" title="Roll a different world history">&#127922;</button>
+            <button id="diceWorld" title="Roll a different world history">Roll</button>
           </div>
           <div class="hint">The world outside: prices, empires, distant wars. The default is the shared Concordat era. A different world can rescue a doomed region or ruin a thriving one. It never touches the rock.</div>
         </div>
@@ -1195,8 +1196,8 @@
         </div>
         <div class="row">
           <label>Capital</label>
-          <button id="diceCapital" class="wide" title="Random capital region">&#127922; random capital</button>
-          <button id="pinCap" type="button" title="Arm, then click the map">&#128204; pin the capital by click</button>
+          <button id="diceCapital" class="wide" title="Random capital region">Random capital</button>
+          <button id="pinCap" type="button" title="Arm, then click the map">Pin the capital by click</button>
           <div class="hint">Unpinned, the capital settles in fertile lowland. Clicking the map INSPECTS a region; arm the pin to move the capital instead.</div>
         </div>
       </div>
@@ -1228,9 +1229,9 @@
           <label>Disposal doctrine <span class="val" id="dbVal"></span></label>
           <input type="range" id="db" min="0" max="100" step="1" />
           <div class="hint">What the realm does with aetherworks spoil. 0&ndash;33 <b>disperse</b> (spread thin by wind and terrain); 34&ndash;66 <b>concentrate</b> (all of it onto one sacrifice zone); 67&ndash;100 <b>treat</b> (clean it up where coin and works allow).</div>
-          <button id="cfBtn" type="button">&#8644; the counterfactual: this world DISPERSED (the spoil spread, no hand aiming it)</button>
-          <button id="cfBtnGrid" type="button">&#8644; the counterfactual: the FULL GRID (threshold 0)</button>
-          <button id="cfBtnBoth" type="button">&#8644; both mercies at once</button>
+          <button id="cfBtn" type="button">The counterfactual: this world DISPERSED (the spoil spread, no hand aiming it)</button>
+          <button id="cfBtnGrid" type="button">The counterfactual: the FULL GRID (threshold 0)</button>
+          <button id="cfBtnBoth" type="button">Both mercies at once</button>
           <div class="hint">Same rock, same wind, same dice. Only the policy differs. The gap is the policy.</div>
         </div>
       </div>
@@ -1296,8 +1297,7 @@
     </div>
     <input type="text" id="lensFilter" placeholder="filter the plates&hellip;" autocomplete="off" />
     <div id="lensList"></div>
-    <div class="glyphkey">Preview only. The export always carries every column. &#9632; aetherworks &middot; gold lines grid (dashed = off-grid) &middot; H/W/D healer/waterworks/wardstation &middot; &#9650; shrine &middot; G constabulary &middot; &#9875; port &middot; &#9670; ruin &middot; &#9820; tower &middot; &#9552; bridge &middot; &#8745; pass &middot; &#9673; maelstrom &middot; &#9055; aerie (violet dashes = the skyway) &middot; &#9873; the Dominion's foothold &middot; red dashes join the twins.
-      The institutions (on parchment and the institution plates): &#164; counting house &middot; &#8224; temple &middot; &#9814; keep &middot; &#10002; library &middot; &#9874; guildhall &middot; &#9671; market.</div>
+    <div class="glyphkey" id="glyphKey"></div>
   </aside>
   </main>
 
@@ -1373,10 +1373,10 @@
     <footer id="colophon">
       <div class="sec-title">PLATES &amp; DATA</div>
       <div class="colophon-btns">
-        <button id="download" class="primary">&#8681; Download GeoJSON</button>
-        <button id="dlSeries">&#8681; Epoch series (QGIS temporal)</button>
-        <button id="dlChron">&#8681; The chronicle (.md)</button>
-        <button id="dlTables">&#8681; Download tables (CSV)</button>
+        <button id="download" class="primary">Download GeoJSON</button>
+        <button id="dlSeries">Epoch series (QGIS temporal)</button>
+        <button id="dlChron">The chronicle (.md)</button>
+        <button id="dlTables">Download tables (CSV)</button>
       </div>
       <div class="colophon-links">
         <span>Hinterland. Every number on this page recomputes from the exported columns.</span>

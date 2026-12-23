@@ -40,6 +40,14 @@ const engine  = readFileSync(resolve(root, "src/engine/engine.mjs"), "utf8");
 const app     = readFileSync(resolve(root, "src/app.mjs"), "utf8");
 const vendor  = readFileSync(resolve(root, "src/vendor/d3-delaunay.min.js"), "utf8");
 
+// ---- Extract the two drawing modules (between their own body and API markers) --
+const [reliefBody, cartoBody] = [["relief.mjs", "Relief"], ["carto.mjs", "Carto"]].map(([file, name]) => {
+  const src = readFileSync(resolve(root, "src", file), "utf8");
+  const start = cutOnce(src, `    // ---- ${name} body `, file), end = cutOnce(src, `// ---- ${name} API `, file);
+  if (end <= start) throw new Error(`${file}: API marker precedes body marker`);
+  return src.slice(start, end).trimEnd();
+});
+
 // ---- Extract engine body (between Constants and Public API) ------------------
 const engineBody = (() => {
   const start = cutOnce(engine, "    // ---- Constants ", "engine.mjs");
@@ -65,7 +73,7 @@ const appBody = (() => {
 // The engine's exports are stripped by the slice above (everything is one scope
 // in the bundle). If an `import`/`export` survived into either body the browser
 // would fail on a non-module <script>, so refuse to ship it.
-for (const [what, body] of [["engine.mjs", engineBody], ["app.mjs", appBody]]) {
+for (const [what, body] of [["engine.mjs", engineBody], ["relief.mjs", reliefBody], ["carto.mjs", cartoBody], ["app.mjs", appBody]]) {
   const stray = body.match(/^\s*(?:import|export)\s/m);
   if (stray) throw new Error(`${what}: module syntax survived into the bundled body ("${stray[0].trim()}"), which cannot run in a classic <script>`);
 }
@@ -75,6 +83,10 @@ const combined = `(function () {
 "use strict";
 
 ${engineBody}
+
+${reliefBody}
+
+${cartoBody}
 
 ${appBody}
 })();`;
@@ -86,6 +98,10 @@ const moduleTag = `<script type="module" src="./app.mjs"></script>`;
 let bundle = html;
 bundle = replaceOnce(bundle, vendorTag, `<script>\n${vendor}\n</script>`, "index.html vendor tag");
 bundle = replaceOnce(bundle, moduleTag, `<script>\n${combined}\n</script>`, "index.html module tag");
+// the map faces travel inside the file: the bundle must work from disk, offline
+bundle = bundle.replace(/url\(\.\/(vendor\/fonts\/[\w-]+\.woff2)\)/g, (_, f) =>
+  `url(data:font/woff2;base64,${readFileSync(resolve(root, "src", f)).toString("base64")})`);
+if (bundle.includes("vendor/fonts/")) throw new Error("bundle: a font reference was not inlined");
 
 // ---- Verify the assembled script actually parses -----------------------------
 // The fixture pin only covers the paths the tests exercise; a syntax error in an

@@ -53,7 +53,10 @@ number this generator produces as a finding.
    `ep=0`) and the dynamics play out. Ore depletes, the aetherworks learn, people
    migrate, the grid chases winners, empires press in. Whether the gap grows or
    closes is what you are there to find out.
-4. Click any region. The inspector opens its full ledger.
+4. Click any region. The inspector opens its full ledger. **Atlas** draws the
+   world as a physical map (shaded relief, borders, roads, landmarks); **Data**
+   colors it by one measure. Zoom in to see each town's buildings, and click the
+   map's title to change the question.
 5. Click **Download GeoJSON**, drag `hinterland.geojson` into QGIS, and color
    regions by `wealth`.
 6. Everything else, every slider, lens, and export, is explained as you

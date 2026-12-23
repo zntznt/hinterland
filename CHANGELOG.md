@@ -1,6 +1,33 @@
 # Hinterland: the design history (newest first)
 
 **Schema history:**
+- **the land draws the borders** (**schema 58 → 59, NOT byte-neutral: every world
+  moves**, all 30 fixtures are a declared regen; no field is added or renamed).
+  *Regions.* They were the Voronoi cells of the town sites, ruled across the map before
+  there was any ground. Voronoi now only spaces the sites out. Once the elevation
+  surface exists each town claims ground outward over a fine mesh, nearest first by
+  what the walk costs: climbing costs, a crest is a wall except at its passes. Region
+  outlines, areas and the adjacency graph all come from those claims. Outlines still
+  tile the box exactly and share every border (`claimGround`).
+  *Coast.* The coast noise drew a new random phase at every grid node, which is white
+  noise: ~26 islands a world, 24 of them specks. The phases are now drawn once per
+  world, so the same three octaves make bays and headlands (~8 islands, 6 specks).
+  *The claims did not move.* Old and new engines were compared over 160 worlds a
+  sweep: free/occupied retention 1.10 and 1.10, ordinary erosion 14 and 15 worlds,
+  off-grid sickness 1.8x and 1.9x. Six checks that failed were resting on samples of
+  12 to 40 worlds and now read larger ones. Two of their pins are proportionally LOWER,
+  because the old ones sat above the rate either engine really has: ordinary erosion
+  (3 in 24, now 5% against a measured 9%) and clearly negative blight/wealth worlds
+  (2 in 48, now 3 in 144 against a measured 4%). Shrines whose town later died no longer
+  count as dead shrines. Four exhibits moved to new seeds. New checks: the regions tile, borders favour the
+  crests, the coast is not specks.
+  *One thing did move.* Regions no longer touch across a crest, so a capital penned in
+  behind mountains may find nobody worth wiring next door. Worlds more than half off the
+  grid went from 0 in 500 to 4 in 500, two of them almost wholly dark. That is the
+  mountains doing their work, and it is left in.
+  *Also:* the preview draws the exported outlines instead of adding a wiggle of its
+  own, no name is cut by the frame, and changing the world during a reign no longer
+  leaves the old outlines on the map.
 - **the cartography is redrawn** (render only: no schema change, every fixture
   byte-identical). The land is now a shaded-relief raster eroded from the engine's own
   elevation grid and carved by its own rivers (`src/relief.mjs`), with stepped

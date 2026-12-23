@@ -586,7 +586,7 @@ const d3 = globalThis.d3;
           const es = rival.filter(e => e.regions.some(i => blocOf(i) === bloc));
           if (!es.length || bloc === "ungoverned") continue;
           parts.push(`<clipPath id="bl-${bloc}">${ids.map(i => `<path d="${cart.cellD[i]}"/>`).join("")}</clipPath>`);
-          parts.push(`<path class="ribbon" clip-path="url(#bl-${bloc})" d="${es.map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="${BLOC_COLORS[bloc]}" stroke-width="${(17 * u).toFixed(1)}" opacity="0.42" stroke-linejoin="round"/>`);
+          parts.push(`<path class="ribbon" clip-path="url(#bl-${bloc})" d="${es.map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="${BLOC_COLORS[bloc]}" stroke-width="${(17 * u).toFixed(1)}" opacity="0.42" stroke-linejoin="round" stroke-linecap="round"/>`);
         }
         parts.push(`<path d="${inner.filter(e => !rival.includes(e)).map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="#54483f" stroke-width="${(0.8 * u).toFixed(2)}" stroke-dasharray="${(4 * u).toFixed(1)} ${(2.4 * u).toFixed(1)}" opacity="0.5"/>`);
         parts.push(`<path d="${rival.map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="#54483f" stroke-width="${(1.1 * u).toFixed(2)}" opacity="0.75" stroke-linejoin="round"/>`);
@@ -646,7 +646,7 @@ const d3 = globalThis.d3;
 
       // ---- marks ----
       // names keep inside the view when their mark does, so the frame never cuts one off
-      const place = ctPlacer([0, 0, WX, WY]), seen = zc < 1 ? [cam.x, cam.y, cam.x + cam.w, cam.y + cam.h] : null;
+      const seen = zc < 1 ? [cam.x, cam.y, cam.x + cam.w, cam.y + cam.h] : null, place = ctPlacer([0, 0, WX, WY], seen);
       const seatAt = (x, y, r, w, h, below) => (seen && x > seen[0] && x < seen[2] && y > seen[1] && y < seen[3] && place.point(x, y, r, w, h, below, seen)) || place.point(x, y, r, w, h, below);
       const mark = (sym, kind, id, x, y, o) => {
         o = o || {}; const s = u * (o.size || 1);
@@ -1848,6 +1848,7 @@ const d3 = globalThis.d3;
     }
 
     function regenerateTopology() {
+      reignAbortOnWorldChange();        // redraws the old world, so it goes before the new ground lands
       topology = buildTopology(params);
       geo = buildGeology(topology, params);   // stage 2: seed + topology only
       recomputeAttributes();

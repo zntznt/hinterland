@@ -6,7 +6,7 @@
 
 12 regions, one capital at Brook, and this account of both, though the weather comes east and the rest came from underneath: the ore, the gradient, and what a wagon can climb.
 
-At the founding the spread ran 2790 to 9029, and nobody set it. And nothing decided it but arithmetic run for centuries over 12 regions, where every town grew by a share of itself.
+At the founding the spread ran 2640 to 12753, and nobody set it. And nothing decided it but arithmetic run for centuries over 12 regions, where every town grew by a share of itself.
 
 The refining is done at Brook and consumed where it is made; the Temple holds sacred ground at Galcyonne (by Bromnakth Cairn), out where the aetherstone lies and the capital's authority is weak.
 
@@ -16,102 +16,114 @@ Zolzek Teeth, Belkrakvar Teeth, Zolgrak Teeth and Dhorn Teeth stand across the r
 
 Open water lies to the east and north, and it is drawn as Comfre Waters: sailors keep well clear of the Orvallenne, where the sea turns on itself, and no quay was ever built within its reach.
 
-The Crack Beck falls from Brokford and crosses 3 regions on its way out. What 3 regions put into it, Merelmere takes out of it.
+The Crack Rill falls from Brokford and crosses 2 regions on its way out. What 2 regions put into it, Brook takes out of it.
 
-The old world is still here: Zulgravdurn, a delve past Bromnakth Cairn, has never been surveyed to the bottom, Elisith lies in a tomb out in the barrens past Brokhold and Skarremmolt, a delve past Drakby, has never been surveyed to the bottom, so what comes up the Brokhold road is sold before anyone official hears of it.
+The old world is still here: Zulgravdurn, a delve past Bromnakth Cairn, has never been surveyed to the bottom, Elisith lies in a tomb out in the barrens past Brokhold and Skarremmolt, a delve past Drakby, has never been surveyed to the bottom, so what comes up the Dunbriar road is sold before anyone official hears of it.
 
-Viel Refuge stands above Vrakton on ground no authority granted. And the healing at Viel Refuge is free and the climb is the price, and nobody who takes it appears in any register.
+Viel Refuge stands above Brokhold on ground no authority granted. And the healing at Viel Refuge is free and the climb is the price, and nobody who takes it appears in any register.
 
-Trek Camp by Bromnakth Cairn were built by the people who use them and licensed by nobody: a bounty is the one wage in these 12 regions that asks for no charter.
+Thurgak Camp by Dunbriar were built by the people who use them and licensed by nobody: a bounty is the one wage in these 12 regions that asks for no charter.
 
-The realm has one span, at Merelmere Bridge, and no other crossing. And the alternative to the single span is a ford, and across 12 regions the fords are counted in wagons rather than in tariffs.
+The realm has one span, at Brook Bridge, and no other crossing. And the alternative to the single span is a ford, and across 12 regions the fords are counted in wagons rather than in tariffs.
 
 ## The Years
 
-3 ages carry the years between them: **the Age of the Gates** (1000–1075), when the shape of the realm sat still, **the Long Desolation** (1100–1125), when the spread closed up and **the Gated Age** (1150–1250), in which the gap got smaller. Nothing named those 3 periods but the shape of the record: the pile-ups, the levies, and the towns that went dark.
+5 ages carry the years between them: **the Quiet Years** (1000–1025), when the shape of the realm sat still, **the Gated Age** (1050–1075), when the spread opened out, **the Long Desolation** (1100–1125), in which the gap got smaller, **the Gated Age** (1150–1200), when the gap narrowed and **the Emptying** (1225–1250), when the spread closed up. Nothing named those 5 periods but the shape of the record: the pile-ups, the levies, and the towns that went dark.
 
 **Year 1025.** The charter at Drakby Harbor was signed rather than imposed. And the yards at Drakby kept every worker and changed every owner. Half of what the ground at Drakby yields is entered in a ledger nobody in the realm may read.
 
 **Year 1025.** A quarrel elsewhere shut the sea to Drakby, so the quays at Drakby stood full and still for a year. Drakby discovered what a fortune built on somebody else's politics is worth.
 
-**Year 1025.** The first winter took back whatever the founding thought it had made at Vrakton; the rolls of Brook carried it for a season and then stopped.
+**Year 1025.** The first winter took back whatever the founding thought it had made at Brokhold; the rolls of Brook carried it for a season and then stopped.
 
 **Year 1025.** The site of Bromnakth Cairn was surveyed, entered, and never inhabited: the loss is a clerical one: Bromnakth Cairn was never anybody's home to lose.
 
-**Year 1025.** A plague settled on Brook, and those who could walk left Brook, and those who could not were counted after. The burial rolls at Brook were kept and the cause was not. And the scribes wrote it down as the Wasting of 1025 and moved on.
+**Year 1025.** What the magnates wanted at Brook was the crossing, and the magnates got it, so everyone who crosses at Brook still crosses, and now pays for the privilege. A gate is worth what the people who must cross it can be made to pay, and Brook could be made to pay.
 
-**Year 1050.** The water threw a storm at Drakby and held it there. The Drakby defences were built to the standard the ledgers would pay for. The quay at Drakby held because the quay had money spent on it, so the Great Storm of 1050 is the name the survivors gave the year.
+**Year 1025.** Brook lost a third of itself to a fever. Nothing that reached Brook that year came to help. What killed Brook arrived last and is what the entry names. The clerks called it the Millrace Cough of 1025 because the year needed a name.
 
-**Year 1075.** The aetherworks at Brook failed in 1075; the charter for Brook is still on file at Brook and refers to nothing. The charter for Brook is still on file and refers to nothing standing.
+**Year 1050.** The Crown pressed its claim on the crossing at Brook. The fee at Brook was set by whoever could set it. One more of the realm's 12 regions now pays to leave itself.
 
-**Year 1075.** The censer passed to Velane in 1075, exactly as the charter said it would; the 12 regions were told and were not asked. What Velane took was an office, and the office had already been settled.
+**Year 1050.** Drakby lost three days to the weather. And the exposure that makes Drakby a harbour is the exposure that emptied it. The tariff at Drakby was collected that year on nothing: the Great Storm of 1050 is the name that stuck.
 
-**Year 1075.** No claim was pressed against Volzar, so Volzar took the chair: the entry at Brook runs to one line, and that is generous. Brook kept the date and the name Volzar and dropped everything else.
+**Year 1075.** The magnates pulled their money out of Brook when the ore stopped paying; the town the yards had grown around emptied behind them, and the survey still lists Brook at its old size. What Brook was built for lasted one lode.
 
-**Year 1075.** Umberthold watched its ground go pale and then go hard, so the channels at Umberthold carried what there was to whoever owned them. The drought at Umberthold was a shortage for some and a market for others, so the clerks headed the year the Drought of 1075.
+**Year 1075.** There was a funeral, and then Velane held the censer. Nobody in the 12 regions was consulted, and nobody expected to be. The 12 regions were informed by notice that Velane had the title.
 
-**Year 1075.** The coast at Drakby was under storm from the 1075 equinox. The exposure that makes Drakby a harbour is the exposure that emptied it. What Drakby lost was a season, and a season is what it lives on, so it is entered as the Great Storm of 1075 and dated to the equinox.
+**Year 1075.** The First Magnate died in 1075 and the succession went as written, to Volzar, and the 12 regions were told and were not asked. Nothing about the arrangement over 12 regions turned on whether the name was Volzar.
 
-**Year 1075.** In 1075 Brook passed the Crown Granary and said little about why. And it is the first measure in the Brook register that moves coin downhill on purpose. It was not passed because it was right, it was passed because the harm across 12 regions had grown more expensive than the remedy.
+**Year 1075.** 1075 was the first dry year at Drakby and not the last: what Drakby had stored was gone by the second summer. Two dry years is not a disaster in Brook's ledgers and is one at Drakby. The clerks headed the year the Drought of 1075.
 
-**Year 1075.** Jesseranthe was consecrated at Brook once there was suffering to sanctify, so pilgrims walk the Brook road now. Nothing was prevented at Brook, and a great deal was consecrated.
+**Year 1075.** There was nothing between Drakby and the open water, and there never had been; the quay at Drakby held and the houses behind it did not, which tells you what the money was spent on. The quay at Drakby held because the quay had money spent on it; the Great Storm of 1075 is the name the survivors gave the year.
 
-**Year 1100.** The old Sovereign died, and the succession was contested, and Holdenmere held the throne at the end of it and holds it still. Across 12 regions the only thing that changed was a name, and the name is Holdenmere.
+**Year 1075.** The Crown Granary passed at Brook after years of not passing. It taxes the fat years to buy bread for the lean ones, and it is the first decree in the history of Brook to move coin downhill. No measure like it had passed at Brook while the harm was merely predictable.
 
-**Year 1100.** Drakby lost three days to the weather, and the shipping at Drakby was lost at anchor. Nothing was rebuilt at Drakby that did not earn its rebuilding. The Great Storm of 1100 is the name that stuck.
+**Year 1075.** The Temple came to Brook, to the ground of its suffering, and consecrated it as Jesseranthe, so the road into Brook carries pilgrims now and carried refugees before. The Temple takes its share at Brook and the share is not small.
 
-**Year 1125.** The magnates broke ground on aetherworks at Drakby: the wires reached Drakby fast, because somebody had already decided the ore was worth the copper. The assessment at Drakby rose in the same season as the wages.
+**Year 1100.** The throne was claimed twice over in 1100, and the gates went unwatched for as long as it lasted, and the rivals of Brook noticed. The Sovereign changes and the arrangement does not, and Holdenmere inherits it entire.
 
-**Year 1125.** The magnates seized the crossing at Drakby in 1125; everyone who goes through Drakby still goes through, and pays. Nobody who crosses at Drakby was asked, and nobody who crosses there has another way round.
+**Year 1100.** Three days of storm sat on the coast at Vrakton, and what Vrakton lost was a season, and a season is what most of it lives on. What Vrakton lost was a season, and a season is what it lives on, and the clerks entered it as the Great Storm of 1100.
 
-**Year 1175.** What had been quiet at Brook was loud again inside a season; coin walks into Brook one pilgrim at a time, and it walked. Nothing at Brook was built, found or decided; the traffic changed its mind: the Rise of Brook is what the faithful call it, and they call it that still.
+**Year 1125.** Aetherworks were chartered at Brook in 1125, and where the ore was rich the money followed, and the grid was run out to meet Brook. The assessment at Brook rose in the same season as the wages.
 
-**Year 1200.** The Sovereign died in 1200, and the transfer of the throne took a fortnight. And what Wornweld inherited was the arrangement and not the choosing of it. The 12 regions were informed by notice that Wornweld had the title.
+**Year 1125.** The Brook gate went to the magnates on a claim nobody contested. And the magnates did not build the crossing at Brook and the magnates collects at it. The 12 regions gained no road that year and lost a free crossing.
 
-**Year 1200.** The rains failed over Brook, and failed again; the fields nearest the channels held, and everything past them at Brook did not. Nothing at Brook was rationed, which is a decision even when nobody makes it. And the year went into the register as the Drought of 1200.
+**Year 1150.** The Crown decided the gate at Brook was worth having; the notice went up at Brook and the queue formed under it the same week. Nobody who crosses at Brook was asked, and nobody has a second road.
 
-**Year 1200.** Dunbriar came into a piece of luck in 1200. And people came back to ground at Dunbriar they had been leaving. The people who had already left Dunbriar did not come back, and the clerks called it the Dunbriar Find without saying what it was.
+**Year 1175.** War came to Brook; the quarrel belonged to the Crown and the magnates and the ground belonged to Brook. The yards and the mines at Brook were wrecked and the constabulary stayed on; the fair copy at Brook is headed the War of 1175.
 
-**Year 1225.** Brook became the ground two powers met on. The two powers fighting there were the Crown and the Temple, and Brook was just where they met. A quarter of the wealth of Brook was gone and the Crown's constabulary was in the streets by spring. And the fair copy at Brook is headed the Brook War.
+**Year 1175.** The magnates put a post on the Brook road and called it a gate, so nothing changed at Brook except who stands at the far end. One more of the 12 regions now pays a stranger to leave itself.
 
-**Year 1225.** The Hierarch died and left the question of the censer to whoever could take it; by the end of it Tessethe held the censer and the treasury held less. What a Hierarch inherits is a ledger, and the ledger at Brook did not change hands with Tessethe.
+**Year 1175.** The god's fortune rose at Brook, and with it the town's; a shrine is a market that does not have to call itself one, and Brook had one. The Temple's share of what came to Brook was taken first; the Rise of Brook is what the faithful call the year.
 
-**Year 1225.** The water table under Brook dropped below the wells; the wells that had been common at Brook stopped being common. The grain price at Brook doubled and the wage did not, and the Drought of 1225 is the entry, and it is a short one.
+**Year 1200.** Nothing was disputed when the Sovereign died, and Wornweld took the throne. And the 12 regions carried on as though nothing had happened, because nothing had. Brook kept the date and the name Wornweld and dropped everything else.
 
-**Year 1225.** There was nothing between Brokhold and the open water, and there never had been. The wharves at Brokhold were rebuilt within the year, and the houses behind them were not. The fleet at Brokhold was insured and the crews were not: the Great Storm of 1225 is the year in every account that survives.
+**Year 1200.** The Crown moved on the gate at Brook and held it, and the crossing at Brook was built by people who now pay to use it. The crossing at Brook cost nothing to build and pays forever.
 
-**Year 1225.** A find at Dunbriar in 1225 changed what the ground was worth; what was found at Dunbriar outvalued everything built there. For a generation Dunbriar was somewhere to arrive at, and the Dunbriar Find is the heading and the contents are left vague.
+**Year 1200.** The terms that ended it were written at Brook, so the terms are the magnates ceded nothing but their claim and paid 2 in tribute out of their ledger, in the wording the Crown chose. No clause at Brook surprised anyone who had read the accounts, and the clerks filed the fair copy as the Peace of Brook.
 
-**Year 1225.** The roads bent, and they bent toward Brook, so the coin arrived on foot, one pilgrim at a time, and Brook counted it as a blessing. The Temple took its share at Brook and the share was not small: the Rise of Brook is what the faithful call the year.
+**Year 1200.** The wells at Gordness were reading low by midsummer and dry by the next, so wells around Gordness that had been shared were closed off. What Gordness lost was the margin it had never been allowed to build: the Drought of 1200 is the name and the whole of the explanation.
 
-**Year 1250.** Brazzul took the chair in 1250 and the old First Magnate was buried first. And the treasury at Brook paid for a funeral and for nothing else. Nothing about the arrangement over 12 regions turned on whether the name was Brazzul.
+**Year 1200.** Umberthold found something and did not have to build it, and nothing about Umberthold had changed except what was known about it. What was found at Umberthold was worth more than everything anyone had built there. The Umberthold Find is the heading and the contents are left vague.
 
-**Year 1250.** In 1250 the fighting stopped and the writing started, at Brook; the terms are the Temple ceded nothing but its claim and kept its ledger, which held little, in the wording the Crown chose. What was agreed at Brook had been decided before anyone sat down; the Peace of Brook is the name on the paper.
+**Year 1225.** The death of the Hierarch opened a quarrel that ran for years; Tessethe was not the obvious claimant and is the one who is written down. The 12 regions were told afterwards that Tessethe held it.
 
-Drakby the Hollow, Vrakton the Hollow, Brokhold the Shadowed, Umberthold the Hollow, Brook the Hollow, Merelmere the Shadowed, Dunbriar the Shadowed, Krukgard the Shadowed, Bromnakth Cairn the Hollow and Gordness the Lofted are what the years left on the map; the people kept all 10 names on their own, without permission and without a register.
+**Year 1225.** The magnates came for the narrow ground at Brook, so a gate is a quay, a span or a pass, and whoever holds one holds a line of people who cannot go around Brook. The 12 regions gained no road that year and lost a free one.
+
+**Year 1225.** The rains did not come to Krukgard in 1225, nor the year after; the price of water at Krukgard was set by the people who had some. Nothing at Krukgard was rationed, which is a decision even when nobody makes it, so the dry page is headed the Drought of 1225.
+
+**Year 1225.** Wind and water together took the Umberthold shore apart. And what Umberthold lost it lost in one season and repaid over ten. The fleet at Umberthold was insured and the crews were not. And the clerks wrote the Great Storm of 1225 and the survivors agreed with them.
+
+**Year 1225.** A find was made at Umberthold that nobody had budgeted for, so the road to Umberthold was mended by people who wanted to use it. The people who had already left Umberthold did not come back. And the clerks file it as the Umberthold Find.
+
+**Year 1225.** Brook became a destination in 1225 without doing anything, and the favour was not asked for and the tariff on it was collected all the same at Brook. Favour is not a thing anyone at Brook can hold on to. And the Rise of Brook is the year in the Temple's own count.
+
+**Year 1250.** The First Magnate was buried and Brazzul was installed in the same month, and Brazzul inherited the arrangement whole and changed none of it. Brazzul inherits a First Magnate's ledger and none of a First Magnate's choices.
+
+**Year 1250.** The Crown seized the crossing at Brook in 1250; there was no fight worth recording, and the first tariff notice at Brook went up before the ink on the claim was dry. Gates are cheap to take and dear to be under, at Brook as everywhere.
+
+Drakby the Hollow, Vrakton the Hollow, Brokhold the Hollow, Brokford the Open, Umberthold the Shadowed, Brook the Gilded, Merelmere the Lofted, Dunbriar the Shadowed, Krukgard the Hollow, Bromnakth Cairn the Hollow and Gordness the Hollow are what the years left on the map; the people kept all 11 names on their own, without permission and without a register.
 
 ## The State of the Realm, Year 1250
 
-By the last epoch, of 8 settled regions, 5 ended where the founding left them, 2 went down and 1 failed: the roads to those 4 deadholds were never closed, they were simply stopped being taken.
+By the last epoch, of 6 settled regions, 5 ended where the founding left them and 1 did not survive the years: the roads to those 6 deadholds were never closed, they were simply stopped being taken.
 
-Of the ground that was settled at the founding, 4 holdings stand empty at the close.
+Of the ground that was settled at the founding, 6 holdings stand empty at the close.
 
-Dunbriar rose further than any other place in the record, so where Dunbriar stood mattered more than anything Dunbriar decided.
+Of the 12 regions, 7 answer to the Crown, 2 to the Temple and 0 to the magnates, so 1 answers to nobody and 2 answer to more than one, which are different problems.
 
-Of the 12 regions, 6 answer to the Crown, 1 to the Temple and 1 to the magnates, so 3 answer to nobody and 1 answer to more than one, which are different problems.
+The count of gates is 4, divided 3 to 0 to 0. And not one of the 4 gates was chosen by the people who pay at it.
 
-The count of gates is 4, divided 1 to 0 to 1. And 2 of them take nothing, and the rest are paid by whoever had no other way through.
+What the gates collected went mostly to the Crown. More gates mean more coin, which buys more gates, and of the powers the Crown and the magnates stand nearest to blows.
 
-What the gates collected went mostly to the Crown. More gates mean more coin, which buys more gates, and of the powers the Crown and the Temple stand nearest to blows.
+Counted by row rather than by town, 4 in every hundred hold 46.6 of every hundred coins, and the ratio is 21 to one, owner to labour, and at Brook it reaches 86 coins in the hundred.
 
-Counted by row rather than by town, 2.9 in every hundred hold 30.1 of every hundred coins, and the ratio is 14.6 to one, owner to labour, and at Brook it reaches 47 coins in the hundred.
-
-The grid has not reached 1 of the realm's settlements and has stopped trying. And the ledgers decide the boundary, and the record can only say that 1 fell outside it.
+The grid has not reached 4 of the realm's settlements and has stopped trying. And the ledgers decide the boundary, and the record can only say that 4 fell outside it.
 
 ## What the Record Shows
 
-What 12 regions come to, in figures. The gap closed from 0.32 to 0.16, and it closed by lifting the floor rather than lowering the top, and the founding rolled 0.32 and 10 epochs of compounding did the rest. It turned on the Crown Granary, passed in 1075. Cut at the turns, the record gives the Age of the Gates (1000–1075, gini 0.39 → 0.40), the Long Desolation (1100–1125, gini 0.35 → 0.25), the Gated Age (1150–1250, gini 0.23 → 0.16); the 3 cut points are the series' own, not an editor's. Counted over inhabited towns only, the bottom fifth carries 0.3× the top fifth's blight: at 0.3× it is the wealthy end carrying the heavier load, which these rules permit and do not require. Clustering is computed from this world's own map: Moran's I puts wealth at -0.126 and blight at 0.433, against -0.091 expected under no structure. Treat it as a property of the generated map: smoothing kernels put correlation into the terrain before the first town was placed (p 0.485 / 0.005). The last town on the water is Merelmere, and it carries 11 points of blight from upstream. Nobody in Merelmere chose to be last in the queue. 8 regions are charged at crossings they do not own, though the drag those tariffs put on trade across the realm reads 10.0. One side of the Zolzek gets 37 and the other 29: the wind over these 12 regions was set before the first settlement and has not been asked since. Mallby and Brokhold stand the same distance from the capital, one in the open and one behind the wall, and so Mallby returns wealth 14, market 63, burden 46.3; Brokhold returns 10, 70, 57.4, and the difference is the mountain. The size distribution is a rank-size hierarchy, fitted at α 0.56 overall and α 0.31 in the tail, though a size law is guaranteed here before any economy runs, which is why the claim is about steepness (α 0.31, fit 0.99) and not about shape. 1 coast is held by concession rather than by conquest; poorer than the median it sits in, 0 against 15, and still sending 50% of its yield to the Aurean League. 29.2% off the walled road, 0% off the open one: the sky is worth most where the ground is worst. The fare sorts who gets the 29.2%, and it is not the country that needs it.
+What 12 regions come to, in figures. The gap closed from 0.38 to 0.18, and it closed by lifting the floor rather than lowering the top, and the founding rolled 0.38 and 10 epochs of compounding did the rest. It turned on the Crown Granary, passed in 1075. Cut at the turns, the record gives the Quiet Years (1000–1025, gini 0.38 → 0.36), the Gated Age (1050–1075, gini 0.39 → 0.42), the Long Desolation (1100–1125, gini 0.32 → 0.26), the Gated Age (1150–1200, gini 0.29 → 0.23), the Emptying (1225–1250, gini 0.26 → 0.18); the 5 cut points are the series' own, not an editor's. Counted over inhabited towns only, the bottom fifth carries 0.4× the top fifth's blight: at 0.4× it is the wealthy end carrying the heavier load, which these rules permit and do not require. Clustering is computed from this world's own map: Moran's I puts wealth at 0.151 and blight at 0.132, against -0.091 expected under no structure. Treat it as a property of the generated map: smoothing kernels put correlation into the terrain before the first town was placed (p 0.105 / 0.025). The last town on the water is Brook, and it carries 9 points of blight from upstream. Nobody in Brook chose to be last in the queue. 5 regions are charged at crossings they do not own, though the drag those tariffs put on trade across the realm reads 40.0. One side of the Zolzek gets 37 and the other 29: the wind over these 12 regions was set before the first settlement and has not been asked since. 1 coast is held by concession rather than by conquest; poorer than the median it sits in, 0 against 15, and still sending 50% of its yield to the Aurean League. 21% off the walled road, 0% off the open one: the sky is worth most where the ground is worst. The fare sorts who gets the 21%, and it is not the country that needs it.
 
-There is no villain in this record and it happened anyway; every one of the 36 figures recomputes from the exported columns.
+There is no villain in this record and it happened anyway; every one of the 26 figures recomputes from the exported columns.
 
-*What Brook closed it closed from below, and the bottom of the ledger moved with the middle. And the distance is sixteen in the hundred, against thirty-two when Brook was surveyed. The floor is counted on ground still standing, and four of the founding settlements are not, though the ledger of eight regions shrank by sixteen parts in the hundred while it was being redistributed. The arithmetic of Brook is not in dispute, and the reading of it is offered as a reading.*
+*What Brook closed it closed from below, and the bottom of the ledger moved with the middle. And the distance is eighteen in the hundred, against thirty-eight when Brook was surveyed. The floor is counted on ground still standing, and six of the founding settlements are not, though the ledger of six regions shrank by twenty-nine parts in the hundred while it was being redistributed. The arithmetic of Brook is not in dispute, and the reading of it is offered as a reading.*

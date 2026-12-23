@@ -6,7 +6,7 @@
 
 What follows concerns 12 regions and the capital that counts them, Rushold, so with the wind out of the southeast, almost everything here follows from where the aetherstone lies and where the ground will take a road.
 
-At the founding the spread ran 3160 to 11598, and nobody set it. Centuries of it across 12 regions: good land paid, trade drew, and growth went to whatever was already growing.
+At the founding the spread ran 2950 to 12506, and nobody set it. Centuries of it across 12 regions: good land paid, trade drew, and growth went to whatever was already growing.
 
 Rushold holds the aetherworks and the whole of the grid that draws on them. The Temple holds sacred ground at Delle (by Drolvek Diggings), out where the aetherstone lies and the capital's authority is weak.
 
@@ -62,7 +62,7 @@ The run divides into 4 ages, named from the record itself: **the Quiet Years** (
 
 **Year 1100.** The sanctioned ground by Drolvek Diggings gave way in 1100, and the surviving accounts do not say what the old power did at Drolvek Diggings, and the land it touched still carries the scar. The people who lived nearest Drolvek Diggings are the ones the record has least of.
 
-**Year 1100.** Drolvek Diggings rose, the constabulary line broke, and the mob held. No gate at Drolvek Diggings has charged anyone since. Freedom released what the old order had held down, and the crafts the tariffs had taxed to the bone found their feet at Drolvek Diggings. The date is kept at Drolvek Diggings as the Drolvek Diggings Rising.
+**Year 1100.** Drolvek Diggings rose, the constabulary line broke, and the mob held. No gate at Drolvek Diggings has charged anyone since. The skilled workers followed the money out of Drolvek Diggings and the free town starved, which is the other thing that happens. The date is kept at Drolvek Diggings as the Drolvek Diggings Rising.
 
 **Year 1125.** Haine took the censer in 1125 and the old Hierarch was buried first. That is rare enough in this record to be worth the ink, and Haine held the censer for the rest of the reign. Across 12 regions the only thing that changed was a name, and the name is Haine.
 
@@ -96,7 +96,7 @@ The run divides into 4 ages, named from the record itself: **the Quiet Years** (
 
 **Year 1250.** In 1250 the faithful remembered Drolvek Diggings: pilgrims rerouted, coin followed the pilgrims, and the Drolvek Diggings temple that had gone quiet was affluent again. The innkeepers at Drolvek Diggings did better out of it than the priests did. And the faithful keep the year as the Rise of Drolvek Diggings.
 
-The years wrote on the map, and what they wrote is Drolvek Diggings the Free, Rushold the Ashen, Drukstead the Shadowed, Oxenholt Cove the Steadfast, Quillby the Open, Coldbeck the Shadowed, Dunhold the Shadowed and Nether Gnathok the Hollow, and 8 names given from below, and every one of them still in use.
+The years wrote on the map, and what they wrote is Drolvek Diggings the Famished, Rushold the Ashen, Drukstead the Shadowed, Oxenholt Cove the Steadfast, Quillby the Open, Coldbeck the Shadowed, Glasteate the Open, Dunhold the Shadowed and Nether Gnathok the Hollow, and 9 names given from below, and every one of them still in use.
 
 ## The State of the Realm, Year 1250
 
@@ -104,20 +104,20 @@ The years wrote on the map, and what they wrote is Drolvek Diggings the Free, Ru
 
 What the years emptied comes to 2 holdings.
 
-What the three powers hold is 8, 2 and 0, though 1 answers to nobody and 1 answer to more than one, which are different problems.
+What the three powers hold is 7, 2 and 0, though 2 answer to nobody and 1 answer to more than one, which are different problems.
 
 The 4 gates are held 1 Crown, 0 Temple, 1 magnate. Not one of the 4 gates was chosen by the people who pay at it.
 
 The Crown came out of the years with the deepest ledger, and the loop is closed: gates pay for gates, and the Crown and the magnates are the pair the capital watches.
 
-Within every town there are two peoples: 3.2 in every hundred hold 34.4 coins in every hundred, so a regional map sees towns and not rows, and misses 33 parts in a hundred of the spread doing so.
+Within every town there are two peoples: 3.4 in every hundred hold 36.9 coins in every hundred, so a regional map sees towns and not rows, and misses 33 parts in a hundred of the spread doing so.
 
-2 settlements end the years exactly as dark as they began. The line was drawn in Rushold and fell where it fell, with 2 on the wrong side.
+1 settlements end the years exactly as dark as they began. The line was drawn in Rushold and fell where it fell, with 1 on the wrong side.
 
 ## What the Record Shows
 
-What the survey of 12 regions supports, and nothing beyond it. What began at 0.31 ends at 0.42, and the floor fell with the widening, and so that is an unremarkable 0.42 for a run of 10 epochs. The answer came in 1075 as a tariff crackdown, and it was a reaction. The record divides into ages: the Quiet Years (1000–1000, gini 0.34 → 0.34), the Emptying (1025–1050, gini 0.32 → 0.38), the Compounding Age (1075–1150, gini 0.41 → 0.45), the Settled Years (1175–1250, gini 0.41 → 0.42); the same 10 epochs, grouped by where the curve bent. The ratio of the poorest fifth's blight to the richest fifth's is 0.4×. The poison did not settle on the poor across these 12 regions: the wealthy end breathes more of it. Over the region adjacency, wealth returns Moran's I 0.299 and blight -0.058, and so some of that is guaranteed by construction, since the terrain is laid down with smoothing kernels and neighbours resemble each other before any economy runs (p 0.005 / 0.420, 199 permutations). The shadow of the Thulvek is worth 55% of a median settlement's earnings, and so the Thulvek was there before the capital chose its site. Asteaderen stands at the river mouth and takes 6 points of other towns' poison with the water. The land set Asteaderen last in that order before anyone built anything. 9 of 12 regions pay to pass ground held by a party they never selected: 1 of 3 crossings have fallen past their upkeep, which raises what the passage costs again. The Thulvek takes the rain: 58 on the windward side, 46 in the lee. And a 58-to-46 split in the rain is upstream of every settlement decision that followed. The towns fall into a rank-size hierarchy, and the big-town tail runs at slope α 0.75. Primacy 1.9× and fit 0.98: the regularity was decreed at the founding, the steepness was not. The empire took 1 coast is by contract, which is cheaper than taking coast is by force. The Vantic Crown books 50% of what comes out, and the ground keeps the rest and the ruin.
+What the survey of 12 regions supports, and nothing beyond it. What began at 0.30 ends at 0.42, and the floor fell with the widening, and so that is an unremarkable 0.42 for a run of 10 epochs. The answer came in 1075 as a tariff crackdown, and it was a reaction. The record divides into ages: the Quiet Years (1000–1000, gini 0.34 → 0.34), the Emptying (1025–1050, gini 0.32 → 0.37), the Compounding Age (1075–1150, gini 0.39 → 0.48), the Settled Years (1175–1250, gini 0.43 → 0.45); the same 10 epochs, grouped by where the curve bent. The ratio of the poorest fifth's blight to the richest fifth's is 0.4×. The poison did not settle on the poor across these 12 regions: the wealthy end breathes more of it. Over the region adjacency, wealth returns Moran's I 0.306 and blight -0.086, and so some of that is guaranteed by construction, since the terrain is laid down with smoothing kernels and neighbours resemble each other before any economy runs (p 0.005 / 0.495, 199 permutations). The shadow of the Thulvek is worth 62% of a median settlement's earnings, and so the Thulvek was there before the capital chose its site. Asteaderen stands at the river mouth and takes 6 points of other towns' poison with the water. The land set Asteaderen last in that order before anyone built anything. 9 of 12 regions pay to pass ground held by a party they never selected: 1 of 3 crossings have fallen past their upkeep, which raises what the passage costs again. The Thulvek takes the rain: 58 on the windward side, 46 in the lee. And a 58-to-46 split in the rain is upstream of every settlement decision that followed. The towns fall into a rank-size hierarchy, and the big-town tail runs at slope α 0.89. Primacy 1.9× and fit 0.93: the regularity was decreed at the founding, the steepness was not. The empire took 1 coast is by contract, which is cheaper than taking coast is by force. The Vantic Crown books 50% of what comes out, and the ground keeps the rest and the ruin.
 
 None of this was painted: it fell out of where the ore lay, where the wall stood, which way the water ran, and what the ledgers said would pay, and every one of these 28 figures recomputes from the exported columns.
 
-*What the top of Rushold gained across the record, the bottom of it did not: the founding spread of thirty-one in the hundred reads forty-two now. Seven of the ten regions are poorer at the close than at the founding, so the realm is poorer at the close than at the founding by nine parts in the hundred. That is what these ten regions did, and this record makes no claim about any other realm.*
+*What the top of Rushold gained across the record, the bottom of it did not: the founding spread of thirty in the hundred reads forty-two now. Six of the ten regions are poorer at the close than at the founding, so the realm is poorer at the close than at the founding by eleven parts in the hundred. That is what these ten regions did, and this record makes no claim about any other realm.*

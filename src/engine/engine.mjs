@@ -1202,6 +1202,9 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
       // organic headlands, bays, and coves instead of a straight cell-edge
       // coastline. Deterministic per seed; only affects coastal cells (±5 units
       // of noise vs the ±1.5 sea-level margin).
+      // The preview's relief shades the CLEAN surface, so keep a copy from before
+      // the coast noise lands on it. Render-only: nothing exports this.
+      const reliefGrid = { n: GN, v: Float32Array.from(nodeElev.flat()) };
       const rCoast = streams(params.seed)("coastNoise");
       for (let gy = 0; gy <= GN; gy++) {
         for (let gx = 0; gx <= GN; gx++) {
@@ -2400,7 +2403,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
           y: side === "south" ? 0 : side === "north" ? WY : t };
       }
 
-      return { windDeg, ridges, passes, rivers, seaSides, bridges, ruins, maelstrom, seaShapes, lakeShapes, seaLevel, contours, contoursFine, hachures, peaks };
+      return { windDeg, ridges, passes, rivers, seaSides, bridges, ruins, maelstrom, seaShapes, lakeShapes, seaLevel, contours, contoursFine, hachures, peaks, reliefGrid };
     }
 
     // ---- Cost-distance over the adjacency graph (Dijkstra, O(n^2)) ----------

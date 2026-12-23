@@ -1397,29 +1397,35 @@ if (failures === 0) ok("all 120 generations structurally valid (skeleton, bands,
   }
 }
 
-// render smoke (default = data mode: contours draw above the waterline
-// only — #60 G4; ridges and passes are ATLAS ink per #60/#63, so the data
-// boot draws NONE — re-pinned: the old expectation predated the two-genre
-// split and had failed ever since. The atlas flip below checks the ink.)
+// render smoke, on the data map with everything asked for: points of interest
+// ticked, zoomed to where towns show their buildings, and a THE LAND lens (the
+// only plates that draw contours, and only above the waterline). Ridges and
+// passes are atlas ink, so this map draws none; the atlas flip below checks them.
+{
+  const W = A1.doc.defaultView, on = (el) => { el.checked = true; el.dispatchEvent(new W.Event("change", { bubbles: true })); };
+  on(A1.doc.getElementById("showPoiCk"));
+  on(A1.doc.querySelector('input[name=view][value="elev"]'));
+  for (let i = 0; i < 2; i++) A1.doc.getElementById("camZoomIn").click();
+}
 const svg = A1.doc.querySelector("#stage svg");
 // gate rings (#93) are ownership ink around held pass/bridge/port glyphs, not
 // settlement dots — excluded so the one-dot-per-settlement pin keeps its bite
 const nCircles = svg ? svg.querySelectorAll("circle.settle").length : 0;
-const nRects = svg ? svg.querySelectorAll("rect:not(.coast)").length : 0;
-const nFac = svg ? svg.querySelectorAll("text.fac").length : 0;
-const nSanct = svg ? svg.querySelectorAll("text.sanct").length : 0;
+const nRects = svg ? svg.querySelectorAll(".refinery").length : 0;
+const nFac = svg ? svg.querySelectorAll(".fac").length : 0;
+const nSanct = svg ? svg.querySelectorAll(".sanct").length : 0;
 const nRoads = svg ? svg.querySelectorAll("path.road").length : 0;
-const nGar = svg ? svg.querySelectorAll("text.gar").length : 0;
+const nGar = svg ? svg.querySelectorAll(".gar").length : 0;
 const nRidge = svg ? svg.querySelectorAll("path.ridge").length : 0;
-const nPass = svg ? svg.querySelectorAll("text.pass").length : 0;
+const nPass = svg ? svg.querySelectorAll(".pass").length : 0;
 const nRiver = svg ? svg.querySelectorAll("path.river").length : 0;
 const nSea = svg ? svg.querySelectorAll("path.sea").length : 0;
 const nCont = svg ? svg.querySelectorAll("path.contour").length : 0;
-const nPort = svg ? svg.querySelectorAll("text.port").length : 0;
-const nRuin = svg ? svg.querySelectorAll("text.ruin").length : 0;
-const nTower = svg ? svg.querySelectorAll("text.tower").length : 0;
-const nBridge = svg ? svg.querySelectorAll("text.bridge").length : 0;
-const nMael = svg ? svg.querySelectorAll("text.maelstrom").length : 0;
+const nPort = svg ? svg.querySelectorAll(".port").length : 0;
+const nRuin = svg ? svg.querySelectorAll(".ruin").length : 0;
+const nTower = svg ? svg.querySelectorAll(".tower").length : 0;
+const nBridge = svg ? svg.querySelectorAll(".bridge").length : 0;
+const nMael = svg ? svg.querySelectorAll(".maelstrom").length : 0;
 // Checked one glyph at a time so a failure names the layer that broke. The old
 // form was a single 16-way && whose message printed only half the counts, so a
 // mismatch (the freeport's anchor ring landing in the circle count) reported
@@ -1444,7 +1450,7 @@ const svgChecks = [
 ];
 const svgBad = svg ? svgChecks.filter(([, got, want]) => got !== want) : [["svg element", 0, 1]];
 if (svgBad.length === 0)
-  ok(`SVG renders: ${nCircles} settlement symbols, ${nRects} refinery glyphs, ${nFac} facility glyphs, ${nSanct} sanctioned sites, ${nRoads} road edges, ${nGar} garrisons, ${nRiver} rivers, ${nSea} seas, ${nCont} contour levels, ${nPort} ports, ${nRuin} ruins, ${nTower} towers, ${nBridge} bridges, ${nMael} maelstroms (data lens: no terrain ink)`);
+  ok(`SVG renders: ${nCircles} settlement symbols, ${nRects} refinery glyphs, ${nFac} facility glyphs, ${nSanct} sanctioned sites, ${nRoads} road edges, ${nGar} garrisons, ${nRiver} rivers, ${nSea} seas, ${nCont} contour levels, ${nPort} ports, ${nRuin} ruins, ${nTower} towers, ${nBridge} bridges, ${nMael} maelstroms (data map: no ridge or pass ink)`);
 else fail(`SVG render mismatch: ${svgBad.map(([n, got, want]) => `${n} rendered ${got}, expected ${want}`).join("; ")}`);
 
 // the pen's map carries the terrain ink: flip to atlas, recount, flip back
@@ -1452,14 +1458,15 @@ else fail(`SVG render mismatch: ${svgBad.map(([n, got, want]) => `${n} rendered 
   A1.doc.getElementById("modeAtlas").click();
   const svgA = A1.doc.querySelector("#stage svg");
   const aRidge = svgA ? svgA.querySelectorAll("path.ridge").length : 0;
-  const aPass = svgA ? svgA.querySelectorAll("text.pass").length : 0;
+  const aPass = svgA ? svgA.querySelectorAll(".pass").length : 0;
   const aRiver = svgA ? svgA.querySelectorAll("path.river").length : 0;
   // passes on trivial ridges (max_elev < 60) are dropped even in atlas
   const passExp = passesOf(A1.gj).filter(p => {
     const R = ridgesOf(A1.gj).find(r => r.properties.ridge_id === p.properties.ridge_id);
     return R && R.properties.max_elev >= 60;
   }).length;
-  A1.doc.getElementById("modeData").click(); // leave A1 on the data lens
+  A1.doc.getElementById("modeData").click(); // leave A1 on the data map, as it booted
+  A1.doc.getElementById("camFit").click();
   if (aRidge === ridgesOf(A1.gj).length && aPass === passExp && aRiver === riversOf(A1.gj).length)
     ok(`atlas mode carries the terrain ink (${aRidge} ridges, ${aPass} passes, ${aRiver} rivers)`);
   else fail(`atlas ink mismatch (ridges ${aRidge}, passes ${aPass}/${passExp}, rivers ${aRiver})`);

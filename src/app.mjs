@@ -17,6 +17,8 @@ import {
   composeVerdict,
   parseHash,
 } from './engine/engine.mjs';
+import { buildRelief, shadeRelief, shadeSea, rlContour, rlArea } from './relief.mjs';
+import { ctD, ctSmooth, ctBorders, ctRouter, ctRivers, ctPlacer, ctSymbol } from './carto.mjs';
 
 const d3 = globalThis.d3;
 
@@ -91,7 +93,7 @@ const d3 = globalThis.d3;
       const r = RAMPS[k], lift = 0.12;
       r.lo = r.lo.map((c, i) => Math.round(c + (r.hi[i] - c) * lift));
     }
-    const BLOC_COLORS = { crown: "#6baed6", temple: "#9e9ac8", magnate: "#fd8d3c", contested: "#cccccc", ungoverned: "#f7f7f7", dominion: "#5a5550" };
+    const BLOC_COLORS = { crown: "#c4566c", temple: "#7a68b8", magnate: "#d8921f", contested: "#7fa39a", ungoverned: "#e6e8e4", dominion: "#5a5550" };
     const TRAJ_COLORS = { boom: "#2f9e44", stable: "#d9d9d9", decline: "#f08c00", collapse: "#7a1f1f" };
     const TENURE_COLORS = { titled: "#6b93b8", mixed: "#a3bd6b", customary: "#cfc06e", contested: "#c96a2b", none: "#f7f7f7" };
     const SITE_COLORS = { holy: "#9e9ac8", market: "#d9a05b", "fortress-works": "#8c5a2f", fortress: "#6b6560", works: "#c96a2b", hamlet: "#a3bd6b", outpost: "#d8cfbe", none: "#f7f7f7" };
@@ -111,15 +113,24 @@ const d3 = globalThis.d3;
       const c = i => Math.round(PARCH[i] + (parseInt(hex.slice(1 + 2 * i, 3 + 2 * i), 16) - PARCH[i]) * mix);
       return `rgb(${c(0)},${c(1)},${c(2)})`;
     }
-    function rampColor(ramp, t) {
-      const m = (a, b) => Math.round(a + (b - a) * t);
-      return `rgb(${m(ramp.lo[0], ramp.hi[0])},${m(ramp.lo[1], ramp.hi[1])},${m(ramp.lo[2], ramp.hi[2])})`;
+    // Ramps mix in OKLab, so the middle steps stay clean instead of going to mud,
+    // and stop short of the dark end so black type still reads on the top class.
+    // A diverging ramp passes through a neutral, never through the blend of its poles.
+    const toLab = (c) => { const [r, g, b] = c.map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+      const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+      return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s]; };
+    const fromLab = ([L, a, b]) => { const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3, s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+      return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s]
+        .map(v => Math.round(255 * Math.max(0, Math.min(1, v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)))); };
+    const rgb = (c) => `rgb(${c.join(",")})`;
+    const mixLab = (p, q, t) => { const a = toLab(p), b = toLab(q); return fromLab(a.map((v, i) => v + (b[i] - v) * t)); };
+    const NEUTRAL = [240, 240, 236];
+    // category colours are washed toward paper on the map AND in its legend, so type stays legible
+    const wash = (hex) => rgb(mixLab([1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)), [255, 255, 255], 0.34));
+    function rampColor(ramp, t, diverging) {
+      if (diverging) return rgb(t < 0.5 ? mixLab(NEUTRAL, ramp.lo, (0.5 - t) * 1.7) : mixLab(NEUTRAL, ramp.hi, (t - 0.5) * 1.7));
+      return rgb(mixLab(ramp.lo, ramp.hi, 0.02 + 0.76 * t));
     }
-    // Multiply an rgb() colour by a brightness factor (0.5–1.0), keeping it in gamut
-    const shadeColor = (rgb, f) => {
-      const m = rgb.match(/\d+/g); if (!m) return rgb;
-      return `rgb(${Math.round(m[0] * f)},${Math.round(m[1] * f)},${Math.round(m[2] * f)})`;
-    };
 
     // ---- The lens registry ---------------------------------------------------
     // One entry per map lens, replacing the three parallel ternary chains that
@@ -244,56 +255,15 @@ const d3 = globalThis.d3;
     };
     const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     const fy = (y) => WY - y; // flip y for display so preview matches QGIS (y-up)
-    // V2: the organic pen — PREVIEW-ONLY geometry. Exports never touch these.
-    // jitter is a pure function of the coordinates, so every render of the
-    // same world draws the same ink (no RNG streams are consumed here)
-    const jit = (x, y, k) => {
-      const s = Math.sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453;
-      return (s - Math.floor(s)) * 2 - 1;
-    };
-    // closed uniform cubic B-spline: melts polygon corners into inked curves
-    const bsplineClosed = (pts) => {
-      const n = pts.length;
-      if (n < 3) return "";
-      const P = (i) => pts[(i + n) % n];
-      let d = "";
-      for (let i = 0; i < n; i++) {
-        const p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2);
-        const sx1 = (p0[0] + 4 * p1[0] + p2[0]) / 6, sy1 = (p0[1] + 4 * p1[1] + p2[1]) / 6;
-        const c1x = (2 * p1[0] + p2[0]) / 3, c1y = (2 * p1[1] + p2[1]) / 3;
-        const c2x = (p1[0] + 2 * p2[0]) / 3, c2y = (p1[1] + 2 * p2[1]) / 3;
-        const ex = (p1[0] + 4 * p2[0] + p3[0]) / 6, ey = (p1[1] + 4 * p2[1] + p3[1]) / 6;
-        d += (i === 0 ? `M${sx1.toFixed(1)},${sy1.toFixed(1)}` : "") +
-          `C${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${ex.toFixed(1)},${ey.toFixed(1)}`;
-      }
-      return d + "Z";
-    };
-    // open Catmull-Rom through the points (the line passes THROUGH its data)
-    const catRom = (pts) => {
-      const n = pts.length;
-      if (n < 2) return "";
-      let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
-      for (let i = 0; i < n - 1; i++) {
-        const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(n - 1, i + 2)];
-        const c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = p1[1] + (p2[1] - p0[1]) / 6;
-        const c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = p2[1] - (p3[1] - p1[1]) / 6;
-        d += `C${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
-      }
-      return d;
-    };
-
     // D3 (#139): the findings are COMPOSED, not recited. The fifteen canned
     // sentences that used to live here moved to the loom as an analyst-register
     // pool (engine.mjs, composeFindings), so this function does what a renderer
-    // should and nothing else: markdown emphasis to HTML, the topic's accent
-    // colour where the panel had one, escaping, and the joins.
+    // should and nothing else: markdown emphasis to HTML, the topic's label
+    // where the panel had one, escaping, and the joins.
     //
     // The engine emits **emphasis** the way composeChronicle already does and
     // stays DOM-free, which is what lets the whole surface be tested without
     // jsdom and audited slot by slot against the export.
-    const FINDINGS_ACCENT = {
-      twins: "#d9b96c", sovereignty: "#8a7a68", concessions: "#8a7a68", sky: "#8fa8d9",
-    };
     const FINDINGS_LABEL = {
       twins: "THE TWINS:", sovereignty: "THE DOMINION:", concessions: "THE REACH:", sky: "THE SKYWAY:",
     };
@@ -307,11 +277,10 @@ const d3 = globalThis.d3;
         // emptying its poorest ground was painted green. The lead now reads the
         // verdict space in words, and the words are the whole of the reading.
         const label = FINDINGS_LABEL[b.topic];
-        const accent = FINDINGS_ACCENT[b.topic];
-        return (label ? `<span style="color:${accent}">${label}</span> ` : "") + mark(b.text);
+        return `<p>${label ? `<span class="lbl">${label}</span> ` : ""}${mark(b.text)}</p>`;
       }).concat([
-        `<span style="opacity:0.75; font-size:13px">Every figure above recomputes from the exported columns, and each one is carried with the rule that produced it.</span>`
-      ]).join("<br>");
+        `<p class="note">Every figure above recomputes from the exported columns, and each one is carried with the rule that produced it.</p>`
+      ]).join("");
     }
 
     // U1: the chronicle reader renders its own minimal markdown (the
@@ -350,6 +319,141 @@ const d3 = globalThis.d3;
         }).join("");
     }
 
+    // ---- The base map (render-only): coast, borders, roads, relief ---------
+    // Built once per geology and kept: the drawing the lenses and the scrubber
+    // repaint over. Headless hosts (no canvas) get the engine's plain outlines.
+    const HAS_CANVAS = typeof document !== "undefined" && typeof CanvasRenderingContext2D !== "undefined";
+    const RELIEF_W = 2000, RELIEF_H = 1250;
+    let cart = null, _reliefTimer = null;
+    const flip = (p) => [p[0], WY - p[1]];
+    function buildCart(m, withRelief) {
+      const shapes = (S) => (S || []).map(s => [s.outer, ...s.holes].map(rg => rg.map(flip)));
+      const sites = m.regions.map(r => ({ x: r.c[0], y: WY - r.c[1], biome: r.biome }));
+      const rivers = ctRivers(m.rivers.map(rv => ({ pts: (rv.trace || []).map(flip), into: rv.confluenceInto >= 0 ? rv.confluenceInto : undefined })));
+      const c = { geo, sites, rivers, roads: new Map(), R: null };
+      if (withRelief) {
+        c.R = buildRelief({ seed: hashStr(String(params.seed)), WX, WY, seaLevel: m.seaLevel, grid: geo.reliefGrid,
+          seas: shapes(m.seaShapes), lakes: shapes(m.lakeShapes), rivers, dry: sites.map(s => [s.x, s.y]) });
+        c.seas = c.R.sea.length ? [c.R.sea.map(rg => ctSmooth(rg, 1, true))] : [];
+        c.lakes = c.R.lakes.map(rg => [ctSmooth(rg, 1, true)]);
+        c.route = ctRouter(c.R, WX, WY, rivers.flat());
+      } else { c.seas = shapes(m.seaShapes); c.lakes = shapes(m.lakeShapes); }
+      c.seaD = c.seas.map(S => S.map(rg => ctD(rg, true)).join(""));
+      c.lakeD = c.lakes.map(S => S.map(rg => ctD(rg, true)).join(""));
+      c.waterD = c.seaD.concat(c.lakeD).join("");
+      c.borders = ctBorders(m.regions.map(r => r.ring.map(flip)), WX, WY);
+      c.cellD = c.borders.rings.map(rg => ctD(rg, true));
+      c.shoreline = c.seas.flat(2);
+      return c;
+    }
+    function ensureCart(m) {
+      if (cart && cart.geo === geo && (cart.R || !HAS_CANVAS)) return;
+      // the first world paints whole; a dragged slider paints outlines, and the
+      // relief follows once the hand rests
+      const first = !cart;
+      cart = buildCart(m, HAS_CANVAS && first);
+      if (HAS_CANVAS && !first) {
+        clearTimeout(_reliefTimer);
+        _reliefTimer = setTimeout(() => { cart = buildCart(model, true); render(model, params); }, 160);
+      }
+    }
+    // the drawn line between two towns, shared by roads, grid and hit-testing
+    function routeOf(a, b) {
+      const k = a < b ? a + "-" + b : b + "-" + a;
+      let p = cart.roads.get(k);
+      if (!p) {
+        const A = cart.sites[Math.min(a, b)], B = cart.sites[Math.max(a, b)], s = [A.x, A.y], t = [B.x, B.y];
+        p = cart.route ? cart.route(s, t) : [s, [(s[0] + t[0]) / 2, (s[1] + t[1]) / 2], t];
+        cart.roads.set(k, p);
+      }
+      return p;
+    }
+    function rasterOf(buf) {
+      const cv = document.createElement("canvas"); cv.width = RELIEF_W; cv.height = RELIEF_H;
+      cv.getContext("2d").putImageData(new ImageData(buf, RELIEF_W, RELIEF_H), 0, 0);
+      return cv;
+    }
+    // Atlas: the lit land. Data: the lens colours with neutral relief over them
+    // (hard-light, where flat ground is mid-grey and leaves the colour untouched,
+    // so a cell on a plain matches its legend swatch exactly).
+    function paintBase(atlas, fillOf) {
+      const cv = document.getElementById("relief");
+      if (!cv || !HAS_CANVAS) return false;
+      const live = !!(cart && cart.R);
+      cv.style.display = live ? "" : "none";
+      if (!live) return false;
+      if (cv.width !== RELIEF_W) { cv.width = RELIEF_W; cv.height = RELIEF_H; }
+      const g = cv.getContext("2d"), k = RELIEF_W / WX;
+      cart.sea = cart.sea || rasterOf(shadeSea(cart.R, RELIEF_W, RELIEF_H));
+      g.globalCompositeOperation = "source-over"; g.globalAlpha = 1;
+      if (atlas) {
+        cart.land = cart.land || rasterOf(shadeRelief(cart.R, cart.sites, RELIEF_W, RELIEF_H, false));
+        g.drawImage(cart.land, 0, 0);
+      } else {
+        cart.grey = cart.grey || rasterOf(shadeRelief(cart.R, cart.sites, RELIEF_W, RELIEF_H, true));
+        cart.cellP = cart.cellP || cart.cellD.map(d => new Path2D(d));
+        g.save(); g.scale(k, k); g.lineWidth = 1.6; g.lineJoin = "round";
+        cart.cellP.forEach((p, i) => { g.fillStyle = g.strokeStyle = fillOf(i); g.fill(p); g.stroke(p); });
+        g.restore();
+        g.globalCompositeOperation = "hard-light"; g.globalAlpha = 0.44;
+        g.drawImage(cart.grey, 0, 0);
+        g.globalCompositeOperation = "source-over"; g.globalAlpha = 1;
+      }
+      if (cart.waterD) {
+        g.save(); g.scale(k, k); g.clip(new Path2D(cart.waterD), "evenodd"); g.scale(1 / k, 1 / k);
+        g.drawImage(cart.sea, 0, 0); g.restore();
+      }
+      return true;
+    }
+    // keep the raster under the vector map at any pan or zoom
+    function placeBase() {
+      const cv = document.getElementById("relief"); if (!cv || !cam) return;
+      cv.style.left = -100 * cam.x / cam.w + "%"; cv.style.top = -100 * cam.y / cam.h + "%";
+      cv.style.width = 100 * WX / cam.w + "%"; cv.style.height = 100 * WY / cam.h + "%";
+    }
+    let _ruler = null;
+    function textWidth(s, px, face) {
+      if (HAS_CANVAS) { _ruler = _ruler || document.createElement("canvas").getContext("2d"); _ruler.font = `${px}px ${face}`; return _ruler.measureText(s).width; }
+      return String(s).length * px * 0.5;
+    }
+
+    // ---- Lens classes: colour in steps, breaks where the data breaks ---------
+    const DIVERGING = new Set(["delta", "elitedelta", "rankchurn", "growth"]);
+    // Natural breaks over every epoch of the run, so scrubbing never reshuffles
+    // the legend. Diverging lenses keep seven fixed, symmetric steps instead.
+    function lensClasses(id, L, ctxs, regions) {
+      if (!L.t) return null;
+      const div = DIVERGING.has(id), all = [];
+      for (const C of ctxs) for (const r of regions) all.push([clamp(L.t(r, C), 0, 1), parseFloat(L.value(r, C))]);
+      let cuts;
+      if (div) cuts = [1, 2, 3, 4, 5, 6].map(i => i / 7);
+      else {
+        const m = new Map(); for (const [t] of all) { const q = Math.round(t * 100) / 100; m.set(q, (m.get(q) || 0) + 1); }
+        const xs = [...m.keys()].sort((a, b) => a - b), n = xs.length, K = Math.min(6, n);
+        const w = [0], s = [0], s2 = [0];
+        xs.forEach((x, i) => { const c = Math.sqrt(m.get(x)); w.push(w[i] + c); s.push(s[i] + c * x); s2.push(s2[i] + c * x * x); });
+        const sse = (i, j) => { const W = w[j] - w[i], S = s[j] - s[i]; return s2[j] - s2[i] - S * S / W; };
+        let D = xs.map((_, j) => sse(0, j + 1)); const B = [xs.map(() => 0)];
+        for (let k = 1; k < K; k++) {
+          const E = [], P = [];
+          for (let j = 0; j < n; j++) { let b = Infinity, p = k; for (let i = k; i <= j; i++) { const v = D[i - 1] + sse(i, j + 1); if (v < b) { b = v; p = i; } } E.push(b); P.push(p); }
+          D = E; B.push(P);
+        }
+        cuts = []; for (let k = K - 1, j = n - 1; k > 0; k--) { const p = B[k][j]; cuts.unshift((xs[p] + xs[p - 1]) / 2); j = p - 1; }
+      }
+      const k = cuts.length + 1, of = (t) => { let i = 0; while (i < cuts.length && t > cuts[i]) i++; return i; };
+      const lo = Array(k).fill(Infinity), hi = Array(k).fill(-Infinity);
+      for (const [t, v] of all) { const i = of(t); if (isFinite(v)) { lo[i] = Math.min(lo[i], v); hi[i] = Math.max(hi[i], v); } }
+      return { k, of, lo, hi, div, color: (i) => rampColor(RAMPS[id], k === 1 ? 0.35 : i / (k - 1), div) };
+    }
+
+    // the marks actually drawn this frame, in world coords: what you can see is
+    // exactly what you can click
+    let drawnMarks = [];
+    const SYM_COLOR = { port: "#1c5679", refinery: "#22303a", gar: "#22303a", tower: "#5a3a78", ruin: "#4b4f52", deadhold: "#7a6f66", pass: "#6b4a2c", bridge: "#3b4650", peak: "#3a3532",
+      sanct: "#6a4a9a", skyport: "#6a4a9a", dominion: "#3a3532", maelstrom: "#1c5679", freeport: "#22303a", sanctuary: "#8a6a10", camp: "#6b4a2c", still: "#66717a", evt: "#b3560c",
+      healer: "#1f7a4d", waterworks: "#1f6f9e", wardstation: "#5b4a9a", counting_house: "#5b2a86", temple: "#6a4a9a", keep: "#22303a", library: "#38406e", guildhall: "#8a5426", market: "#96700a" };
+
     function render(model, params) {
       document.getElementById("chronText").innerHTML = chronicleArticleHTML(composeChronicle(model, params), model, params);
       document.getElementById("findingsText").innerHTML = findingsHTML(model, params);
@@ -365,869 +469,305 @@ const d3 = globalThis.d3;
       // and the declutter below re-runs at zc so MORE names win deeper in. zc is
       // EXACTLY 1 at fit/contain, so the default plate is unchanged.
       const zc = labelZoom();
-      const cz = (base, dp) => { const v = zc === 1 ? base : +(base * zc).toFixed(dp == null ? 2 : dp); return Math.max(6, v); };
-      // #60 G1: preview-only water guard — ink whose anchor floats is a lie
-      const inSea = (x, y) => model.seaShapes.some(S =>
-        pointInRing(x, y, S.outer) && !S.holes.some(h => pointInRing(x, y, h)));
       // Scrub-aware accessors: the stock fields read the selected epoch's
       // snapshot; derived layers always show the final state.
       const snaps = model.epochSnaps;
       const live = snaps[Math.max(0, Math.min(scrubEpoch, snaps.length - 1))];
-      const RW = (reg) => live.wealth[reg.id];
-      const RE = (reg) => live.E[reg.id];
-      const RA = (reg) => live.A ? live.A[reg.id] : reg.A; // B1: artifice, scrub-aware
-      const RB = (reg) => live.blight[reg.id];
-      const RP = (reg) => live.pop[reg.id];
-      const RG = (reg) => live.onGrid[reg.id];
-      const SE = (reg) => live.eliteShare[reg.id];
-      const RO = (reg) => live.occupied ? live.occupied[reg.id] : (reg.occupied ? 1 : 0);
-      const TRIBV = (reg) => model.dominion ? (RO(reg) === 1 ? 3 : (reg.bloc === "crown" ? 1 : 2)) : 0;
-      const dens = (reg) => (RP(reg) * (1 + reg.rural)) / (reg.area / 10000);
-      const maxDensity = Math.max(...model.regions.map(dens), 1e-9);
       const maxBurden = Math.max(...model.regions.map(r => r.burden), 1e-9);
+      // one context per epoch, so a lens can be read at any year of the run
+      const mkC = (S) => {
+        const RP = (reg) => S.pop[reg.id], RO = (reg) => S.occupied ? S.occupied[reg.id] : (reg.occupied ? 1 : 0);
+        const dens = (reg) => (RP(reg) * (1 + reg.rural)) / (reg.area / 10000);
+        return { live: S, snaps, RP, RO, dens, maxBurden,
+          RW: (reg) => S.wealth[reg.id], RE: (reg) => S.E[reg.id], RA: (reg) => S.A ? S.A[reg.id] : reg.A,
+          RB: (reg) => S.blight[reg.id], RG: (reg) => S.onGrid[reg.id], SE: (reg) => S.eliteShare[reg.id],
+          TRIBV: (reg) => model.dominion ? (RO(reg) === 1 ? 3 : (reg.bloc === "crown" ? 1 : 2)) : 0,
+          maxDensity: Math.max(...model.regions.map(dens), 1e-9) };
+      };
+      const C = mkC(live), { RP, RG, SE, RO } = C;
       const maxPop = Math.max(...model.regions.map(RP), 1);
-      // #61: the satellite glyphs (refinery, skyport, dominion, event, garrison,
-      // facility, still, camp) all share one anchor, reg.c, and used to stack.
-      // A per-region compass-slot allocator hands each a distinct free slot,
-      // scaled past the settlement dot. The subject marks (dot, value number,
-      // name label) keep the anchor; everything else claims a ring slot.
-      const RING8 = [[0, -1], [0.7, -0.7], [1, 0], [0.7, 0.7], [0, 1], [-0.7, 0.7], [-1, 0], [-0.7, -0.7]]; // N NE E SE S SW W NW
-      const slotUsed = new Map();
-      const slotAt = (reg, pref) => {
-        // slot 4 (due S) is pre-reserved: the value number lives just below the
-        // anchor, so glyphs never claim that direction.
-        const used = slotUsed.get(reg.id) || new Set([4]);
-        let i = pref;
-        for (let n = 0; n < 8 && used.has(i); n++) i = (i + 1) % 8;
-        used.add(i); slotUsed.set(reg.id, used);
-        const R = 22 + 13 * Math.sqrt(RP(reg) / maxPop); // past the dot (max r 16) + a gap
-        // clamp to the frame so an edge region's glyph never draws off-canvas
-        return [clamp(reg.c[0] + RING8[i][0] * R, 10, WX - 10), clamp(fy(reg.c[1]) + RING8[i][1] * R, 10, WY - 10)];
-      };
-      // The lens registry does the switching; C hands each lens the scrub-aware
-      // accessors above. Categoricals have no t (paint 0) and override fill.
-      const C = { live, snaps, RW, RE, RA, RB, RP, RG, SE, RO, TRIBV, dens, maxDensity, maxBurden };
-      const cellT = (reg) => LENS.t ? LENS.t(reg, C) : 0;
       const cellValue = (reg) => LENS.value(reg, C);
-      // Hillshade: crude slope-aspect lighting from neighbour heights. Northwest
-      // sun (FMG direction), clamped 0.70 (shadow) to 1.0 (full sun). Only
-      // applies to continuous choropleth lenses — categoricals keep flat colour.
-      const _hs = new Float64Array(model.regions.length);
-      if (!atlas) {
-        const sx = -0.55, sy = -0.55, sz = 0.85, sm = Math.hypot(sx, sy, sz);
-        const sxn = sx / sm, syn = sy / sm, szn = sz / sm;
-        model.regions.forEach(reg => {
-          let gx = 0, gy = 0;
-          for (const nid of reg.neighbors) {
-            const n = model.regions[nid]; if (!n) continue;
-            const dh = n.elevation - reg.elevation;
-            gx += (n.c[0] - reg.c[0]) * dh;
-            gy += (n.c[1] - reg.c[1]) * dh;
-          }
-          const m = Math.hypot(gx, gy, reg.neighbors.length || 1);
-          const dot = (gx / m) * sxn + (gy / m) * syn + ((reg.neighbors.length || 1) / m) * szn;
-          _hs[reg.id] = clamp(0.55 + 0.45 * dot, 0.50, 1.0);
-        });
-      }
-      const cellFill = (reg) => {
-        const fill = LENS.fill ? LENS.fill(reg, C) : rampColor(ramp, cellT(reg));
-        return (!atlas && !LENS.fill && _hs[reg.id])
-          ? shadeColor(fill, _hs[reg.id])
-          : fill;
-      };
+      ensureCart(model);
+      ensureCam();
+      // u = world units per screen pixel: marks and type are set in pixels and
+      // hold their size at any zoom or window width
+      const box = mapBox(), fit = box ? clamp(box.width / 1050, 0.74, 1.12) : 1;
+      const u = (box ? cam.w / box.width : cam.w / WX) * fit;
+      const near = zc <= 0.55; // two steps in, a town shows its buildings
+      const X = (p) => p.toFixed(1), at = (reg) => [reg.c[0], fy(reg.c[1])];
+      const classes = atlas ? null : lensClasses(lensId, LENS, snaps.map(mkC), model.regions);
+      const cellFill = (reg) => LENS.fill ? LENS.fill(reg, C) : classes.color(classes.of(clamp(LENS.t(reg, C), 0, 1)));
+      const fills = model.regions.map(reg => atlas ? parchmentBiome(reg.biome) : cellFill(reg));
+      const lit = paintBase(atlas, (i) => LENS.cats ? wash(fills[i]) : fills[i]);
+      placeBase();
+      drawnMarks = [];
 
-      const parts = [`<svg id="map" viewBox="${camViewBox()}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">`];
-      // A small filter library: a soft lift for the point marks so they sit
-      // above the map, a fibrous paper texture for the land, and a soft edge
-      // vignette. Preview-only; the export never sees any of it.
-      parts.push(`<defs>
-        <filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceAlpha" stdDeviation="1.1"/><feOffset dx="0.5" dy="1"/><feComponentTransfer><feFuncA type="linear" slope="0.5"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-        <filter id="paper" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.6" numOctaves="3" seed="7" result="n"/><feDiffuseLighting in="n" lighting-color="#fff" surfaceScale="2.4" result="l"><feDistantLight azimuth="235" elevation="32"/></feDiffuseLighting><feComponentTransfer in="l" result="g"><feFuncR type="linear" slope="1" intercept="-0.12"/><feFuncG type="linear" slope="1" intercept="-0.12"/><feFuncB type="linear" slope="1" intercept="-0.12"/></feComponentTransfer><feComposite in="g" in2="SourceGraphic" operator="in"/></filter>
-        <radialGradient id="vignette" cx="50%" cy="48%" r="72%"><stop offset="62%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#2a2018" stop-opacity="0.16"/></radialGradient>
-      </defs>`);
-      // Greedy label de-clutter: a shared list of placed name boxes. A label is
-      // suppressed if its box overlaps one already reserved by a higher rank.
-      // Settlement names (the loudest) are pre-reserved so the decorative
-      // sea/river/ridge names (drawn earlier) yield to them. Widths estimated
-      // from char count, so no DOM measure/reflow is needed.
-      const placedLabels = [];
-      const labelBox = (x, y, text, fsize) => {
-        // boxes shrink with zoom (zc<1): the on-screen text holds size while its
-        // world footprint contracts, so the greedy declutter admits more names deeper in.
-        const efs = fsize * zc;
-        const w = String(text).length * efs * 0.62, h = efs;
-        return [x - w / 2, y - h, x + w / 2, y]; // text-anchor=middle, baseline at y
-      };
-      const tryLabel = (box, rank) => {
-        for (const [b, r] of placedLabels) {
-          if (!(box[2] < b[0] || box[0] > b[2] || box[3] < b[1] || box[1] > b[3]) && rank <= r) return false;
-        }
-        placedLabels.push([box, rank]);
-        return true;
-      };
-      // pre-reserve settlement label boxes (rank 4) before the decorative labels run
-      const maxPop0 = Math.max(...model.regions.map(RP), 1);
-      model.settlements.forEach(s => {
-        if (s.tier !== "metropolis" && s.tier !== "city") return;
-        const sreg = model.regions[s.regionId];
-        let fs = 12 + 11 * Math.sqrt(RP(sreg) / maxPop0);
-        fs = s.tier === "metropolis" ? Math.max(fs, 20) : Math.min(fs, 18);
-        const r = 3 + 13 * Math.sqrt(RP(sreg) / maxPop0);
-        const gap = Math.max(5, r * 0.3);
-        placedLabels.push([labelBox(s.x, fy(s.y) - r - gap, s.name, fs), 4]);
-      });
-      // pre-reserve works-town + frontier-post boxes at rank 3 so curved
-      // region labels (also rank 3) don't suppress settlement names
-      model.settlements.forEach(s => {
-        if (s.tier !== "works-town" && s.tier !== "frontier-post") return;
-        if (zc >= 1) return; // only at deeper zoom where these labels appear
-        const sreg = model.regions[s.regionId];
-        const fs = 10 + 8 * Math.sqrt(RP(sreg) / maxPop0);
-        const r = 3 + 13 * Math.sqrt(RP(sreg) / maxPop0);
-        const gap2 = Math.max(5, r * 0.3);
-        placedLabels.push([labelBox(s.x, fy(s.y) - r - gap2, s.name, fs), 3]);
-      });
-      model.regions.forEach(reg => {
-        const d = "M" + reg.ring.map(p => `${p[0].toFixed(1)},${fy(p[1]).toFixed(1)}`).join("L") + "Z";
-        // #62: the capital ring is red only on parchment; on a ramp it is ink.
-        // On the finance lens a counting-house town wears the gold ring — the
-        // cause drawn on the same plate as its effect (the deepened owners' row).
-        const hasCH = !atlas && lensId === "finance" && reg.structures && reg.structures.includes("counting_house");
-        const stroke = reg.isCapital ? (atlas ? "#d62728" : "#1f1a14") : hasCH ? "#d9b96c" : (atlas ? "#b9ab8f" : "#333");
-        const sw = reg.isCapital ? 4 : hasCH ? 4 : (atlas ? 1 : 1.5);
-        // native tooltip: name — the question: value, plus the drift clause when
-        // the owners' row moved enough to matter; still a plain <title>, no JS
+      const parts = [`<svg id="map" class="${lit ? "lit" : ""}" viewBox="${camViewBox()}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">`];
+      parts.push(`<defs><clipPath id="landClip"><path d="M-20,-20H${WX + 20}V${WY + 20}H-20Z${cart.waterD}" clip-rule="evenodd"/></clipPath></defs>`);
+
+      // the cells: hit targets always, flat colour only where no raster is lit
+      model.regions.forEach((reg, i) => {
         const tt = model.settlements.find(s => s.regionId === reg.id);
         const dE = snaps.length > 1 ? SE(reg) - snaps[0].eliteShare[reg.id] : 0;
-        const tip = atlas
-          ? `${tt ? esc(tt.name) : "region " + reg.id}`
-          : `${tt ? esc(tt.name) : "region " + reg.id} · ${LENS.q}: ${esc(String(cellValue(reg)))}` +
-            (reg.siteCharacter && reg.siteCharacter !== "none" && reg.siteCharacter !== "outpost" ? ` · ${reg.siteCharacter}` : "") +
-            (Math.abs(dE) >= 3 ? ` · owners' row ${dE > 0 ? "+" : ""}${dE} since founding` : "");
-        parts.push(`<path d="${d}" data-region="${reg.id}" fill="${atlas ? parchmentBiome(reg.biome) : cellFill(reg)}" stroke="${stroke}" stroke-width="${sw}"><title>${tip}</title></path>`);
-        if (!atlas && SHOW_NUMBERS) { // the one number the map exists to show: halo + contrast, never a ghost
-          const fc = cellFill(reg);
-          // #62: hex fills parse as hex — the digit regex read "#5a5550" as garbage
-          let lum = 200;
-          if (fc[0] === "#") {
-            lum = 0.299 * parseInt(fc.slice(1, 3), 16) + 0.587 * parseInt(fc.slice(3, 5), 16) + 0.114 * parseInt(fc.slice(5, 7), 16);
-          } else {
-            const m2 = fc.match(/\d+/g);
-            if (m2) lum = 0.299 * +m2[0] + 0.587 * +m2[1] + 0.114 * +m2[2];
-          }
-          const ink = lum < 120 ? "#fff" : "#1a1611";
-          const halo = lum < 120 ? "#00000055" : "#ffffff";
-          parts.push(`<text x="${reg.c[0].toFixed(1)}" y="${(fy(reg.c[1]) + cz(26)).toFixed(1)}" font-size="${cz(12)}" font-weight="400" opacity="0.85" text-anchor="middle" fill="${ink}" paint-order="stroke" stroke="${halo}" stroke-width="${cz(3)}">${cellValue(reg)}</text>`);
-        }
-        if (reg.refining > 0) { // refinery glyph, a slotted 16x16 square (#61)
-          const [rx, ry] = slotAt(reg, 2); // prefer E
-          parts.push(`<rect x="${(rx - 8).toFixed(1)}" y="${(ry - 8).toFixed(1)}" width="16" height="16" fill="#111" stroke="#fff" stroke-width="2"/>`);
-        }
+        const who = tt ? esc(tt.name) : "region " + reg.id;
+        const tip = atlas ? who : `${who}: ${LENS.q}, ${esc(String(cellValue(reg)))}` +
+          (reg.siteCharacter && reg.siteCharacter !== "none" && reg.siteCharacter !== "outpost" ? `, ${reg.siteCharacter}` : "") +
+          (Math.abs(dE) >= 3 ? `, owners' row ${dE > 0 ? "+" : ""}${dE} since founding` : "");
+        parts.push(`<path d="${cart.cellD[i]}" data-region="${reg.id}" fill="${fills[i]}"><title>${tip}</title></path>`);
       });
-      // H3: curved region labels via raycasting + SVG textPath. Cast rays
-      // from each settled region's centroid in 12 directions, pick the best
-      // opposite pair for a label path, and render the town name curved along
-      // the interior axis (technique from FMG). Skipped in atlas mode.
-      if (!atlas && poi) {
-        const ANGLE_COUNT = 12;
-        const rayScores = []; // { regionId, path, name, score }
-        model.regions.forEach(reg => {
-          if (!reg.settled) return;
-          const st = model.settlements.find(s => s.regionId === reg.id);
-          if (!st || !st.name) return;
-          const cx = reg.c[0], cy = fy(reg.c[1]);
-          // Cast rays in ANGLE_COUNT directions, measuring distance to polygon edge
-          const rays = [];
-          for (let a = 0; a < ANGLE_COUNT; a++) {
-            const angle = (a / ANGLE_COUNT) * 2 * Math.PI;
-            const dx = Math.cos(angle), dy = Math.sin(angle);
-            let x = reg.c[0], y = reg.c[1];
-            let dist = 0;
-            const step = 4;
-            for (let s = 0; s < 300; s++) {
-              x += dx * step; y += dy * step; dist += step;
-              if (!pointInRing(x, y, reg.ring)) break;
-            }
-            rays.push({ angle, dist });
-          }
-          // Score each opposite pair: prefer horizontal, long, symmetric
-          let bestScore = -Infinity, bestPair = null;
-          for (let a = 0; a < ANGLE_COUNT / 2; a++) {
-            const b = a + ANGLE_COUNT / 2;
-            const ra = rays[a], rb = rays[b];
-            const horizScore = 1 - Math.abs(Math.sin(ra.angle)) * 0.8;
-            const lenScore = Math.min(ra.dist, rb.dist) / 80;
-            const symScore = 1 - Math.abs(ra.dist - rb.dist) / Math.max(1, ra.dist + rb.dist);
-            const score = horizScore * 1.2 + lenScore * 0.6 + symScore * 0.4;
-            if (score > bestScore) { bestScore = score; bestPair = { ra, rb }; }
-          }
-          if (!bestPair || bestPair.ra.dist < 24 || bestPair.rb.dist < 24) return;
-          // Ensure left-to-right path so textPath renders upright:
-          // swap rays if ra leads to the right of rb.
-          if (Math.cos(bestPair.ra.angle) > Math.cos(bestPair.rb.angle)) {
-            const tmp = bestPair.ra; bestPair.ra = bestPair.rb; bestPair.rb = tmp;
-          }
-          // Build quadratic bezier path through both rays
-          const ax = reg.c[0] + Math.cos(bestPair.ra.angle) * bestPair.ra.dist * 0.85;
-          const ay = reg.c[1] + Math.sin(bestPair.ra.angle) * bestPair.ra.dist * 0.85;
-          const bx = reg.c[0] + Math.cos(bestPair.rb.angle) * bestPair.rb.dist * 0.85;
-          const by = reg.c[1] + Math.sin(bestPair.rb.angle) * bestPair.rb.dist * 0.85;
-          const pathD = `M${ax.toFixed(1)},${fy(ay).toFixed(1)} Q${cx.toFixed(1)},${cy.toFixed(1)} ${bx.toFixed(1)},${fy(by).toFixed(1)}`;
-          rayScores.push({ regionId: reg.id, path: pathD, name: st.name, score: bestScore });
-        });
-        // Sort by score desc, greedily declutter
-        rayScores.sort((a, b) => b.score - a.score);
-        rayScores.forEach(rs => {
-          const st = model.settlements.find(s => s.regionId === rs.regionId);
-          if (!st) return;
-          const fs = 10 + Math.min(12, Math.sqrt(Math.max(0, st.population)) / 3);
-          // Estimate bounding box from path endpoints and centroid
-          const reg = model.regions[rs.regionId];
-          const box = labelBox(reg.c[0], fy(reg.c[1]), rs.name, fs);
-          if (tryLabel(box, 3)) {
-            const lblId = "rglbl" + rs.regionId;
-            parts.push(`<defs><path id="${lblId}" d="${rs.path}" fill="none"/></defs>`);
-            parts.push(`<text font-size="${cz(fs)}" fill="#2a221a" opacity="0.72"><textPath href="#${lblId}" startOffset="50%" text-anchor="middle">${esc(rs.name)}</textPath></text>`);
-          }
-        });
-      }
-      // H4: bloc borders — short segments between adjacent regions with different
-      // dominant blocs, coloured to match the bloc on each side. Drawn above fills,
-      // below POI markers.
-      if (!atlas && lensId !== "bloc") {
-        const blocGroups = {};
-        model.regions.forEach((A, i) => {
-          const bA = A.occupied ? "dominion" : A.bloc;
-          for (const j of A.neighbors) {
-            if (j <= i) continue;
-            const B = model.regions[j];
-            const bB = B.occupied ? "dominion" : B.bloc;
-            if (bA === bB) continue;
-            const mx = (A.c[0] + B.c[0]) / 2, my = (A.c[1] + B.c[1]) / 2;
-            const dx = B.c[0] - A.c[0], dy = B.c[1] - A.c[1];
-            const len = Math.hypot(dx, dy) || 1;
-            const nx = -dy / len * 9, ny = dx / len * 9;
-            const seg = `M${(mx+nx).toFixed(1)},${(fy(my)+ny).toFixed(1)}L${(mx-nx).toFixed(1)},${(fy(my)-ny).toFixed(1)}`;
-            if (!blocGroups[bA]) blocGroups[bA] = [];
-            blocGroups[bA].push(seg);
-          }
-        });
-        for (const [bloc, segs] of Object.entries(blocGroups)) {
-          const c = BLOC_COLORS[bloc] || "#999";
-          parts.push(`<path d="${segs.join("")}" fill="none" stroke="${c}" stroke-width="2.5" stroke-linecap="round" opacity="0.55"/>`);
-        }
-      }
-      // Paper grain, atlas only: a dark fibrous texture laid OVER the land (not
-      // under it, where the opaque region fills would hide it) so the parchment
-      // reads as grained, not flat. Blends by multiply so it darkens the land.
-      if (atlas) parts.push(`<path d="M0,0H${WX}V${WY}H0Z" fill="#fff" filter="url(#paper)" opacity="0.18" style="mix-blend-mode:multiply" pointer-events="none"/>`);
+      if (!lit) cart.seaD.forEach(d => parts.push(`<path d="${d}" fill="#bcd9e4" fill-rule="evenodd"/>`));
 
-      // G4: the terrain — contour lines over the fills, then the sea itself.
-      // #60: only levels above the water draw — a ring under the sea is noise;
-      // the fine set is atlas ink (#63)
-      if (atlas) model.contoursFine.filter(cl => cl.level > model.seaLevel).forEach(cl => {
-        const d = cl.segs.map(sg2 => `M${sg2[0][0].toFixed(1)},${fy(sg2[0][1]).toFixed(1)}L${sg2[1][0].toFixed(1)},${fy(sg2[1][1]).toFixed(1)}`).join("");
-        parts.push(`<path class="contourfine" d="${d}" fill="none" stroke="#6d604c" stroke-width="0.8" opacity="${0.12 + cl.level * 0.0016}"/>`);
-      });
-      model.contours.filter(cl => cl.level > model.seaLevel).forEach(cl => {
-        const d = cl.segs.map(sg2 => `M${sg2[0][0].toFixed(1)},${fy(sg2[0][1]).toFixed(1)}L${sg2[1][0].toFixed(1)},${fy(sg2[1][1]).toFixed(1)}`).join("");
-        parts.push(`<path class="contour" d="${d}" fill="none" stroke="#6d604c" stroke-width="1" opacity="0.3"/>`);
-      });
-      // Peak spot heights: tiny black triangles at region centroids where
-      // elevation ≥ 70, following USGS/SwissTopo/OS convention — purely
-      // geometric position markers, not pictorial mountain icons. Labels
-      // carry the elevation number. Shown only on terrain lenses.
-      if (!atlas && LENS.group === "THE LAND" && lensId !== "terrace") {
-        model.regions.forEach(reg => {
-          if (reg.elevation < 70) return;
-          const cx = reg.c[0], cy = fy(reg.c[1]);
-          const sz = 5 + (reg.elevation - 70) * 0.12; // 5-8.6px; USGS-scale triangles
-          parts.push(`<path d="M${cx.toFixed(1)},${(cy-sz).toFixed(1)} L${(cx-sz*0.58).toFixed(1)},${(cy+sz*0.5).toFixed(1)} L${(cx+sz*0.58).toFixed(1)},${(cy+sz*0.5).toFixed(1)} Z" fill="#333" opacity="0.65"/>`);
-          parts.push(`<text x="${(cx+sz+3).toFixed(1)}" y="${cy.toFixed(1)}" font-size="${cz(8)}" fill="#555" opacity="0.7">${reg.elevation}</text>`);
-        });
-      }
-      const seaClipPaths = []; // the roughened sea outlines, to punch holes in the land clip
-
-      // Fractal coastline: multi-level recursive midpoint subdivision with a
-      // harmonic roughness profile (technique from Azgaar FMG). Replaces
-      // the old single-pass midpoint-displacement roughen().
-      const makeCoastProfile = (subSeed, harmonics, contrast) => {
-        const profRNG = streams(subSeed)("prof");
-        const profile = new Float64Array(256);
-        for (let k = 1; k <= harmonics; k++) {
-          const amp = profRNG(), phase = profRNG() * 2 * Math.PI;
-          for (let i = 0; i < 256; i++) {
-            profile[i] += amp * Math.cos((2 * Math.PI * k * i) / 256 + phase);
-          }
-        }
-        let min = Infinity, max = -Infinity;
-        for (let i = 0; i < 256; i++) { min = Math.min(min, profile[i]); max = Math.max(max, profile[i]); }
-        const range = max - min || 1;
-        for (let i = 0; i < 256; i++) profile[i] = Math.pow(clamp((profile[i] - min) / range, 0, 1), contrast);
-        return profile;
-      };
-      const sampleProfile = (profile, t) => {
-        const pos = (((t % 1) + 1) % 1) * 256;
-        const i2 = Math.floor(pos) % 256, f2 = pos - Math.floor(pos);
-        return profile[i2] * (1 - f2) + profile[(i2 + 1) % 256] * f2;
-      };
-      const midT = (t0, t1) => {
-        if (Math.abs(t1 - t0) <= 0.5) return t0 + (t1 - t0) / 2;
-        return ((t0 + (t1 - Math.sign(t1 - t0)) / 2) % 1 + 1) % 1;
-      };
-      const fractalize = (rg, featSeed, { depth = 4, amplitude = 1.5, decay = 0.9,
-        smoothThresh = 0.25, harmonics = 6, contrast = 1.5, minEdge = 1 }) => {
-        const n = rg.length; if (n < 4) return rg;
-        const profile = makeCoastProfile(featSeed, harmonics, contrast);
-        const s = streams(featSeed)("sub");
-        // perimeter t-parameter for each vertex
-        const tvals = new Float64Array(n), lens = new Float64Array(n); let total = 0;
-        for (let i3 = 0; i3 < n; i3++) {
-          const dx3 = rg[(i3 + 1) % n][0] - rg[i3][0], dy3 = rg[(i3 + 1) % n][1] - rg[i3][1];
-          total += (lens[i3] = Math.hypot(dx3, dy3));
-        }
-        let cum = 0; for (let i3 = 0; i3 < n; i3++) { tvals[i3] = cum / total; cum += lens[i3]; }
-        const onBorder = (p) => p[0] <= 0.5 || p[0] >= WX - 0.5 || p[1] <= 0.5 || p[1] >= WY - 0.5;
-        const result = [];
-        function subdivide(x0, y0, x1, y1, t0, t1, d, amp) {
-          const dx = x1 - x0, dy = y1 - y0;
-          const len = Math.hypot(dx, dy);
-          if (d <= 0 || len < minEdge) return;
-          const tm = midT(t0, t1);
-          const rough = sampleProfile(profile, tm);
-          if (rough < smoothThresh) return;
-          const nx = -dy / len, ny = dx / len;
-          const disp = (s() - 0.5) * Math.sqrt(len) * amp * rough;
-          const mx = (x0 + x1) / 2 + nx * disp, my = (y0 + y1) / 2 + ny * disp;
-          const nextAmp = amp * decay;
-          subdivide(x0, y0, mx, my, t0, tm, d - 1, nextAmp);
-          result.push([mx, my]);
-          subdivide(mx, my, x1, y1, tm, t1, d - 1, nextAmp);
-        }
-        for (let i3 = 0; i3 < n; i3++) {
-          result.push(rg[i3].slice());
-          const j3 = (i3 + 1) % n;
-          if (onBorder(rg[i3]) && onBorder(rg[j3])) continue;
-          subdivide(rg[i3][0], rg[i3][1], rg[j3][0], rg[j3][1], tvals[i3], tvals[j3], depth, amplitude);
-        }
-        return result;
-      };
-      model.seaShapes.forEach((S, si) => {
-        const dec = (rg) => rg.length > 320 ? rg.filter((_, i4) => i4 % 2 === 0) : rg;
-        const coastD = (rg) => catRom(fractalize(dec(rg).slice(),
-          params.seed + "_sea" + si,
-          { depth: 4, amplitude: 1.5, decay: 0.88, smoothThresh: 0.22,
-            harmonics: 5, contrast: 1.6, minEdge: 1 }
-        ).map(pt => [pt[0], fy(pt[1])]));
-        const d = [S.outer, ...S.holes].map(coastD).join(" ");
-        seaClipPaths.push(d);
-        const sid = "seashape" + si;
-        parts.push(`<defs><path id="${sid}" d="${d}" fill="none"/></defs>`);
-        parts.push(`<use href="#${sid}" stroke="#1f3846" stroke-width="2" opacity="0.3" transform="translate(1.4,2)"/>`);
-        for (const [rw, ro] of (atlas ? [[26, 0.10], [14, 0.13], [6, 0.16]] : [[6, 0.16]]))
-          parts.push(`<use href="#${sid}" stroke="#9dbdd9" stroke-width="${rw}" opacity="${ro}" stroke-linejoin="round"/>`);
-        parts.push(`<path class="sea" d="${d}" fill-rule="evenodd" fill="#4a7fae" fill-opacity="0.55" stroke="#2b5f8a" stroke-width="1.4"/>`);
-        // Bathymetry: inset depth bands with progressive opacity and lighter
-        // blue, creating a stepped depth illusion from the coastline inward.
-        [3, 7, 14, 24, 38].forEach((dp, di) => {
-          const bw = di === 0 ? 0.8 : 1.1 + di * 0.3;
-          const bo = 0.10 - di * 0.018;
-          const insetD = (rg) => catRom(rg.map((pt, pi) => {
-            const prev = rg[(pi + rg.length - 1) % rg.length], next = rg[(pi + 1) % rg.length];
-            const dx = next[0] - prev[0], dy = next[1] - prev[1];
-            const len = Math.hypot(dx, dy) || 1;
-            return [pt[0] + (-dy/len) * dp * 0.6, pt[1] + (dx/len) * dp * 0.6];
-          }));
-          const bd = [S.outer, ...S.holes].map(rg => insetD(dec(rg).map(pt => [pt[0], fy(pt[1])]))).join(" ");
-          parts.push(`<path d="${bd}" fill="none" fill-rule="evenodd" stroke="#5a8fbe" stroke-width="${bw.toFixed(1)}" opacity="${bo.toFixed(3)}" stroke-linejoin="round"/>`);
-        });
-        if (S.name && poi) {
-          let cx = 0, cy = 0, aa = 0;
-          for (let k = 0; k + 1 < S.outer.length; k++) {
-            const w2 = S.outer[k][0] * S.outer[k + 1][1] - S.outer[k + 1][0] * S.outer[k][1];
-            aa += w2; cx += (S.outer[k][0] + S.outer[k + 1][0]) * w2; cy += (S.outer[k][1] + S.outer[k + 1][1]) * w2;
-          }
-          if (Math.abs(aa) > 1e-6) { cx /= 3 * aa; cy /= 3 * aa;
-            const arcId = "sealbl" + si;
-            const spread = Math.min(190, 34 + S.name.length * 13);
-            if (tryLabel(labelBox(cx, fy(cy), S.name, 15), 2)) {
-              parts.push(`<defs><path id="${arcId}" d="M${(cx - spread).toFixed(1)},${(fy(cy) + 9).toFixed(1)} Q${cx.toFixed(1)},${(fy(cy) - 9).toFixed(1)} ${(cx + spread).toFixed(1)},${(fy(cy) + 9).toFixed(1)}"/></defs>`);
-              parts.push(`<text font-size="${cz(15)}" font-style="italic" letter-spacing="${Math.min(6, 2 + spread / 60).toFixed(1)}" fill="#1d4f7a" opacity="0.78" paint-order="stroke" stroke="#fff" stroke-width="${cz(3)}"><textPath href="#${arcId}" startOffset="50%" text-anchor="middle">${esc(S.name)}</textPath></text>`);
-            }
-          }
-        }
-      });
-      // LAKES: inland water. Same fractal-coast treatment, gentler settings.
-      (model.lakeShapes || []).forEach((S, li) => {
-        const dec = (rg) => rg.length > 320 ? rg.filter((_, i4) => i4 % 2 === 0) : rg;
-        const lakeD = (rg) => catRom(fractalize(dec(rg).slice(),
-          params.seed + "_lake" + li,
-          { depth: 3, amplitude: 1.0, decay: 0.88, smoothThresh: 0.40,
-            harmonics: 4, contrast: 1.4, minEdge: 1 }
-        ).map(pt => [pt[0], fy(pt[1])]));
-        const d = [S.outer, ...S.holes].map(lakeD).join(" ");
-        seaClipPaths.push(d);
-        const lid = "lakeshape" + li;
-        parts.push(`<defs><path id="${lid}" d="${d}" fill="none"/></defs>`);
-        if (atlas) parts.push(`<use href="#${lid}" stroke="#9dbdd9" stroke-width="8" opacity="0.14" stroke-linejoin="round"/>`);
-        parts.push(`<path class="lake" d="${d}" fill-rule="evenodd" fill="#5b8fb0" fill-opacity="0.6" stroke="#3f6f8f" stroke-width="1.2"/>`);
+      // contours belong to the plates about height; shaded relief carries the rest
+      if (LENS.group === "THE LAND" && !atlas) model.contours.filter(cl => cl.level > model.seaLevel).forEach(cl => {
+        const lv = (cl.level - model.seaLevel) / (100 - model.seaLevel);
+        const d = cart.R ? (cart.iso = cart.iso || new Map()).get(cl.level) || (() => {
+          const f = cart.R.h, v = 0.10 * lv + 0.95 * Math.pow(lv, 1.9);
+          const s = rlContour(f, cart.R.W, cart.R.H, cart.R.cell, v).filter(r => Math.abs(rlArea(r)) > 260).map(r => ctD(r, true)).join("");
+          cart.iso.set(cl.level, s); return s;
+        })() : cl.segs.map(q => `M${X(q[0][0])},${X(fy(q[0][1]))}L${X(q[1][0])},${X(fy(q[1][1]))}`).join("");
+        parts.push(`<path class="contour" d="${d}" fill="none" stroke="#5d5148" stroke-width="${(0.7 * u).toFixed(2)}" opacity="0.45" clip-path="url(#landClip)"/>`);
       });
 
-      // Roads (under everything else): width by class, tracks dashed
+      // ---- on the land: allegiance ribbons, borders, rivers ----
+      const blocOf = (i) => { const r = model.regions[i]; return live.bloc ? live.bloc[r.id] : (RO(r) === 1 ? "dominion" : r.bloc); };
+      parts.push(`<g clip-path="url(#landClip)">`);
+      const inner = cart.borders.edges.filter(e => !e.rim && e.regions.length === 2);
+      const rival = inner.filter(e => blocOf(e.regions[0]) !== blocOf(e.regions[1]));
+      if (atlas) { // the political-map convention: a tint hugging each frontier from inside
+        const by = {};
+        model.regions.forEach((_, i) => { (by[blocOf(i)] = by[blocOf(i)] || []).push(i); });
+        for (const [bloc, ids] of Object.entries(by)) {
+          const es = rival.filter(e => e.regions.some(i => blocOf(i) === bloc));
+          if (!es.length || bloc === "ungoverned") continue;
+          parts.push(`<clipPath id="bl-${bloc}">${ids.map(i => `<path d="${cart.cellD[i]}"/>`).join("")}</clipPath>`);
+          parts.push(`<path class="ribbon" clip-path="url(#bl-${bloc})" d="${es.map(e => ctD(e.pts)).join("")}" fill="none" stroke="${BLOC_COLORS[bloc]}" stroke-width="${(17 * u).toFixed(1)}" opacity="0.42" stroke-linejoin="round"/>`);
+        }
+        parts.push(`<path d="${inner.filter(e => !rival.includes(e)).map(e => ctD(e.pts)).join("")}" fill="none" stroke="#54483f" stroke-width="${(0.8 * u).toFixed(2)}" stroke-dasharray="${(4 * u).toFixed(1)} ${(2.4 * u).toFixed(1)}" opacity="0.5"/>`);
+        parts.push(`<path d="${rival.map(e => ctD(e.pts)).join("")}" fill="none" stroke="#54483f" stroke-width="${(1.1 * u).toFixed(2)}" opacity="0.75" stroke-linejoin="round"/>`);
+      } else {
+        parts.push(`<path d="${inner.map(e => ctD(e.pts)).join("")}" fill="none" stroke="#fff" stroke-width="${(1.5 * u).toFixed(2)}" opacity="0.85" stroke-linejoin="round"/>`);
+        if (lensId !== "bloc") parts.push(`<path d="${rival.map(e => ctD(e.pts)).join("")}" fill="none" stroke="#2c3a42" stroke-width="${(0.9 * u).toFixed(2)}" opacity="0.6" stroke-dasharray="${(6 * u).toFixed(1)} ${(2.5 * u).toFixed(1)}"/>`);
+      }
+      // rivers: one tapered ribbon, spring thin and mouth broad, scaled by discharge
+      cart.rivers.forEach((ctr, ri) => {
+        const RV = model.rivers[ri]; if (ctr.length < 2) { parts.push(`<path class="river" d=""/>`); return; }
+        const mag = Math.min(1, (RV.flow || (RV.chain || []).length || 2) / 10), left = [], right = [];
+        for (let k = 0; k < ctr.length; k++) {
+          const a = ctr[Math.max(0, k - 1)], b = ctr[Math.min(ctr.length - 1, k + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+          const hw = (0.4 + 1.5 * Math.sqrt(k / (ctr.length - 1)) * (0.55 + 0.75 * mag)) * Math.max(u, 0.35) * 0.9, nx = -(b[1] - a[1]) / L * hw, ny = (b[0] - a[0]) / L * hw;
+          left.push([ctr[k][0] + nx, ctr[k][1] + ny]); right.push([ctr[k][0] - nx, ctr[k][1] - ny]);
+        }
+        parts.push(`<path class="river" d="${ctD(left.concat(right.reverse()), true)}" fill="${atlas ? "#4387a8" : "#5b93ae"}"/>`);
+      });
+      parts.push(`</g>`);
+
+      // the shore: one fine line, drawn once
+      cart.seaD.forEach(d => parts.push(`<path class="sea" d="${d}" fill="none" fill-rule="evenodd" stroke="#3f7f9d" stroke-width="${(1 * u).toFixed(2)}" stroke-linejoin="round"/>`));
+      cart.lakeD.forEach(d => parts.push(`<path class="lake" d="${d}" fill="${lit ? "none" : "#bcd9e4"}" fill-rule="evenodd" stroke="#3f7f9d" stroke-width="${(0.9 * u).toFixed(2)}"/>`));
+
+      // ---- lines people made: roads by flow, the grid as a ticked line ----
+      const roadInk = atlas ? "#b14a36" : "#5f6a70";
+      const cased = [], drawn = [];
       model.roadEdges.forEach(e => {
-        const A = model.regions[e.a], B = model.regions[e.b];
-        // U2: width by the FLOW the model always computed — the pass
-        // funnels, the backroads thin to tracks
-        const w = 0.8 + (e.traffic || 0) * 0.032;
-        const dash = e.cls === "track" ? ` stroke-dasharray="1.6 3.2"` : e.cls === "road" ? ` stroke-dasharray="7 2.4"` : "";
-        { // V2: three points and a curve — the road finds its own line
-          const ax = A.c[0], ay = fy(A.c[1]), bx = B.c[0], by = fy(B.c[1]);
-          const mx = (ax + bx) / 2, my = (ay + by) / 2, L2 = Math.hypot(bx - ax, by - ay) || 1;
-          const bend = Math.min(10, L2 * 0.08) * jit(mx, my, e.a * 31 + e.b);
-          const px = mx - (by - ay) / L2 * bend, py = my + (bx - ax) / L2 * bend;
-          parts.push(`<path class="road" d="${catRom([[ax, ay], [px, py], [bx, by]])}" fill="none" stroke="${atlas ? "#6b5844" : "#8a8378"}" stroke-width="${w.toFixed(2)}" opacity="0.8" stroke-linecap="round"${dash}/>`);
-        }
+        const d = ctD(routeOf(e.a, e.b)), w = ((atlas ? 0.75 : 0.5) + (e.traffic || 0) * (atlas ? 0.022 : 0.012)) * u;
+        const dash = e.cls === "track" ? ` stroke-dasharray="${(1.5 * u).toFixed(1)} ${(3 * u).toFixed(1)}"` : e.cls === "road" ? ` stroke-dasharray="${(7 * u).toFixed(1)} ${(1.8 * u).toFixed(1)}"` : "";
+        if (atlas && e.cls === "highway") cased.push(`<path d="${d}" fill="none" stroke="#fff" stroke-width="${(w + 2 * u).toFixed(2)}" opacity="0.7"/>`);
+        drawn.push(`<path class="road" d="${d}" fill="none" stroke="${roadInk}" stroke-width="${w.toFixed(2)}" opacity="${atlas ? 0.9 : 0.55}" stroke-linejoin="round" stroke-linecap="${e.cls === "track" ? "butt" : "round"}"${dash}/>`);
       });
-
-      // A1: the twins — same distance, different fate; the line is the argument.
-      // #62: amber, not a sixth red, over a white casing; #63: in data mode it
-      // surfaces only on the lens it argues for
-      if (atlas || view === "injustice") {
+      parts.push(cased.join(""), drawn.join(""));
+      if (atlas || view === "services" || view === "gap") model.conduitEdges.slice(0, live.edgeCount).forEach(e => {
+        const p = routeOf(e.a, e.b), off = 3.2 * u; // beside the road where they share ground
+        const q = p.map((pt, k) => { const a = p[Math.max(0, k - 1)], b = p[Math.min(p.length - 1, k + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, f = Math.min(1, k / 4, (p.length - 1 - k) / 4) * off; return [pt[0] - (b[1] - a[1]) / L * f, pt[1] + (b[0] - a[0]) / L * f]; });
+        const d = ctD(q), trunk = e.cls === "trunk";
+        parts.push(`<path class="conduit" d="${d}" fill="none" stroke="#8a5a06" stroke-width="${((trunk ? 1.5 : 0.8) * u).toFixed(2)}" opacity="0.8"/>`,
+          `<path d="${d}" fill="none" stroke="#8a5a06" stroke-width="${((trunk ? 5.5 : 4) * u).toFixed(2)}" stroke-dasharray="${(0.8 * u).toFixed(2)} ${(13 * u).toFixed(1)}" opacity="0.8"/>`);
+      });
+      const arc = (p, q, k) => `M${X(p[0])},${X(p[1])}Q${X((p[0] + q[0]) / 2 + (q[1] - p[1]) * k)},${X((p[1] + q[1]) / 2 - (q[0] - p[0]) * k)} ${X(q[0])},${X(q[1])}`;
+      if (atlas || view === "sky") { // S1: the skyway, a flight line over every wall
+        const sp = model.regions.filter(r => r.isSkyport === 1);
+        for (let i = 0; i < sp.length; i++) for (let j = i + 1; j < sp.length; j++)
+          parts.push(`<path class="skylane" d="${arc(at(sp[i]), at(sp[j]), 0.12)}" fill="none" stroke="#6a4a9a" stroke-width="${(1 * u).toFixed(2)}" stroke-dasharray="${(5 * u).toFixed(1)} ${(3.5 * u).toFixed(1)}" opacity="0.6"/>`);
+      }
+      if (view === "injustice" && !atlas) { // A1: the twins, same distance, different fate
         const F2 = getFindings(model);
         if (F2.twins) {
-          const a = model.regions.find(r => r.id === F2.twins.shadow);
-          const b = model.regions.find(r => r.id === F2.twins.open);
-          const seg = `x1="${a.c[0].toFixed(1)}" y1="${fy(a.c[1]).toFixed(1)}" x2="${b.c[0].toFixed(1)}" y2="${fy(b.c[1]).toFixed(1)}"`;
-          parts.push(`<line ${seg} stroke="#fff" stroke-width="5" stroke-dasharray="8 5" opacity="0.85"/>`);
-          parts.push(`<line class="twin" ${seg} stroke="#b45309" stroke-width="2.5" stroke-dasharray="8 5" opacity="0.85"/>`);
+          const p = at(model.regions.find(r => r.id === F2.twins.shadow)), q = at(model.regions.find(r => r.id === F2.twins.open));
+          parts.push(`<path class="twin" d="${arc(p, q, 0.1)}" fill="none" stroke="#b3560c" stroke-width="${(2 * u).toFixed(2)}" stroke-dasharray="${(7 * u).toFixed(1)} ${(4 * u).toFixed(1)}"/>`);
         }
       }
+      // the terrain's own axes: drawn invisibly, for selection and for the names
+      if (atlas) model.ridges.forEach(R => parts.push(`<path class="ridge" d="${ctD(R.pts.map(flip))}" fill="none" stroke="none"/>`));
 
-      // P1: the wild layer — ◆ ruins, ♜ towers, ═ bridges, ◉ the maelstrom
-      // (#63: data mode files the wild layer under points of interest)
-      if (poi) model.ruins.forEach(r => {
-        const reg = model.regions[r.regionIdx];
-        parts.push(`<text class="ruin" x="${reg.wildPt[0].toFixed(1)}" y="${(fy(reg.wildPt[1]) + 5).toFixed(1)}" font-size="${cz(16)}" text-anchor="middle" fill="#4c4c4c" paint-order="stroke" stroke="#fff" stroke-width="${cz(3)}">◆</text>`);
-      });
-      if (poi) model.regions.filter(r => r.hasTower === 1).forEach(reg => {
-        parts.push(`<text class="tower" x="${reg.towerPt[0].toFixed(1)}" y="${(fy(reg.towerPt[1]) + 6).toFixed(1)}" font-size="${cz(17)}" text-anchor="middle" fill="#3b1f4e" paint-order="stroke" stroke="#fff" stroke-width="${cz(3)}">♜</text>`);
-      });
-      if (poi) model.bridges.forEach(b => {
-        // R1: the glyph stands on the bed (nearest trace point); the
-        // exported bridge point stays the region anchor — data untouched
-        const tr2 = (model.rivers.find(rv => rv.id === b.riverId) || {}).trace || [];
-        let bx = b.x, by = b.y, bd2 = Infinity;
-        for (const p of tr2) { const d = Math.hypot(p[0] - b.x, p[1] - b.y); if (d < bd2) { bd2 = d; bx = p[0]; by = p[1]; } }
-        // #93: a held gate wears its holder's ring — who owns the crossing
-        if (b.heldBy && b.heldBy !== "none") parts.push(`<circle class="gatering" cx="${bx.toFixed(1)}" cy="${fy(by).toFixed(1)}" r="11" fill="none" stroke="${BLOC_COLORS[b.heldBy]}" stroke-width="2.5" opacity="0.85"/>`);
-        // B6 (#128): a DECAYED span reads rust-red with a broken ring — the ford is coming back
-        const bdec = b.condition !== undefined && b.condition < 0.7;
-        if (bdec) parts.push(`<circle cx="${bx.toFixed(1)}" cy="${fy(by).toFixed(1)}" r="9" fill="none" stroke="#b0432e" stroke-width="1.8" stroke-dasharray="3 3" opacity="0.9"/>`);
-        parts.push(`<text class="bridge${bdec ? " decayed" : ""}" x="${bx.toFixed(1)}" y="${(fy(by) + 6).toFixed(1)}" font-size="${cz(15)}" font-weight="700" text-anchor="middle" fill="${bdec ? "#b0432e" : "#6b5844"}" paint-order="stroke" stroke="#fff" stroke-width="${cz(3)}">═</text>`);
-      });
-      if (poi && model.maelstrom) {
-        const mx = clamp(model.maelstrom.x, 22, WX - 22), my = clamp(model.maelstrom.y, 22, WY - 22);
-        parts.push(`<text class="maelstrom" x="${mx.toFixed(1)}" y="${(fy(my) + 7).toFixed(1)}" font-size="${cz(20)}" text-anchor="middle" fill="#1d4e79" paint-order="stroke" stroke="#fff" stroke-width="${cz(3)}">◉</text>`);
-      }
-
-      // S1: the skyway — violet dashes between the aeries, above every wall
-      {
-        const sp = model.regions.filter(r => r.isSkyport === 1);
-        if (atlas || view === "sky") { // #63: the lanes argue on the sky lens
-          for (let i = 0; i < sp.length; i++) for (let j = i + 1; j < sp.length; j++) {
-            const seg = `x1="${sp[i].c[0].toFixed(1)}" y1="${fy(sp[i].c[1]).toFixed(1)}" x2="${sp[j].c[0].toFixed(1)}" y2="${fy(sp[j].c[1]).toFixed(1)}"`;
-            parts.push(`<line ${seg} stroke="#fff" stroke-width="5" stroke-dasharray="2 7" opacity="0.7"/>`);
-            parts.push(`<line class="skylane" ${seg} stroke="#3f007d" stroke-width="2.5" stroke-dasharray="2 7" opacity="0.6"/>`);
-          }
-        }
-        sp.forEach(reg => {
-          const [x, y] = slotAt(reg, 7); // prefer NW
-          parts.push(`<text class="skyport" x="${x.toFixed(1)}" y="${(y + 6).toFixed(1)}" font-size="${cz(17)}" text-anchor="middle" fill="#3f007d" paint-order="stroke" stroke="#fff" stroke-width="${cz(3)}">⍟</text>`);
-        });
-      }
-
-      // X1: the Dominion's standard flies at its foothold
-      if (model.dominion) {
-        const f = model.regions[model.dominion.foothold];
-        const [x, y] = slotAt(f, 1); // prefer NE
-        parts.push(`<text class="dominion" x="${x.toFixed(1)}" y="${(y + 6).toFixed(1)}" font-size="${cz(18)}" text-anchor="middle" fill="#3a2f2a" paint-order="stroke" stroke="#fff" stroke-width="${cz(3)}">⚑</text>`);
-      }
-
-      // G3: the ports — ⚓ where the realm meets the water
-      model.regions.filter(r => r.isPort === 1).forEach(reg => {
-        // #93: port holdings stamp heldBy on the region itself
-        if (reg.heldBy && reg.heldBy !== "none") parts.push(`<circle class="gatering" cx="${reg.shorePt[0].toFixed(1)}" cy="${fy(reg.shorePt[1]).toFixed(1)}" r="12" fill="none" stroke="${BLOC_COLORS[reg.heldBy]}" stroke-width="2.5" opacity="0.85"/>`);
-        parts.push(`<text class="port" x="${reg.shorePt[0].toFixed(1)}" y="${(fy(reg.shorePt[1]) + 6).toFixed(1)}" font-size="${cz(18)}" text-anchor="middle" fill="#1d4e79" paint-order="stroke" stroke="#fff" stroke-width="${cz(3)}">⚓</text>`);
-      });
-
-      // R1: the rivers ride their beds — RV.trace IS the centerline (the
-      // fine downhill walk over the continuous field; the chain stays the
-      // drinking order). Tapered two-bank ribbon over a white casing (#60).
-      // Clip the whole river group to the LAND (a full-canvas rect with the sea
-      // outlines punched out, evenodd) so any bed reaching the coast is masked
-      // at the water's edge (casing and all) instead of lying on the sea.
-      // ONE path (rect subpath + each sea outline as a subpath) with evenodd so
-      // the sea punches holes in the canvas rect: the clip region is the land.
-      const landD = `M0,0H${WX}V${WY}H0Z ` + seaClipPaths.join(" ");
-      parts.push(`<clipPath id="landClip"><path d="${landD}" clip-rule="evenodd"/></clipPath>`);
-      parts.push(`<g clip-path="url(#landClip)">`);
-      // Forest tint: warm olive-green overlay on forest-biome regions,
-      // land-clipped so trees never render on water.
-      const FOREST_FILL = atlas ? "#8a9a6e" : "#7a8a5e";
-      const FOREST_OPACITY = atlas ? 0.35 : 0.25;
-      const forestEls = [];
-      model.regions.forEach(reg => {
-        if (reg.biome !== "forest") return;
-        const dF = "M" + reg.ring.map(p => `${p[0].toFixed(1)},${fy(p[1]).toFixed(1)}`).join("L") + "Z";
-        forestEls.push(`<path d="${dF}" fill="${FOREST_FILL}" fill-opacity="${FOREST_OPACITY.toFixed(2)}" stroke="none"/>`);
-      });
-      if (forestEls.length) parts.push(`<g class="forest-fill">${forestEls.join("")}</g>`);
-      // Atlas-mode tree scatter: OSM broadleaved-style symbols (rounded canopy
-      // + thin trunk, 4x8 px) placed within forest polygons via rejection
-      // sampling. Reads as organic texture, not individual icons.
-      if (atlas) {
-        const treeSvgs = [];
-        const TREE_SPACING = 20;
-        const TREE = "M2,0C0.9,0 0,1.1 0,2.4C0,3.6 0.8,4.6 1.8,4.7L1.8,8L2.2,8L2.2,4.7C3.2,4.6 4,3.6 4,2.4C4,1.1 3.1,0 2,0Z";
-        model.regions.forEach(reg => {
-          if (reg.biome !== "forest") return;
-          let xMn=Infinity,xMx=-Infinity,yMn=Infinity,yMx=-Infinity;
-          for (const p of reg.ring){xMn=Math.min(xMn,p[0]);xMx=Math.max(xMx,p[0]);yMn=Math.min(yMn,p[1]);yMx=Math.max(yMx,p[1]);}
-          const w=xMx-xMn,h=yMx-yMn;
-          const budget=Math.max(3,Math.min(40,Math.round(w*h/1800)));
-          const placed=[];
-          const s=streams(params.seed)("tree"+reg.id);
-          for(let t=0;t<budget;t++){
-            let bx=0,by=0,ok=false;
-            for(let a=0;a<25;a++){
-              const tx=xMn+s()*w,ty=yMn+s()*h;
-              if(!pointInRing(tx,ty,reg.ring))continue;
-              let tc=false;
-              for(const pp of placed){if(Math.hypot(tx-pp[0],ty-pp[1])<TREE_SPACING){tc=true;break;}}
-              if(tc)continue;
-              bx=tx;by=ty;ok=true;break;
-            }
-            if(!ok)continue;
-            placed.push([bx,by]);
-            treeSvgs.push(`<path d="${TREE}" transform="translate(${bx.toFixed(1)},${fy(by).toFixed(1)})" fill="#6b8552" opacity="0.55"/>`);
-          }
-        });
-        if(treeSvgs.length) parts.push(`<g class="forest-trees">${treeSvgs.join("")}</g>`);
-      }
-      // corner-cutting pass (render-only; the exported trace keeps its points):
-      // two rounds of 1/4-3/4 subdivision turn corridor corners into bends.
-      // A river leans into its turns; it does not take them at right angles
-      const meander = (pts) => {
-        if (pts.length < 3) return pts;
-        return pts.map((p, i) => {
-          const dx = pts[Math.min(pts.length - 1, i + 1)][0] - pts[Math.max(0, i - 1)][0];
-          const dy = pts[Math.min(pts.length - 1, i + 1)][1] - pts[Math.max(0, i - 1)][1];
-          const len = Math.hypot(dx, dy) || 1;
-          const amp = (6 + i * 0.35) * (0.6 + 0.4 * Math.sin(i * 1.7 + pts.length * 0.4));
-          return [p[0] + (-dy / len) * amp, p[1] + (dx / len) * amp];
-        });
+      // ---- marks ----
+      const place = ctPlacer([0, 0, WX, WY]);
+      const mark = (sym, kind, id, x, y, o) => {
+        o = o || {}; const s = u * (o.size || 1);
+        const ring = o.held && o.held !== "none" ? `<circle class="gatering" r="7.4" fill="none" stroke="${BLOC_COLORS[o.held]}" stroke-width="1.3"/>` : "";
+        const worn = o.worn ? `<circle r="6.6" fill="none" stroke="#b0432e" stroke-width="1.2" stroke-dasharray="2.4 2.4"/>` : "";
+        parts.push(ctSymbol(sym, (o.cls || sym) + (o.worn ? " decayed" : ""), x, y, s, o.worn ? "#b0432e" : SYM_COLOR[sym], o.rot, ring + worn));
+        if (kind) drawnMarks.push({ kind, id, x, y });
+        place.reserve(x - 6 * s, y - 6 * s, x + 6 * s, y + 6 * s);
       };
-      const relaxBed = (P) => {
-        for (let r = 0; r < 2; r++) {
-          if (P.length < 3) return P;
-          const out = [P[0]];
-          for (let i = 0; i + 1 < P.length; i++) {
-            const a = P[i], b = P[i + 1];
-            out.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25],
-                     [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]);
-          }
-          out.push(P[P.length - 1]);
-          P = out;
-        }
-        return P;
+      const names = []; // [text, x, y, r, px, style] queued by importance
+
+      // settlements first: everything else yields to them
+      const townR = (s) => { const q = Math.sqrt(RP(model.regions[s.regionId]) / maxPop); return (s.tier === "metropolis" ? 6.2 : s.tier === "city" ? 3.4 + 1.6 * q : s.tier === "works-town" ? 2.6 + 1.2 * q : 2.3) * u; };
+      const towns = model.settlements.map(s => ({ s, reg: model.regions[s.regionId], x: s.x, y: fy(s.y), r: townR(s) }));
+      towns.forEach(t => place.reserve(t.x - t.r, t.y - t.r, t.x + t.r, t.y + t.r));
+      const FACE = { town: "'Alegreya Sans'", relief: "Marcellus" };
+      const along = (cls, id, str, pts, px, track, dy, into) => {
+        const caps = cls === "n-relief", face = caps ? FACE.relief : "Alegreya", w = (textWidth(caps ? str.toUpperCase() : str, px, face) + str.length * track) * u * 1.05;
+        const s = place.along(pts, w, px * u, caps ? 0.9 : 0.96); if (!s) return false;
+        into.push(`<defs><path id="${id}" d="${ctD(ctSmooth(ease(s), 2, false))}"/></defs><text class="${cls}" font-size="${(px * u).toFixed(2)}" letter-spacing="${(track * u).toFixed(2)}" stroke-width="${(2.4 * u).toFixed(2)}" dy="${(dy * u).toFixed(1)}"><textPath href="#${id}" startOffset="50%" text-anchor="middle">${esc(str)}</textPath></text>`);
+        return true;
       };
-      model.rivers.forEach(RV => {
-        const ctr = relaxBed(meander((RV.trace || []).map(p => [p[0], fy(p[1])])));
-        if (ctr.length < 2) return;
-        const left = [], right = [];
-        const wMul = atlas ? 1 : 0.6; // #63: data mode thins the ribbon — context, not subject
-        // width by discharge: accumulated flow (own length + tributaries) makes
-        // a trunk below a confluence read broader than a headwater creek.
-        const mag = Math.min(1, ((RV.flow || (RV.chain || []).length || 2)) / 10);
-        for (let k = 0; k < ctr.length; k++) {
-          const a2 = ctr[Math.max(0, k - 1)], b2 = ctr[Math.min(ctr.length - 1, k + 1)];
-          const dx = b2[0] - a2[0], dy = b2[1] - a2[1], L2 = Math.hypot(dx, dy) || 1;
-          const nx = -dy / L2, ny = dx / L2;
-          const hw = (0.9 + 2.6 * (k / (ctr.length - 1))) * wMul * (0.6 + 0.9 * mag); // source thin, mouth broad; scaled by discharge
-          left.push([ctr[k][0] + nx * hw, ctr[k][1] + ny * hw]);
-          right.push([ctr[k][0] - nx * hw, ctr[k][1] - ny * hw]);
-        }
-        right.reverse();
-        const dRiv = catRom(left) + "L" + right.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join("L") + "Z";
-        parts.push(`<path d="${dRiv}" fill="#fff" stroke="#fff" stroke-width="2"/>`);
-        parts.push(`<path class="river" d="${dRiv}" fill="${atlas ? "#3d7ab5" : "#6b90ad"}" opacity="0.65" stroke="none"/>`);
-        if (poi) {
-          const mc = RV.trace[Math.floor(RV.trace.length / 2)]; // the name sits on the bed
-          const rlbl = RV.kind === "River" ? "the " + RV.name : RV.name + " " + RV.kind;
-          if (tryLabel(labelBox(mc[0], fy(mc[1]) + 18, rlbl, 12), 1)) {
-            parts.push(`<text x="${mc[0].toFixed(1)}" y="${(fy(mc[1]) + 18).toFixed(1)}" font-size="${cz(12)}" font-style="italic" text-anchor="middle" fill="${atlas ? "#1a3a5c" : "#3d7ab5"}" paint-order="stroke" stroke="#fff" stroke-width="${cz(3)}">${RV.kind === "River" ? "the " + esc(RV.name) : esc(RV.name) + " " + esc(RV.kind)}</text>`);
-          }
-        }
-      });
-      parts.push(`</g>`); // end land-clipped river group
+      const ease = (pts) => { let p = pts; for (let k = 0; k < 6; k++) p = p.map((q, i) => i && i < p.length - 1 ? [(p[i - 1][0] + 2 * q[0] + p[i + 1][0]) / 4, (p[i - 1][1] + 2 * q[1] + p[i + 1][1]) / 4] : q); return p; };
+      const late = []; // line names, drawn over the marks
+      const beside = (t, k) => { const s = (k ? -1 : 1) * (t.r + 8 * u), x = t.x + s; return [x < 9 * u || x > WX - 9 * u ? t.x - s : x, Math.min(t.y + t.r + 5 * u, WY - 8 * u)]; };
+      const townOf = (reg) => towns.find(t => t.reg.id === reg.id) || { x: reg.c[0], y: fy(reg.c[1]), r: 2 * u };
 
-      // M1: the mountains are MASS — hachures down both flanks, peaks at
-      // the crests; the axis survives only as a faint guide under its name.
-      // hachures are atlas ink (#63); no stroke anchors on the water (#60);
-      // white casings keep the ink legible on any ground (#62)
-      if (atlas) model.hachures.forEach(h => {
-        if (inSea((h[0] + h[2]) / 2, (h[1] + h[3]) / 2)) return;
-        const seg = `x1="${h[0].toFixed(1)}" y1="${fy(h[1]).toFixed(1)}" x2="${h[2].toFixed(1)}" y2="${fy(h[3]).toFixed(1)}"`;
-        parts.push(`<line ${seg} stroke="#fff" stroke-width="3.4" opacity="0.7" stroke-linecap="round"/>`);
-        parts.push(`<line class="hachure" ${seg} stroke="#5b4a33" stroke-width="1.3" opacity="0.5"/>`);
-      });
-      // #60/#63: the ridge axis is terrain ink, so it only draws where its
-      // mountain body (hachures/profiles above) draws, i.e. atlas mode.
-      if (atlas) model.ridges.forEach(R => {
-        const dR = catRom(R.pts.map(p => [p[0], fy(p[1])]));
-        parts.push(`<path d="${dR}" fill="none" stroke="#fff" stroke-width="4.5" stroke-dasharray="1 6" stroke-linejoin="round" stroke-linecap="round" opacity="0.7"/>`);
-        parts.push(`<path class="ridge" d="${dR}" fill="none" stroke="#4a3421" stroke-width="2" stroke-dasharray="1 6" stroke-linejoin="round" stroke-linecap="round" opacity="0.3"/>`);
-        if (poi) {
-          const mid = R.pts[Math.floor(R.pts.length / 2)];
-          if (tryLabel(labelBox(mid[0], fy(mid[1]) - 10, R.name + " " + R.kind, 13), 1)) {
-            parts.push(`<text x="${mid[0].toFixed(1)}" y="${(fy(mid[1]) - 10).toFixed(1)}" font-size="${cz(13)}" text-anchor="middle" fill="#4a3421" paint-order="stroke" stroke="#fff" stroke-width="${cz(3)}">${esc(R.name)} ${esc(R.kind)}</text>`);
-          }
-        }
-      });
-      // V2-B: the range is a PROFILE — small inked mountain shapes stamped
-      // along each crest (size falls off toward the ends; the left face is
-      // shaded, the right lit), sorted far-to-near so they overlap like a
-      // painting. Deterministic: the size jitter is a function of position;
-      // the stamps sit ON the crest walk (#60). Atlas ink only (#63).
       if (atlas) {
-        const stamps = [];
-        model.ridges.forEach(R => {
-          let acc = 0;
-          for (let k = 1; k < R.pts.length; k++) {
-            const [ax, ay] = R.pts[k - 1], [bx, by] = R.pts[k];
-            const segL = Math.hypot(bx - ax, by - ay);
-            for (let t = acc; t < segL; t += 34) {
-              const u = t / segL, x = ax + (bx - ax) * u, y = ay + (by - ay) * u;
-              const along = (k - 1 + u) / (R.pts.length - 1);
-              const endFall = Math.sin(Math.PI * Math.min(1, Math.max(0, along)));
-              const s2 = (7 + (R.maxElev - 60) * 0.16) * (0.55 + 0.45 * endFall) * (0.82 + 0.36 * Math.abs(jit(x, y, 5)));
-              if (s2 < 4) continue;
-              if (inSea(x, y)) continue; // #60: no mountains on the water
-              stamps.push([x, y, s2]);
-            }
-            acc = (acc + segL) % 34;
-          }
+        model.peaks.forEach(pk => { if (!cart.R || !cart.R.water[((fy(pk.y) / 2) | 0) * cart.R.W + ((pk.x / 2) | 0)]) mark("peak", null, 0, pk.x, fy(pk.y), { size: 0.9 }); });
+        model.passes.forEach((p, i) => {
+          const R = model.ridges.find(r => r.id === p.ridgeId); if (R && R.maxElev < 60) return;
+          let k = 0, bd = Infinity; (R ? R.pts : []).forEach((q, j) => { const d = Math.hypot(q[0] - p.x, q[1] - p.y); if (d < bd) { bd = d; k = j; } });
+          const a = R && R.pts[Math.max(0, k - 1)], b = R && R.pts[Math.min(R.pts.length - 1, k + 1)];
+          mark("pass", "pass", i, p.x, fy(p.y), { held: p.heldBy, worn: p.condition !== undefined && p.condition < 0.7, size: 0.75, rot: a ? Math.atan2(-(b[1] - a[1]), b[0] - a[0]) * 180 / Math.PI : 0 });
+          if (poi) names.push([p.name, p.x, fy(p.y), 6 * u, 12, "relief-pt"]);
         });
-        stamps.sort((p2, q2) => (fy(p2[1]) + p2[2]) - (fy(q2[1]) + q2[2]));
-        for (const [x, y, s2] of stamps) {
-          const px = x, py = fy(y), wHalf = s2 * 0.95;
-          const apexX = px, apexY = py - s2;
-          parts.push(`<path d="M${(px - wHalf).toFixed(1)},${py.toFixed(1)}L${apexX.toFixed(1)},${apexY.toFixed(1)}L${(px + wHalf).toFixed(1)},${py.toFixed(1)}" fill="#efe7d9" stroke="#4a3421" stroke-width="0.9" stroke-linejoin="round" opacity="0.9"/>`);
-          parts.push(`<path d="M${(px - wHalf).toFixed(1)},${py.toFixed(1)}L${apexX.toFixed(1)},${apexY.toFixed(1)}L${(apexX + wHalf * 0.16).toFixed(1)},${py.toFixed(1)}Z" fill="#c9b592" stroke="none" opacity="0.55"/>`);
-        }
       }
-      // #60/#63: ▲ peaks and ∩ passes are terrain glyphs. They orphan on
-      // flat choropleth in data mode where the mountain body is suppressed,
-      // so gate them on atlas. Passes on trivial ridges (maxElev < 60, the
-      // "Hills" grade that draws almost no relief) are dropped even in atlas.
-      if (atlas) model.peaks.forEach(pk => {
-        if (inSea(pk.x, pk.y)) return; // #60: no summits at sea
-        parts.push(`<text class="peak" x="${pk.x.toFixed(1)}" y="${(fy(pk.y) + 5).toFixed(1)}" font-size="${cz(14)}" text-anchor="middle" fill="#4a3421" paint-order="stroke" stroke="#fff" stroke-width="${cz(3)}">▲</text>`);
-      });
-      if (atlas) model.passes.forEach(p => {
-        const R = model.ridges.find(r => r.id === p.ridgeId);
-        if (R && R.maxElev < 60) return; // orphaned pass on a barely-there ridge
-        if (p.heldBy && p.heldBy !== "none") parts.push(`<circle class="gatering" cx="${p.x.toFixed(1)}" cy="${fy(p.y).toFixed(1)}" r="11" fill="none" stroke="${BLOC_COLORS[p.heldBy]}" stroke-width="2.5" opacity="0.85"/>`);
-        // B6 (#128): a DECAYED pass reads rust-red with a broken ring — the wall is coming back
-        const pdec = p.condition !== undefined && p.condition < 0.7;
-        if (pdec) parts.push(`<circle cx="${p.x.toFixed(1)}" cy="${fy(p.y).toFixed(1)}" r="9" fill="none" stroke="#b0432e" stroke-width="1.8" stroke-dasharray="3 3" opacity="0.9"/>`);
-        parts.push(`<text class="pass${pdec ? " decayed" : ""}" x="${p.x.toFixed(1)}" y="${(fy(p.y) + 6).toFixed(1)}" font-size="${cz(17)}" font-weight="700" text-anchor="middle" fill="${pdec ? "#b0432e" : "#4a3421"}" paint-order="stroke" stroke="#fff" stroke-width="${cz(3)}">∩</text>`);
-        if (poi) parts.push(`<text x="${p.x.toFixed(1)}" y="${(fy(p.y) + 20).toFixed(1)}" font-size="${cz(10)}" text-anchor="middle" fill="#4a3421" paint-order="stroke" stroke="#fff" stroke-width="${cz(2.5)}" opacity="0.85">${esc(p.name)}</text>`);
-      });
-
-      // Sanctioned sites (Temple): a violet cross — ▲ belongs to the peaks alone
-      if (poi) model.sanctionedSites.forEach(s => {
-        parts.push(`<text class="sanct" x="${s.x.toFixed(1)}" y="${(fy(s.y) + 6).toFixed(1)}" font-size="${cz(18)}" text-anchor="middle" fill="#54278f" paint-order="stroke" stroke="#fff" stroke-width="${cz(3)}">✚</text>`);
-      });
-
-      // Event markers: amber ✱ where lived history struck (#62: the ramp owns
-      // red). A gazetteer/history mark, not the data subject, so gate on poi
-      // and it leaves the region numbers alone in data mode. Also smaller: it
-      // was 22, the largest glyph on the map, and now reads as a footnote (#61).
-      if (poi) model.regions.forEach(reg => {
-        if (reg.eventType !== "none" && reg.eventEpoch <= Math.min(scrubEpoch, snaps.length - 1)) {
-          const [x, y] = slotAt(reg, 3); // prefer SE
-          parts.push(`<text class="evt" x="${x.toFixed(1)}" y="${(y + 6).toFixed(1)}" font-size="${cz(16)}" text-anchor="middle" fill="#c2670a" paint-order="stroke" stroke="#fff" stroke-width="${cz(3)}">✱</text>`);
-        }
-      });
-
-      // Garrisons (Crown force): near-black G beside the settlement (#62)
-      model.garrisons.forEach(g => {
-        const reg = model.regions.find(r => r.id === g.regionId);
-        const [x, y] = slotAt(reg, 6); // prefer W
-        parts.push(`<text class="gar" x="${x.toFixed(1)}" y="${(y + 6).toFixed(1)}" font-size="${cz(16)}" font-weight="700" text-anchor="middle" fill="#26201a" paint-order="stroke" stroke="#fff" stroke-width="${cz(3)}">G</text>`);
-      });
-
-      // Facility glyphs (H = healer, W = waterworks, D = wardstation). The
-      // trio shares ONE region slot (#61) and fans out horizontally within it.
-      const FAC_STYLE = { healer: ["H", "#006d2c", -14], waterworks: ["W", "#08519c", 0], wardstation: ["D", "#54278f", 14] };
-      const facSlot = new Map(); // regionId -> [x,y], so H/W/D don't each grab a slot
-      if (poi) model.facilities.forEach(f => {
-        const [ch, color, dx] = FAC_STYLE[f.type];
-        let base = facSlot.get(f.regionId);
-        if (!base) { base = slotAt(model.regions.find(r => r.id === f.regionId), 4); facSlot.set(f.regionId, base); } // prefer S
-        parts.push(`<text class="fac" x="${(base[0] + dx).toFixed(1)}" y="${(base[1] + 6).toFixed(1)}" font-size="${cz(14)}" font-weight="700" text-anchor="middle" fill="${color}" paint-order="stroke" stroke="#fff" stroke-width="${cz(3)}">${ch}</text>`);
-      });
-
-      // #91: the institutions — a town IS its buildings. At most three glyphs
-      // by priority (the ledger carries the full list), fanned like H/W/D.
-      // Drawn on parchment always, and on the two institution lenses in data
-      // mode; the tavern never draws (most common, least signal).
-      const STRUCT_STYLE = { counting_house: ["¤", "#3f007d"], temple: ["†", "#54278f"], keep: ["♖", "#26201a"], library: ["✒", "#323060"], guildhall: ["⚒", "#8c5a2f"], market: ["◇", "#b8860b"] };
-      const STRUCT_PRIORITY = ["counting_house", "temple", "keep", "library", "guildhall", "market"];
-      if (atlas || lensId === "sitechar" || lensId === "finance") model.regions.forEach(reg => {
-        if (!reg.structures || !reg.structures.length) return;
-        const show = STRUCT_PRIORITY.filter(t => reg.structures.includes(t)).slice(0, 3);
-        if (!show.length) return;
-        const base = slotAt(reg, 1); // NE: the name label owns N, the value owns S
-        show.forEach((t, i) => {
-          const [ch, color] = STRUCT_STYLE[t];
-          parts.push(`<text class="struct" x="${(base[0] + (i - (show.length - 1) / 2) * 13).toFixed(1)}" y="${(base[1] + 5).toFixed(1)}" font-size="${cz(13)}" font-weight="700" text-anchor="middle" fill="${color}" paint-order="stroke" stroke="#fff" stroke-width="${cz(3)}">${ch}</text>`);
-        });
-      });
-
-      // L1: the places between — the freeport's black anchor, the
-      // sanctuary's star, the hunters' stands, the veil over the still
-      // (#63: all of it files under points of interest in data mode)
-      if (poi && model.freeport) {
-        const reg = model.regions.find(r => r.id === model.freeport.regionId);
-        const P = reg.shorePt || reg.c;
-        parts.push(`<circle cx="${P[0].toFixed(1)}" cy="${(fy(P[1]) + 6).toFixed(1)}" r="8" fill="none" stroke="#1a1a1a" stroke-width="2" opacity="0.8"/>`);
-        parts.push(`<text x="${P[0].toFixed(1)}" y="${(fy(P[1]) + 21).toFixed(1)}" font-size="${cz(10)}" text-anchor="middle" fill="#1a1a1a" paint-order="stroke" stroke="#fff" stroke-width="${cz(2.5)}">${esc(model.freeport.name)}</text>`);
-      }
-      if (poi && model.sanctuary) {
-        parts.push(`<text x="${model.sanctuary.x.toFixed(1)}" y="${(fy(model.sanctuary.y) - 16).toFixed(1)}" font-size="${cz(16)}" text-anchor="middle" fill="#8a6d00" paint-order="stroke" stroke="#fff" stroke-width="${cz(3)}">✦</text>`);
-        parts.push(`<text x="${model.sanctuary.x.toFixed(1)}" y="${(fy(model.sanctuary.y) - 30).toFixed(1)}" font-size="${cz(10)}" text-anchor="middle" fill="#8a6d00" paint-order="stroke" stroke="#fff" stroke-width="${cz(2.5)}">${esc(model.sanctuary.name)}</text>`);
-      }
-      if (poi) model.camps.forEach(cp => {
-        const reg = model.regions.find(r => r.id === cp.regionId);
-        const [x, y] = slotAt(reg, 5); // prefer SW
-        parts.push(`<text x="${x.toFixed(1)}" y="${(y + 6).toFixed(1)}" font-size="${cz(13)}" font-weight="700" text-anchor="middle" fill="#5c4327" paint-order="stroke" stroke="#fff" stroke-width="${cz(3)}">∧</text>`);
+      const toShore = (P) => { // the redrawn coast moved a little; quays move with it
+        let p = flip(P), bd = Infinity;
+        if (cart.R) for (const q of cart.shoreline) { if (q[0] < 1 || q[1] < 1 || q[0] > WX - 1 || q[1] > WY - 1) continue; const d = Math.hypot(q[0] - P[0], q[1] - fy(P[1])); if (d < bd) { bd = d; p = q; } }
+        return p;
+      };
+      model.regions.filter(r => r.isPort === 1).forEach((reg, i) => {
+        let p = toShore(reg.shorePt);
+        const t = townOf(reg), away = Math.hypot(p[0] - t.x, p[1] - t.y), need = t.r + 8 * u;
+        if (away < need) p = [t.x + (p[0] - t.x || 1) / (away || 1) * need, t.y + (p[1] - t.y) / (away || 1) * need];
+        mark("port", "port", i, clamp(p[0], 8 * u, WX - 8 * u), clamp(p[1], 8 * u, WY - 8 * u), { held: reg.heldBy });
       });
       if (poi) {
-        const still = model.regions.filter(r => r.stillair === 1);
-        still.forEach(reg => {
-          const [x, y] = slotAt(reg, 2); // prefer E
-          parts.push(`<text x="${x.toFixed(1)}" y="${(y + 6).toFixed(1)}" font-size="${cz(13)}" text-anchor="middle" fill="#667" paint-order="stroke" stroke="#fff" stroke-width="${cz(2.5)}">⌀</text>`);
+        model.bridges.forEach((b, i) => { // the span stands on the bed, square to the stream
+          const c = cart.rivers[model.rivers.findIndex(rv => rv.id === b.riverId)] || [];
+          let k = -1, bd = Infinity; c.forEach((q, j) => { const d = Math.hypot(q[0] - b.x, q[1] - fy(b.y)); if (d < bd) { bd = d; k = j; } });
+          const p = k >= 0 ? c[k] : [b.x, fy(b.y)], a = c[Math.max(0, k - 1)] || p, z = c[Math.min(c.length - 1, k + 1)] || p;
+          mark("bridge", "bridge", i, p[0], p[1], { held: b.heldBy, worn: b.condition !== undefined && b.condition < 0.7, size: 0.8, rot: Math.atan2(z[1] - a[1], z[0] - a[0]) * 180 / Math.PI + 90 });
         });
-        if (still.length && model.stillName) {
-          const cx2 = still.reduce((s2, r) => s2 + r.c[0], 0) / still.length;
-          const cy2 = still.reduce((s2, r) => s2 + r.c[1], 0) / still.length;
-          parts.push(`<text x="${cx2.toFixed(1)}" y="${(fy(cy2) - 44).toFixed(1)}" font-size="${cz(12)}" letter-spacing="2" text-anchor="middle" fill="#556" opacity="0.85" paint-order="stroke" stroke="#fff" stroke-width="${cz(2.5)}">${esc(model.stillName)}</text>`);
+        model.regions.filter(r => r.hasTower === 1).forEach((reg, i) => mark("tower", "tower", i, reg.towerPt[0], fy(reg.towerPt[1])));
+        model.ruins.forEach((r, i) => { const p = model.regions[r.regionIdx].wildPt; mark("ruin", "ruin", i, p[0], fy(p[1])); });
+        model.regions.filter(r => !r.settled && r.abandonedEpoch >= 0).forEach((r, i) => mark("deadhold", "deadhold", i, r.c[0], fy(r.c[1]), { size: 0.8 }));
+        model.sanctionedSites.forEach((s, i) => mark("sanct", "sanct", i, s.x, fy(s.y)));
+        if (model.maelstrom) mark("maelstrom", "maelstrom", 0, clamp(model.maelstrom.x, 14, WX - 14), clamp(fy(model.maelstrom.y), 14, WY - 14), { size: 1.4 });
+        if (model.freeport) {
+          const reg = model.regions.find(r => r.id === model.freeport.regionId), Q = reg.shorePt ? toShore(reg.shorePt) : at(reg);
+          const x = clamp(Q[0], 8 * u, WX - 8 * u), y = clamp(Q[1] + (reg.isPort === 1 ? 15 * u : 0), 8 * u, WY - 8 * u);
+          mark("freeport", "freeport", 0, x, y);
+          names.push([model.freeport.name, x, y, 6 * u, 12, "minor"]);
+        }
+        if (model.sanctuary) {
+          mark("sanctuary", "sanctuary", 0, model.sanctuary.x, fy(model.sanctuary.y));
+          names.push([model.sanctuary.name, model.sanctuary.x, fy(model.sanctuary.y), 6 * u, 12, "minor"]);
         }
       }
+      // a range is lettered on its crest, or alongside where summits and passes hold the crest
+      if (atlas) model.ridges.forEach((R, i) => {
+        if (!(R.name && !R.isSpur || near)) return;
+        const c = ease(R.pts.map(flip));
+        [5, 20, -12, 30, -22, 42, -34].some(o => along("n-relief", "rdg" + i, `${R.name} ${R.kind}`, c.map((q, k) => {
+          const a = c[Math.max(0, k - 1)], b = c[Math.min(c.length - 1, k + 1)], s = (b[0] < a[0] ? -1 : 1) * o * u / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1);
+          return [q[0] - (b[1] - a[1]) * s, q[1] + (b[0] - a[0]) * s];
+        }), 15, 3.4, 0, late));
+      });
+      // beside the town: the works, the aerie, the Dominion's flag
+      model.regions.forEach(reg => {
+        const t = townOf(reg);
+        if (reg.refining > 0) { const [x, y] = beside(t, 0); mark("refinery", "refinery", reg.id, x, y); }
+      });
+      if (atlas || poi || view === "sky") model.regions.filter(r => r.isSkyport === 1).forEach(reg => { const [x, y] = beside(townOf(reg), 1); mark("skyport", "skyport", reg.id, x, y); });
+      if (model.dominion) { const f = townOf(model.regions[model.dominion.foothold]); mark("dominion", null, 0, f.x + 4 * u, f.y - f.r - 8 * u); }
 
-      // Conduit lines (drawn under settlement symbols) — sliced to the epoch
-      // (#63: in data mode the grid argues only on its own lenses)
-      if (atlas || view === "services" || view === "gap") model.conduitEdges.slice(0, live.edgeCount).forEach(e => {
-        const A = model.regions[e.a], B = model.regions[e.b];
-        parts.push(`<line x1="${A.c[0].toFixed(1)}" y1="${fy(A.c[1]).toFixed(1)}" x2="${B.c[0].toFixed(1)}" y2="${fy(B.c[1]).toFixed(1)}" stroke="#b8860b" stroke-width="${e.cls === "trunk" ? 6 : 3}" opacity="0.85"/>`);
+      // two steps in, a town is its buildings: one tidy row under the dot
+      const inst = lensId === "sitechar" || lensId === "finance";
+      if ((poi && near) || (inst && !atlas)) towns.forEach(t => {
+        const reg = t.reg, row = [];
+        if (poi && near) model.facilities.filter(f => f.regionId === reg.id).forEach(f => row.push([f.type, "fac", null]));
+        if (poi && near && model.garrisons.some(g => g.regionId === reg.id)) row.push(["gar", "gar", "garrison"]);
+        const have = reg.structures || [];
+        ["counting_house", "temple", "keep", "library", "guildhall", "market"].filter(k => have.includes(k)).slice(0, near ? 6 : 3).forEach(k => row.push([k, "struct", null]));
+        if (poi && near) {
+          if (model.camps.some(c => c.regionId === reg.id)) row.push(["camp", "camp", "camp"]);
+          if (reg.stillair === 1) row.push(["still", "still", "still"]);
+          if (reg.eventType !== "none" && reg.eventEpoch <= Math.min(scrubEpoch, snaps.length - 1)) row.push(["evt", "evt", "event"]);
+        }
+        row.forEach(([sym, cls, kind], i) => mark(sym, kind, reg.id, t.x + (i - (row.length - 1) / 2) * 14 * u, t.y + t.r + 19 * u, { cls }));
       });
 
-      model.settlements.forEach(s => {
-        const sreg = model.regions[s.regionId];
-        const cx = s.x, cy = fy(s.y), isPrime = s.tier === "metropolis";
-        const r = 3 + 13 * Math.sqrt(RP(sreg) / maxPop);
-        const gap = Math.max(5, r * 0.3);
-        const off = !RG(sreg);
-        const fill = off ? "#8a8a8a" : (isPrime ? "#d62728" : (s.tier === "city" ? "#fff" : (s.tier === "frontier-post" ? "#e0d8cc" : "#ccc")));
-        const dash = off ? ` stroke-dasharray="4 3"` : "";
-        // class="settle" marks the settlement dot itself. The map also draws
-        // decorative rings (gate ownership, the freeport anchor, decayed
-        // crossings, the selection halo), so "every circle" is not "every town";
-        // the stress pin counts this class rather than subtracting the others.
-        parts.push(`<circle class="settle" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${fill}" stroke="#000" stroke-width="${isPrime ? 2 : 1.2}"${dash} filter="url(#softShadow)"/>`);
-        if (isPrime || s.tier === "city") {
-          // label size tracks population (like the dot), not a two-value tier,
-          // so a big hub reads louder than a small one; the seat keeps a floor.
-          let fsize = 12 + 11 * Math.sqrt(RP(sreg) / maxPop);
-          fsize = isPrime ? Math.min(Math.max(fsize, 20), 28) : Math.min(fsize, 18);
-          const dfs = zc === 1 ? fsize.toFixed(1) : (fsize * zc).toFixed(1);
-          parts.push(`<text class="placename" x="${cx.toFixed(1)}" y="${(cy - r - gap).toFixed(1)}" font-size="${dfs}" text-anchor="middle" fill="#000" font-weight="600" paint-order="stroke" stroke="#fff" stroke-width="${cz(4)}">${esc(s.name)}</text>`);
-        } else if (zc < 1 && (s.tier === "works-town" || s.tier === "frontier-post")) {
-          // deeper zoom earns the smaller seats their names — decluttered like the
-          // rest (rank 3: yields to prime/hub, outranks the decorative water/ridge).
-          const rawfs = 10 + 8 * Math.sqrt(RP(sreg) / maxPop);
-          const lb = labelBox(cx, cy - r - gap, s.name, rawfs);
-          const pi = placedLabels.findIndex(([b]) => b[0] === lb[0] && b[1] === lb[1]);
-          if (pi !== -1) placedLabels.splice(pi, 1);
-          if (tryLabel(lb, 3)) {
-            parts.push(`<text class="placename" x="${cx.toFixed(1)}" y="${(cy - r - gap).toFixed(1)}" font-size="${(rawfs * zc).toFixed(1)}" text-anchor="middle" fill="#111" font-weight="600" paint-order="stroke" stroke="#fff" stroke-width="${cz(3)}">${esc(s.name)}</text>`);
+      // the dots: filled where the grid reaches, hollow where it does not
+      towns.forEach(({ s, reg, x, y, r }) => {
+        const on = RG(reg), cap = s.tier === "metropolis";
+        parts.push(`<circle class="settle" cx="${X(x)}" cy="${X(y)}" r="${r.toFixed(2)}" fill="${cap || !on ? "#fff" : "#22303a"}" stroke="#22303a" stroke-width="${((cap ? 1.5 : 1.3) * u).toFixed(2)}"/>`);
+        if (cap) parts.push(`<path d="M0,-4.4L1.25,-1.4L4.4,-1.3L1.9,0.7L2.8,3.9L0,2.1L-2.8,3.9L-1.9,0.7L-4.4,-1.3L-1.25,-1.4Z" transform="translate(${X(x)},${X(y)}) scale(${u.toFixed(3)})" fill="#b14a36"/>`);
+      });
+
+      // ---- names, by importance; a name without clear ground is left off ----
+      const textAt = (cls, str, seat, px, extra) => `<text class="${cls}" x="${X(seat.x)}" y="${X(seat.y)}" font-size="${(px * u).toFixed(2)}" text-anchor="${seat.anchor}" stroke-width="${(2.6 * u).toFixed(2)}"${extra || ""}>${esc(str)}</text>`;
+      const RANK = { metropolis: 0, city: 1, "works-town": 2, "frontier-post": 3 }, SIZE = [21, 16.5, 14, 12.5], CLS = ["cap", "city", "town", "post"];
+      const byRank = towns.slice().sort((a, b) => RANK[a.s.tier] - RANK[b.s.tier] || RP(b.reg) - RP(a.reg));
+      const showVal = !atlas && SHOW_NUMBERS && !LENS.cats; // a category is read from the legend
+      byRank.forEach(t => {
+        const k = RANK[t.s.tier], px = SIZE[k], h = px * u, val = showVal ? String(cellValue(t.reg)) : "", vh = 12.5 * u;
+        const w = textWidth(t.s.name, px, FACE.town) * u * (k < 2 ? 1.1 : 1.04);
+        const sit = (r) => place.point(t.x, t.y, r, w, h, showVal ? vh : 0);
+        let seat = (k < 3 || zc < 1) ? sit(t.r) : null;
+        // the capital is always named: a step further out, or over the clutter if it must
+        if (!seat && k === 0) seat = sit(t.r * 2) || sit(t.r * 3) || { x: t.x + (t.x > WX / 2 ? -1 : 1) * (t.r + h * 0.22), y: t.y + h * 0.12, anchor: t.x > WX / 2 ? "end" : "start" };
+        if (seat) parts.push(textAt("placename n-" + CLS[k], t.s.name, seat, px));
+        if (showVal) {
+          const v = seat ? { x: seat.x, y: seat.y + vh * 0.98, anchor: seat.anchor }
+            : place.point(t.x, t.y, t.r, textWidth(val, 12.5, FACE.town) * u, vh, 0) || { x: t.x, y: t.y + t.r + vh, anchor: "middle" };
+          parts.push(textAt("cellval", val, v, 12.5));
+        }
+      });
+      if (showVal) model.regions.forEach(reg => { // land without a town still has its number
+        if (!towns.some(t => t.reg.id === reg.id)) parts.push(textAt("cellval", String(cellValue(reg)), { x: reg.c[0], y: fy(reg.c[1]), anchor: "middle" }, 12.5));
+      });
+      parts.push(...late);
+      // open water is named across its widest clear reach
+      if (atlas || poi || !near) model.seaShapes.forEach((S, si) => {
+        if (!S.name) return;
+        let best = null;
+        if (cart.R) {
+          const R = cart.R, w = textWidth(S.name, 21, "Alegreya") * u + S.name.length * 3 * u;
+          const outer = S.outer.map(flip), dist = cart.seaDist = cart.seaDist || (() => { const o = new Float32Array(R.W * R.H); for (let y = 0; y < R.H; y++) { let run = 0; for (let x = 0; x < R.W; x++) { run = R.water[y * R.W + x] ? run + 1 : 0; o[y * R.W + x] = run; } } return o; })();
+          for (let y = 14; y < R.H - 10; y += 4) for (let x = 0; x < R.W; x += 4) {
+            const run = dist[y * R.W + x] * R.cell; if (run < w * 1.1) continue;
+            const up = dist[(y - 9) * R.W + x] * R.cell, dn = dist[(y + 7) * R.W + x] * R.cell; if (Math.min(up, dn) < w * 1.05) continue;
+            const cx = x * R.cell - run / 2, cy = y * R.cell, sc = Math.min(run, 700) - 0.4 * Math.abs(cx - WX / 2) * 0.2;
+            if ((!best || sc > best[2]) && pointInRing(cx, cy, outer)) best = [cx, cy, sc, w];
           }
-        }
+        } else { const n = S.outer.length; best = [S.outer.reduce((a, p) => a + p[0], 0) / n, S.outer.reduce((a, p) => a + fy(p[1]), 0) / n, 0, 200]; }
+        if (best) along("n-sea", "sealbl" + si, S.name, [[best[0] - best[3] * 0.6, best[1] + 5 * u], [best[0], best[1] - 5 * u], [best[0] + best[3] * 0.6, best[1] + 5 * u]], 21, 3, 5, parts);
       });
-      // Wind arrow (top-left; display coords flip y)
-      {
-        const a = model.windDeg * Math.PI / 180;
-        const dx = Math.cos(a), dy = -Math.sin(a);
-        const cx0 = 70, cy0 = 70, L = 36;
-        const x1 = cx0 - dx * L, y1 = cy0 - dy * L, x2 = cx0 + dx * L, y2 = cy0 + dy * L;
-        const hx = -dx * 14, hy = -dy * 14; // arrowhead back-vector
-        const px = -dy, py = dx;            // perpendicular
-        parts.push(`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#000" stroke-width="4" opacity="0.65"/>`);
-        parts.push(`<polygon points="${x2.toFixed(1)},${y2.toFixed(1)} ${(x2 + hx + px * 8).toFixed(1)},${(y2 + hy + py * 8).toFixed(1)} ${(x2 + hx - px * 8).toFixed(1)},${(y2 + hy - py * 8).toFixed(1)}" fill="#000" opacity="0.65"/>`);
-        parts.push(`<text x="${cx0}" y="${cy0 + 58}" font-size="${cz(14)}" text-anchor="middle" fill="#000" opacity="0.6" paint-order="stroke" stroke="#fff" stroke-width="3">wind</text>`);
+      if (poi || atlas) cart.rivers.forEach((pts, i) => { const RV = model.rivers[i]; along("n-river", "rvl" + i, RV.kind === "River" ? "the " + RV.name : RV.name + " " + RV.kind, ease(ease(pts)), 14, 0.6, -5, parts); });
+      if (poi && model.stillName) {
+        const still = model.regions.filter(r => r.stillair === 1);
+        if (still.length) names.push([model.stillName, still.reduce((a, r) => a + r.c[0], 0) / still.length, fy(still.reduce((a, r) => a + r.c[1], 0) / still.length), 14 * u, 12, "minor"]);
       }
-      // Compass (bottom-right): north is screen-up (world is y-up, display flips
-      // y). Placed clear of the wind arrow (top-left) and epoch label (top-right)
-      // so the compass and the wind arrow are never read as one thing.
-      {
-        const nx = WX - 52, ny = WY - 66;
-        parts.push(`<line x1="${nx}" y1="${ny}" x2="${nx}" y2="${ny + 40}" stroke="#000" stroke-width="3" opacity="0.6"/>`);
-        parts.push(`<polygon points="${nx},${ny - 8} ${nx - 6},${ny + 6} ${nx + 6},${ny + 6}" fill="#000" opacity="0.6"/>`);
-        parts.push(`<text x="${nx}" y="${ny - 12}" font-size="${cz(13)}" font-weight="700" text-anchor="middle" fill="#000" opacity="0.7" paint-order="stroke" stroke="#fff" stroke-width="3">N</text>`);
-      }
-      if (params.ep > 0) {
-        const ageName = ageAt(getFindings(model).ages, Math.min(scrubEpoch, snaps.length - 1));
-        parts.push(`<text x="${WX - 40}" y="46" font-size="${cz(16)}" text-anchor="end" fill="#000" opacity="0.65" paint-order="stroke" stroke="#fff" stroke-width="4">epoch ${Math.min(scrubEpoch, snaps.length - 1)}/${params.ep}${ageName ? " · " + ageName : ""}</text>`);
-      }
-      if (inspectId >= 0 && inspectId < model.regions.length) {
-        const reg = model.regions[inspectId];
-        const d = "M" + reg.ring.map(p => `${p[0].toFixed(1)},${fy(p[1]).toFixed(1)}`).join("L") + "Z";
-        parts.push(`<path class="sel" d="${d}" fill="none" stroke="#d9b96c" stroke-width="5" pointer-events="none"/>`);
-      }
-      // U3: the SELECTED FEATURE glows — a halo so the reader sees what the
-      // side card is describing. Drawn last (above the map, under the frame),
-      // non-interactive so it never eats the next click.
+      names.forEach(([str, x, y, r, px, cls]) => { const seat = place.point(x, y, r, textWidth(str, px, FACE.town) * u * 1.04, px * u, 0); if (seat) parts.push(textAt("n-" + cls, str, seat, px)); });
+
+      // ---- what the reader has picked ----
+      if (inspectId >= 0 && inspectId < model.regions.length)
+        parts.push(`<path class="sel" d="${cart.cellD[inspectId]}" fill="none" stroke="#b14a36" stroke-width="${(2.6 * u).toFixed(2)}" stroke-linejoin="round"/>`);
       if (selFeat) {
-        const halo = (x, y, r) => parts.push(`<circle cx="${x.toFixed(1)}" cy="${fy(y).toFixed(1)}" r="${r}" fill="none" stroke="#c2670a" stroke-width="2.5" opacity="0.9" pointer-events="none"/>`);
         const k = selFeat.kind, id = selFeat.id;
-        if (k === "ridge") { const R = model.ridges.find(r => r.id === id); if (R) parts.push(`<path d="${catRom(R.pts.map(p => [p[0], fy(p[1])]))}" fill="none" stroke="#c2670a" stroke-width="4" opacity="0.85" stroke-linecap="round" pointer-events="none"/>`); }
-        else if (k === "river") { const RV = model.rivers.find(r => r.id === id); if (RV && RV.trace) parts.push(`<path d="${catRom(RV.trace.map(p => [p[0], fy(p[1])]))}" fill="none" stroke="#c2670a" stroke-width="4" opacity="0.85" stroke-linecap="round" pointer-events="none"/>`); }
-        else if (k === "pass") { const p = model.passes[id]; if (p) halo(p.x, p.y, 15); }
-        else if (k === "port") { const r = model.regions.filter(rr => rr.isPort === 1)[id]; if (r) halo(r.shorePt[0], r.shorePt[1], 15); }
-        else if (k === "bridge") { const b = model.bridges[id]; if (b) halo(b.x, b.y, 15); }
-        else if (k === "tower") { const r = model.regions.filter(rr => rr.hasTower === 1)[id]; if (r) halo(r.towerPt[0], r.towerPt[1], 15); }
-        else if (k === "ruin") { const r = model.ruins[id]; if (r) { const reg = model.regions[r.regionIdx]; halo(reg.wildPt[0], reg.wildPt[1], 15); } }
-        else if (k === "deadhold") { const r = model.regions.filter(rr => !rr.settled && rr.abandonedEpoch >= 0)[id]; if (r) halo(r.c[0], r.c[1], 15); }
-        else if (k === "sanct") { const s = model.sanctionedSites[id]; if (s) halo(s.x, s.y, 15); }
-        else if (k === "maelstrom" && model.maelstrom) halo(clamp(model.maelstrom.x, 22, WX - 22), clamp(model.maelstrom.y, 22, WY - 22), 17);
-      }
-      // Frame: a soft corner vignette to center the eye, and a thin double
-      // neatline just inside the edge (the classic map border).
-      parts.push(`<path d="M0,0H${WX}V${WY}H0Z" fill="url(#vignette)" pointer-events="none"/>`);
-      parts.push(`<path d="M6,6H${WX - 6}V${WY - 6}H6Z" fill="none" stroke="#8a7a5c" stroke-width="1" opacity="0.6" pointer-events="none"/>`);
-      parts.push(`<path d="M10,10H${WX - 10}V${WY - 10}H10Z" fill="none" stroke="#8a7a5c" stroke-width="0.5" opacity="0.4" pointer-events="none"/>`);
-      // Scale bar: width adapts to zoom, shows a fixed world distance
-      if (!atlas) {
-        const sbW = clamp(140 / cam.w * WX, 60, 300), sbX = 18, sbY = WY - 22;
-        parts.push(`<g class="scalebar" transform="translate(${sbX.toFixed(0)},${sbY.toFixed(0)})">
-          <line x1="0" y1="0" x2="${sbW.toFixed(0)}" y2="0" stroke="#5c5045" stroke-width="2.5" stroke-linecap="round"/>
-          <line x1="0" y1="-7" x2="0" y2="7" stroke="#5c5045" stroke-width="1.5"/>
-          <line x1="${sbW.toFixed(0)}" y1="-7" x2="${sbW.toFixed(0)}" y2="7" stroke="#5c5045" stroke-width="1.5"/>
-          <line x1="${(sbW/2).toFixed(0)}" y1="-4" x2="${(sbW/2).toFixed(0)}" y2="4" stroke="#5c5045" stroke-width="1"/>
-          <text x="${(sbW/2).toFixed(0)}" y="-10" text-anchor="middle" font-size="${cz(10)}" fill="#5c5045" opacity="0.8">140</text>
-        </g>`);
+        const line = k === "ridge" ? (model.ridges.find(r => r.id === id) || { pts: [] }).pts.map(flip)
+          : k === "river" ? cart.rivers[model.rivers.findIndex(r => r.id === id)]
+          : k === "road" ? routeOf(model.roadEdges[id].a, model.roadEdges[id].b)
+          : k === "conduit" ? routeOf(model.conduitEdges[id].a, model.conduitEdges[id].b) : null;
+        const m = drawnMarks.find(q => q.kind === k && q.id === id);
+        if (line && line.length) parts.push(`<path d="${ctD(line)}" fill="none" stroke="#b14a36" stroke-width="${(5 * u).toFixed(2)}" opacity="0.55" stroke-linecap="round" stroke-linejoin="round"/>`);
+        else if (m) parts.push(`<circle cx="${X(m.x)}" cy="${X(m.y)}" r="${(11 * u).toFixed(1)}" fill="none" stroke="#b14a36" stroke-width="${(2 * u).toFixed(2)}"/>`);
       }
       parts.push(`</svg>`);
       const stage = document.getElementById("stage");
@@ -1235,28 +775,27 @@ const d3 = globalThis.d3;
       wireMap(stage.querySelector("#map"));
       updateScaleBar();
 
-      { // U2: categorical views get NAMED swatches; choropleths keep the bar
-        const bar = document.getElementById("legendBar");
-        const CATS = LENS.cats || null;
-        if (atlas) { // #63: no lens on parchment — the legend stands down
-          document.getElementById("legendLabel").textContent = "atlas: the land itself";
-          bar.classList.remove("cats");
-          bar.parentElement.classList.add("no-ends");
-          bar.innerHTML = "";
-          bar.style.background = "none";
-        } else if (CATS) {
-          document.getElementById("legendLabel").textContent = LENS.catLabel;
-          bar.classList.add("cats");
-          bar.parentElement.classList.add("no-ends");
-          bar.style.background = "none";
-          bar.innerHTML = `<span class="swatches">` + Object.entries(CATS).map(([k, c]) =>
-            `<span class="swatch"><i style="background:${c}"></i>${k}</span>`).join("") + `</span>`;
+      { // the title and the legend: what this plate asks, and how to read it
+        const wind = document.getElementById("windMark"), year = 1000 + 25 * Math.min(scrubEpoch, snaps.length - 1);
+        wind.innerHTML = `<svg viewBox="-8 -8 16 16" aria-hidden="true"><path d="M-6,0H5M1.5,-3.5L5,0L1.5,3.5" transform="rotate(${-model.windDeg})"/></svg>wind`;
+        const cap1 = (t) => t[0].toUpperCase() + t.slice(1);
+        document.getElementById("lensChipQ").textContent = atlas ? `${model.capitalName} and its hinterland` : cap1(LENS.q);
+        document.getElementById("sheetDek").textContent = (atlas ? "Land, water, roads and allegiance" : cap1(LENS.cats ? LENS.catLabel : ramp.label)) + `, year ${year}`;
+        const bar = document.getElementById("legendBar"), lab = document.getElementById("legendLabel");
+        const sw = (c, t) => `<span class="swatch"><i style="background:${c}"></i>${t}</span>`;
+        document.querySelector(".poictl").style.visibility = atlas ? "hidden" : ""; // the atlas always shows them
+        bar.className = "bar " + (atlas || LENS.cats ? "cats" : "steps");
+        if (atlas) {
+          lab.textContent = "Who rules";
+          const here = new Set(model.regions.map((_, i) => blocOf(i)));
+          bar.innerHTML = Object.entries(BLOC_COLORS).filter(([k]) => here.has(k)).map(([k, c]) => sw(c, k)).join("");
+        } else if (LENS.cats) {
+          lab.textContent = LENS.catLabel;
+          bar.innerHTML = Object.entries(LENS.cats).map(([k, c]) => sw(wash(c), k)).join("");
         } else {
-          document.getElementById("legendLabel").textContent = ramp.label + " (choropleth)";
-          bar.classList.remove("cats");
-          bar.parentElement.classList.remove("no-ends");
-          bar.innerHTML = "";
-          bar.style.background = `linear-gradient(to right, rgb(${ramp.lo.join(",")}), rgb(${ramp.hi.join(",")}))`;
+          lab.textContent = ramp.label;
+          const n = (v) => isFinite(v) ? String(Math.round(v * 10) / 10).replace("-", "−") : "";
+          bar.innerHTML = Array.from({ length: classes.k }, (_, i) => `<span class="step"><i style="background:${classes.color(i)}"></i><b>${classes.lo[i] === classes.hi[i] ? n(classes.lo[i]) : isFinite(classes.lo[i]) ? n(classes.lo[i]) + (classes.lo[i] < 0 ? " to " : "–") + n(classes.hi[i]) : "&nbsp;"}</b></span>`).join("");
         }
       }
 
@@ -1957,18 +1496,9 @@ const d3 = globalThis.d3;
     };
     function cfPaneSVG(vals) {
       const parts = [`<svg viewBox="0 0 ${WX} ${WY}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">`];
-      model.regions.forEach((reg, i) => {
-        const d = "M" + reg.ring.map(p => `${p[0].toFixed(1)},${fy(p[1]).toFixed(1)}`).join("L") + "Z";
-        parts.push(`<path d="${d}" fill="${rampColor(RAMPS.injustice, vals[i])}" stroke="#40352a" stroke-width="1.2"/>`);
-      });
-      model.seaShapes.forEach(S => {
-        const sub = (rg) => "M" + rg.map(pt => `${pt[0].toFixed(1)},${fy(pt[1]).toFixed(1)}`).join("L") + "Z";
-        parts.push(`<path d="${[S.outer, ...S.holes].map(sub).join(" ")}" fill-rule="evenodd" fill="#4a7fae" fill-opacity="0.55" stroke="#2b5f8a" stroke-width="1.5"/>`);
-      });
-      model.ridges.forEach(R => {
-        const pl = R.pts.map(p => `${p[0].toFixed(1)},${fy(p[1]).toFixed(1)}`).join(" ");
-        parts.push(`<polyline points="${pl}" fill="none" stroke="#5b4a33" stroke-width="5" opacity="0.5"/>`);
-      });
+      model.regions.forEach((reg, i) =>
+        parts.push(`<path d="${cart.cellD[i]}" fill="${rampColor(RAMPS.injustice, clamp(vals[i] * 1.6, 0, 1))}" stroke="#fff" stroke-width="2"/>`));
+      parts.push(`<path d="${cart.waterD}" fill-rule="evenodd" fill="#c3dde7" stroke="#3f7f9d" stroke-width="1.5"/>`);
       parts.push(`</svg>`);
       return parts.join("");
     }
@@ -2036,7 +1566,7 @@ const d3 = globalThis.d3;
     let model = null;
     let view = "wealth";   // A3 (#120, decision 3): boot into the neutral coin, not a verdict
     let mapMode = "data";  // #63: atlas = the pen's map, data = the lens; render-only
-    let showPoi = true;    // #63: data mode files the gazetteer under one checkbox
+    let showPoi = false;   // a data plate is about its data; the gazetteer is one click away (the atlas always shows it)
     // #63 wants the numbers hover-only in data mode; the suite counts them,
     // so the flag stays true until the hover layer lands
     const SHOW_NUMBERS = true;
@@ -2091,9 +1621,9 @@ const d3 = globalThis.d3;
 
     function mapSvg() { const s = document.getElementById("stage"); return s ? s.querySelector("#map") : null; }
     function mapBox() {
-      const svg = mapSvg();
-      if (!svg || typeof svg.getBoundingClientRect !== "function") return null;
-      const b = svg.getBoundingClientRect();
+      const el = document.getElementById("stage"); // the frame, which exists before the first map does
+      if (!el || typeof el.getBoundingClientRect !== "function") return null;
+      const b = el.getBoundingClientRect();
       return (b && b.width > 0 && b.height > 0) ? b : null;
     }
     // the pixel box's aspect (h/w); 1 (square) when unmeasurable — jsdom, or before
@@ -2136,6 +1666,7 @@ const d3 = globalThis.d3;
     function applyCam() {   // cheap: update the live viewBox during a gesture, no full re-render
       const svg = mapSvg();
       if (svg && cam) svg.setAttribute("viewBox", camViewBox());
+      placeBase();
       updateScaleBar();
     }
     // zoom compensation for labels/glyphs: world-unit sizes × this hold screen size.
@@ -2273,7 +1804,7 @@ const d3 = globalThis.d3;
       geo = buildGeology(topology, params);   // stage 2: seed + topology only
       recomputeAttributes();
     }
-    let toastT = null;
+    let toastT = null, _booted = false;
     function toast(msg) {
       let el = document.getElementById("toast");
       if (!el) { el = document.createElement("div"); el.id = "toast"; document.body.appendChild(el); }
@@ -2305,7 +1836,8 @@ const d3 = globalThis.d3;
       updateDilemmaCard();
       updateReignVerdict();
       writeHash();
-      toast("world recomputed: same rock, new society"); // the rewrite is never silent
+      if (_booted) toast("World recomputed"); // the rewrite is never silent
+      _booted = true;
     }
 
     // Coalesce rapid re-render requests (view/POI/mode toggles, scrub drags)
@@ -2459,7 +1991,7 @@ const d3 = globalThis.d3;
     }
 
     // ---- The timeline (#86): the realm's ages under the scrubber -----------
-    const AGE_COLORS = { accumulation: "#5a4a7a", gates: "#7a1f1f", desolation: "#4a4038", restoration: "#2f7a4a", quiet: "#cfc4a8" };
+    const AGE_COLORS = { accumulation: "#8d7fc0", gates: "#d08674", desolation: "#8f969a", restoration: "#84b89a", quiet: "#d5dee1" };
     // per-epoch between-place gini over settled wealth — the same formula the
     // findings use, kept UI-side so the exported findings blob never changes
     const giniOf = (xs) => {
@@ -2493,22 +2025,22 @@ const d3 = globalThis.d3;
         // an age spans epochs [from, to] INCLUSIVE: paint through to+1 so
         // adjacent ages tile the strip with no gap (clamped at the right edge)
         const w = Math.max(Math.min(X(a.to_epoch + 1), TW) - X(a.from_epoch), 2);
-        parts.push(`<rect x="${X(a.from_epoch).toFixed(1)}" y="0" width="${w.toFixed(1)}" height="${TH}" fill="${AGE_COLORS[a.character] || "#cfc4a8"}" opacity="0.4"><title>${a.name} · ${1000 + 25 * a.from_epoch}–${1000 + 25 * a.to_epoch} · gini ${a.gini_start} → ${a.gini_end}</title></rect>`);
+        parts.push(`<rect x="${X(a.from_epoch).toFixed(1)}" y="0" width="${w.toFixed(1)}" height="${TH}" fill="${AGE_COLORS[a.character] || "#d5dee1"}" opacity="0.75"><title>${a.name} · ${1000 + 25 * a.from_epoch}–${1000 + 25 * a.to_epoch} · gini ${a.gini_start} → ${a.gini_end}</title></rect>`);
       }
       const gs = perEpochGini(snaps);
       const gmin = Math.min(...gs), span = (Math.max(...gs) - gmin) || 1;
-      parts.push(`<polyline points="${gs.map((g, e) => `${X(e).toFixed(1)},${(TH - 5 - ((g - gmin) / span) * (TH - 12)).toFixed(1)}`).join(" ")}" fill="none" stroke="#221d16" stroke-width="1" opacity="0.7"/>`);
+      parts.push(`<polyline points="${gs.map((g, e) => `${X(e).toFixed(1)},${(TH - 5 - ((g - gmin) / span) * (TH - 12)).toFixed(1)}`).join(" ")}" fill="none" stroke="#22303a" stroke-width="1.4"/>`);
       for (let e = 0; e <= N; e++)
-        parts.push(`<line x1="${X(e).toFixed(1)}" y1="${TH - 4}" x2="${X(e).toFixed(1)}" y2="${TH}" stroke="#5b544a" stroke-width="0.6"/>`);
+        parts.push(`<line x1="${X(e).toFixed(1)}" y1="${TH - 4}" x2="${X(e).toFixed(1)}" y2="${TH}" stroke="#5a6971" stroke-width="0.6"/>`);
       for (const ev of model.events)
-        parts.push(`<rect x="${(X(ev.epoch) - 1).toFixed(1)}" y="0" width="2" height="6" fill="#c2670a"><title>${1000 + 25 * ev.epoch}: ${esc(ev.name || ev.type.replace(/_/g, " "))}</title></rect>`);
+        parts.push(`<rect x="${(X(ev.epoch) - 0.5).toFixed(1)}" y="0" width="1" height="8" fill="#a8402d"><title>${1000 + 25 * ev.epoch}: ${esc(ev.name || ev.type.replace(/_/g, " "))}</title></rect>`);
       parts.push(`</svg>`);
       return parts.join("");
     }
     function updateAgeLabel() {
       if (!model) return;
       const name = ageAt(getFindings(model).ages, scrubEpoch);
-      document.getElementById("ageLabel").textContent = name ? `· ${name}` : "";
+      document.getElementById("ageLabel").textContent = name;
     }
 
     // ---- The index of plates: the lens browser, generated from LENSES ------
@@ -2519,8 +2051,14 @@ const d3 = globalThis.d3;
     function lensMiniHTML(id) {
       const L = LENSES[id];
       if (L.cats) return `<span class="lens-mini cats">${Object.values(L.cats).slice(0, 4).map(c => `<i style="background:${c}"></i>`).join("")}</span>`;
-      const r = RAMPS[id];
-      return `<span class="lens-mini" style="background:linear-gradient(to right, rgb(${r.lo.join(",")}), rgb(${r.hi.join(",")}))"></span>`;
+      return `<span class="lens-mini" style="background:linear-gradient(to right, ${[0, 0.25, 0.5, 0.75, 1].map(t => rampColor(RAMPS[id], t, DIVERGING.has(id))).join(", ")})"></span>`;
+    }
+    // the key to the marks, drawn with the marks themselves
+    const MARK_NAMES = { refinery: "aetherworks", port: "port", bridge: "bridge or ford", pass: "mountain pass", peak: "summit", skyport: "aerie", dominion: "the Dominion's foothold", ruin: "ruin", tower: "tower", sanct: "shrine", sanctuary: "sanctuary", freeport: "freeport", maelstrom: "maelstrom", deadhold: "abandoned town", gar: "constabulary", healer: "healer", waterworks: "waterworks", wardstation: "wardstation", counting_house: "counting house", temple: "temple", keep: "keep", library: "library", guildhall: "guildhall", market: "market", camp: "camp", still: "still air", evt: "a recorded event" };
+    function renderKey() {
+      document.getElementById("glyphKey").innerHTML = Object.entries(MARK_NAMES).map(([k, n]) =>
+        `<span class="gk"><svg viewBox="-8 -8 16 16" aria-hidden="true">${ctSymbol(k, "", 0, 0, 1, SYM_COLOR[k])}</svg>${n}</span>`).join("") +
+        `<p>Filled towns are on the grid, hollow ones are off it. Zoom in to see a town's buildings.</p>`;
     }
     function renderLensList() {
       const groups = [];
@@ -2555,10 +2093,14 @@ const d3 = globalThis.d3;
     }
     function syncLensChip() {
       const L = LENSES[view];
-      if (L) document.getElementById("lensChipQ").textContent = L.q;
+      if (L && mapMode === "data") document.getElementById("lensChipQ").textContent = L.q[0].toUpperCase() + L.q.slice(1);
     }
     function applyLens(id) {
       view = id;
+      if (mapMode !== "data") { // asking a question of the atlas turns to the data plate
+        mapMode = "data";
+        document.getElementById("modeAtlas").classList.remove("on"); document.getElementById("modeData").classList.add("on");
+      }
       recentLenses = [id, ...recentLenses.filter(x => x !== id)].slice(0, 5);
       syncLensChip();
       writeHash();
@@ -2640,68 +2182,25 @@ const d3 = globalThis.d3;
     // over the region beneath. Returns {kind, id} or null.
     function hitTestFeature(wx, wy) {
       if (!model) return null;
-      const atlas = mapMode === "atlas", poi = atlas || showPoi; // only what is DRAWN is clickable
+      const atlas = mapMode === "atlas";
       // grab radii divide by the zoom factor so targets stay screen-constant: at
       // 4× the world-unit radius is 4× smaller, i.e. the same number of pixels.
       const z = cam ? (WX / cam.w) : 1;
-      const PT = 20 / z, LN = 14 / z; // points are forgiving, lines tighter
+      const PT = 11 / z, LN = 6 / z; // points are forgiving, lines tighter
       const d2 = (x, y) => Math.hypot(x - wx, y - wy);
-      const nearPoly = (pts) => { let m = Infinity; for (const p of pts) { const d = d2(p[0], p[1]); if (d < m) m = d; } return m; };
+      const nearPoly = (pts) => { let m = Infinity; for (let i = 0; i + 1 < pts.length; i++) m = Math.min(m, distPointSeg(wx, wy, pts[i], pts[i + 1])); return m; };
       let best = null, bestD = Infinity;
-      const tryPt = (x, y, kind, id, r) => { const d = d2(x, y); if (d < r && d < bestD) { bestD = d; best = { kind, id }; } };
-      // point features (checked first, ties broken by proximity). The wild layer
-      // draws under `poi`; passes/peaks are atlas ink; ports draw always.
-      model.regions.filter(r => r.isPort === 1).forEach((r, i) => tryPt(r.shorePt[0], r.shorePt[1], "port", i, PT));
-      if (poi) {
-        model.bridges.forEach((b, i) => tryPt(b.x, b.y, "bridge", i, PT));
-        model.regions.filter(r => r.hasTower === 1).forEach((r, i) => tryPt(r.towerPt[0], r.towerPt[1], "tower", i, PT));
-        model.ruins.forEach((r, i) => { const reg = model.regions[r.regionIdx]; tryPt(reg.wildPt[0], reg.wildPt[1], "ruin", i, PT); });
-        model.regions.filter(r => !r.settled && r.abandonedEpoch >= 0).forEach((r, i) => tryPt(r.c[0], r.c[1], "deadhold", i, PT));
-        model.sanctionedSites.forEach((s, i) => tryPt(s.x, s.y, "sanct", i, PT));
-        if (model.maelstrom) tryPt(model.maelstrom.x, model.maelstrom.y, "maelstrom", 0, PT);
+      // marks first: render() records every mark it drew, so what is drawn is
+      // exactly what is clickable, at the place it was drawn
+      for (const m of drawnMarks) { const d = d2(m.x, WY - m.y); if (d < PT && d < bestD) { bestD = d; best = { kind: m.kind, id: m.id }; } }
+      if (best) return best; // a mark wins over the line it stands on
+      const tryLine = (pts, kind, id) => { const d = nearPoly(pts.map(flip)); if (d < LN && d < bestD) { bestD = d; best = { kind, id }; } };
+      cart.rivers.forEach((pts, i) => tryLine(pts, "river", model.rivers[i].id));
+      if (atlas) {
+        model.ridges.forEach(R => tryLine(R.pts.map(flip), "ridge", R.id));
+        model.conduitEdges.forEach((e, i) => tryLine(routeOf(e.a, e.b), "conduit", i));
+        model.roadEdges.forEach((e, i) => tryLine(routeOf(e.a, e.b), "road", i));
       }
-      if (atlas) model.passes.forEach((p, i) => { const R = model.ridges.find(r => r.id === p.ridgeId); if (R && R.maxElev < 60) return; tryPt(p.x, p.y, "pass", i, PT); });
-      // U4: additional clickable features — every drawn glyph gets a hit-test
-      if (poi) {
-        // freeport (hollow circle)
-        if (model.freeport) {
-          const fr = model.regions.find(r => r.id === model.freeport.regionId);
-          if (fr) tryPt((fr.shorePt || fr.c)[0], (fr.shorePt || fr.c)[1], "freeport", 0, PT);
-        }
-        // sanctuary (gold star)
-        if (model.sanctuary) tryPt(model.sanctuary.x, model.sanctuary.y, "sanctuary", 0, PT);
-        // peak spot heights (▲ at high-elev centroids)
-        model.regions.filter(r => r.elevation >= 70).forEach((r, i) => tryPt(r.c[0], r.c[1], "peak", r.id, PT));
-        // slot-based glyphs — approximate via region centroid
-        model.regions.forEach(reg => {
-          if (reg.isSkyport) tryPt(reg.c[0], reg.c[1], "skyport", reg.id, PT);
-          if (reg.hasCamp) tryPt(reg.c[0], reg.c[1], "camp", reg.id, PT);
-          if (reg.refining > 0) tryPt(reg.c[0], reg.c[1], "refinery", reg.id, PT);
-          if (reg.stillair) tryPt(reg.c[0], reg.c[1], "still", reg.id, PT);
-          if (reg.eventType && reg.eventType !== "none") tryPt(reg.c[0], reg.c[1], "event", reg.id, PT);
-        });
-        // constabulary posts (model.garrisons list)
-        (model.garrisons || []).forEach(g =>
-          tryPt(model.regions.find(r => r.id === g.regionId)?.c[0] ?? 0, 
-                model.regions.find(r => r.id === g.regionId)?.c[1] ?? 0, "garrison", g.regionId, PT));
-        // conduit edges
-        model.conduitEdges.forEach((e, i) => {
-          const A = model.regions[e.a], B = model.regions[e.b];
-          const d = nearPoly([[A.c[0], A.c[1]], [B.c[0], B.c[1]]]);
-          if (d < LN && d < bestD) { bestD = d; best = { kind: "conduit", id: i }; }
-        });
-        // road edges — heavier traffic wins ties
-        model.roadEdges.forEach((e, i) => {
-          const A = model.regions[e.a], B = model.regions[e.b];
-          const d = nearPoly([[A.c[0], A.c[1]], [B.c[0], B.c[1]]]);
-          if (d < LN && d < bestD) { bestD = d; best = { kind: "road", id: i }; }
-        });
-      }
-      if (best) return best; // a point glyph was hit — it wins over lines
-      // line features: nearest point on the polyline. Ridges are atlas ink;
-      // rivers draw in both genres.
-      if (atlas) model.ridges.forEach(R => { const d = nearPoly(R.pts); if (d < LN && d < bestD) { bestD = d; best = { kind: "ridge", id: R.id }; } });
-      model.rivers.forEach(RV => { const d = nearPoly(RV.trace || []); if (d < LN && d < bestD) { bestD = d; best = { kind: "river", id: RV.id }; } });
       return best;
     }
 
@@ -2849,7 +2348,7 @@ const d3 = globalThis.d3;
         const cx = cam.x + cam.w / 2, cy = cam.y + cam.h / 2;
         cam.h = cam.w * camAspect();
         cam.x = cx - cam.w / 2; cam.y = cy - cam.h / 2;
-        clampCam(); applyCam();
+        clampCam(); applyCam(); scheduleSettle(); // type and marks are sized in screen pixels
       });
       $("inspClose").addEventListener("click", () => { inspectId = -1; selFeat = null; setDrawer("inspect", false); renderInspector(); if (model) render(model, params); });
 
@@ -2981,6 +2480,8 @@ const d3 = globalThis.d3;
         catch (_) { toast("Copy failed. The link is in the address bar"); }
       });
 
+      // the hash is the world's address: following #report as a plain link would reset it
+      document.querySelector('a[href="#report"]').addEventListener("click", (e) => { e.preventDefault(); document.getElementById("report").scrollIntoView(); });
       window.addEventListener("hashchange", () => { params = readHash(); applyHashView(); syncControls(); regenerateTopology(); });
     }
 
@@ -2994,10 +2495,14 @@ const d3 = globalThis.d3;
         return;
       }
       renderLensList(); // the name=view radios must exist before the hash applies
+      renderKey();
       params = readHash();
       applyHashView();
       syncControls();
       wire();
+      // type is measured to be placed, so redraw once the map faces have loaded
+      if (document.fonts && document.fonts.load) Promise.all(["700 16px 'Alegreya Sans'", "500 16px 'Alegreya Sans'", "400 16px 'Alegreya Sans'", "italic 500 16px Alegreya", "16px Marcellus"].map(f => document.fonts.load(f)))
+        .then(() => { if (model) render(model, params); }, () => {});
       try { regenerateTopology(); }
       catch (e) {
         document.getElementById("stage").innerHTML =

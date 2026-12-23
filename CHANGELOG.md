@@ -1,6 +1,15 @@
 # Hinterland: the design history (newest first)
 
 **Schema history:**
+- **the cartography is redrawn** (render only: no schema change, every fixture
+  byte-identical). The land is now a shaded-relief raster eroded from the engine's own
+  elevation grid and carved by its own rivers (`src/relief.mjs`), with stepped
+  bathymetry and one clean coastline. Borders are shared curves, roads find their way
+  over the terrain, symbols are drawn rather than typed, and a name that cannot find
+  clear ground is left off (`src/carto.mjs`). Data plates color in classes, and the
+  legend shows exactly those classes. The page is a landscape sheet set in Marcellus,
+  Alegreya and Alegreya Sans (SIL OFL, inlined in the bundle). Points of interest are
+  off by default on data plates. "Read the report" no longer resets the world.
 - **the voices ship: the street and the ledger disagree on the record** (issue #138,
   D2; **schema 57 → 58, additive but NOT byte-neutral** — every export gains
   `hinterland.voices`, so all 30 fixtures are a declared regen; verified field by

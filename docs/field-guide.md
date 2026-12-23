@@ -193,7 +193,7 @@ coast is developed and wired: *richer, and owned*. When the lode draws down the
 concession is **wound up** (`concession_ended`): the *courted → developed →
 squeezed → abandoned* arc, ruin (the markets leave) and freedom (the levies stop)
 in one year. Annexation, the Dominion's fleet, is the demoted **limit case**
-(it took ground in only ~26/80 worlds; a concession opened in ~26/80 too).
+(it took ground in only ~25/80 worlds; a concession opened in ~32/80).
 **The experiment:** CLOSE THE COAST with `openness=0` (the old `hb=0` maps forward).
 No fleet, no concession, no sea trade; the price of the safety is a modest slice
 of coastal wealth. The asymmetry is itself a finding about a mineral economy.

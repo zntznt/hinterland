@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildRelief, growRelief, shadeRelief } from '../src/relief.mjs';
-import { ctCurve, ctPlacer } from '../src/carto.mjs';
+import { ctBorders, ctCurve, ctPlacer } from '../src/carto.mjs';
 
 const pool = createPool();
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
@@ -763,6 +763,13 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
     if (seats.length > 5 && seats.length < 40 && seats.every((a, i) => seats.every((b, j) => i === j || a[0] >= b[2] - 1e-9 || b[0] >= a[2] - 1e-9 || a[1] >= b[3] - 1e-9 || b[1] >= a[3] - 1e-9)))
       ok(`no name is stacked on another: ${seats.length}/40 crowded labels seated clear, the rest left off`);
     else fail(`the label placer stacks names (${seats.length}/40 seated)`);
+    // and none is cut by the frame: with a view set, a name is wholly in it or wholly out
+    const pv = ctPlacer([0, 0, 200, 200], [50, 50, 150, 150]); let sliced = 0, seated = 0;
+    for (let i = 0; i < 60; i++) { const s = pv.point((i * 37) % 200, (i * 53) % 200, 2, 30, 8); if (!s) continue; seated++;
+      const x0 = s.anchor === "start" ? s.x : s.anchor === "end" ? s.x - 30 : s.x - 15, y0 = s.y - 6.24, x1 = x0 + 30, y1 = y0 + 8;
+      const out = x0 >= 150 || x1 <= 50 || y0 >= 150 || y1 <= 50, inn = x0 >= 50 && x1 <= 150 && y0 >= 50 && y1 <= 150; if (!out && !inn) sliced++; }
+    if (seated > 10 && !sliced) ok(`no name is cut by the frame: ${seated} seated around a view, each wholly in or wholly out`);
+    else fail(`names cut by the frame: ${sliced}/${seated}`);
     const seaPath = ridgeWorld.doc.querySelector("#stage svg path.sea");
     if (!seaPath || seaPath.getAttribute("fill-rule") === "evenodd")
       ok("islands render as land: the sea path fills even-odd (holes cut through)");
@@ -1063,6 +1070,13 @@ console.log("# The Dominion X1 acceptance: sovereignty is the last inequality");
   // worlds, 52% at or above parity, spread 0.60-3.30). The yield still leaves
   // the realm in the median world, and the growth-gap and comprador checks
   // below carry the extraction thesis where this one softens.
+  // v59 moved every world. The ~10 landings of the 40 above are too few to hold a
+  // median still, so the ratio is read over 120 more worlds of the same sweep. (160
+  // worlds, old engine and new alike: median 1.10. The claim and its pin stand.)
+  for (let i = N; i < N + 120; i++) {
+    const F = (await genEngine(`#seed=x1-${i}&regions=${18 + (i % 30)}&ep=10&gt=${(i * 13) % 101}&db=${(i * 17) % 101}`)).gj.hinterland.findings;
+    if (F.sovereignty) retent.push(F.sovereignty.retent_ratio);
+  }
   if (median(retent) >= 1.0)
     ok(`the yield leaves the realm: the free country keeps ${median(retent)}× the share of its own value that the occupied country keeps (median)`);
   else fail(`no extraction visible: ${median(retent)}`);
@@ -1997,7 +2011,8 @@ console.log("# The chronicle E4 acceptance: the world narrating itself");
   // condition — a consecration AND its dedication in the prose — and 6 seeds carry it
   // (d6-5/7/13/14/15/22). Guarded so a seed without one fails a check instead of
   // crashing the run.
-  const C = await genEngine("#seed=d6-5&regions=24&ep=10");
+  // v59: every world moved; d6-7 now carries it.
+  const C = await genEngine("#seed=d6-7&regions=24&ep=10");
   const cons = (C.gj.hinterland.events || []).find(ev => ev.type === "consecration");
   const consSite = cons ? sanctOf(C.gj).find(st => st.properties.region_id === cons.region_id) : null;
   const shrineName = consSite ? consSite.properties.site_name : null;
@@ -2006,7 +2021,7 @@ console.log("# The chronicle E4 acceptance: the world narrating itself");
   // assertion is on the DEDICATION and not on the sentence that carries it.
   if (cons && shrineName && C.chron.includes(shrineName) &&
       /consecrat|made it holy|made holy/.test(C.chron))
-    ok(`the consecration is narrated with its dedication (${shrineName} on seed d6-5)`);
+    ok(`the consecration is narrated with its dedication (${shrineName} on seed d6-7)`);
   else fail(`consecration not narrated (cons=${!!cons}, shrine=${shrineName})`);
 
   // the founding snapshot has no years to tell
@@ -2014,6 +2029,30 @@ console.log("# The chronicle E4 acceptance: the world narrating itself");
   if (!Z.chron.includes("## The Years") && Z.chron.includes("newly founded") && Z.chron.includes("The Founding, Year 1000"))
     ok("ep=0 chronicle ends at its beginning (no Years section)");
   else fail("ep=0 chronicle malformed");
+}
+
+console.log("# Territory (v59): the land draws the borders");
+{
+  let worst = 0, astray = 0, lone = 0, near = 0, crest = 0, specks = 0; const N = 12;
+  for (let i = 0; i < N; i++) {
+    const g = (await genEngine(`#seed=terr-${i}&regions=${[12, 24, 40, 60][i % 4]}&relax=${[2, 0, 8][i % 3]}&ep=0`)).gj;
+    const rings = regionsOf(g).map(f => f.geometry.coordinates[0]), towns = settlesOf(g);
+    const area = (rg) => Math.abs(rg.reduce((a, p, k) => { const q = rg[(k + 1) % rg.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0) / 2);
+    worst = Math.max(worst, Math.abs(rings.reduce((a, rg) => a + area(rg), 0) - 1600 * 1000));
+    const byId = new Map(regionsOf(g).map(f => [f.properties.region_id, f.geometry.coordinates[0]]));
+    towns.forEach(t => { if (!pointInRing(...t.geometry.coordinates, byId.get(t.properties.region_id))) astray++; });
+    const B = ctBorders(rings, 1600, 1000).edges, inner = B.filter(e => !e.rim); lone += inner.filter(e => e.regions.length !== 2).length;
+    const pts = inner.flatMap(e => e.pts.slice(1).flatMap((q, k) => { const p = e.pts[k], n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 6); return Array.from({ length: n }, (_, m) => [p[0] + (q[0] - p[0]) * m / n, p[1] + (q[1] - p[1]) * m / n]); }));
+    ridgesOf(g).forEach(f => f.geometry.coordinates.forEach(([x, y]) => { crest++; if (pts.some(p => Math.hypot(p[0] - x, p[1] - y) < 20)) near++; }));
+    g.features.filter(f => f.properties.kind === "sea").forEach(f => f.geometry.coordinates.slice(1).forEach(h => { if (area(h) < 400) specks++; }));
+  }
+  if (worst < 5 && !astray && !lone) ok(`regions tile the world: ${N} worlds covered to within ${worst.toFixed(1)} square units, every town inside its own outline, every border shared by exactly two regions`);
+  else fail(`the regions do not tile: area off by ${worst.toFixed(1)}, towns outside ${astray}, borders without two sides ${lone}`);
+  if (near >= crest * 0.38) // measured 44% here; the old straight cells read 27% by chance
+    ok(`borders follow the high ground: a border runs along ${Math.round(100 * near / crest)}% of the crest line`);
+  else fail(`borders ignore the crests: only ${Math.round(100 * near / crest)}%`);
+  if (specks / N < 12) ok(`the coast is a coast, not static: ${(specks / N).toFixed(1)} specks of island per world (24 before v59)`);
+  else fail(`the coast has gone to crumbs: ${(specks / N).toFixed(1)} specks per world`);
 }
 
 console.log("# schema v4 + URL handling");
@@ -2160,7 +2199,7 @@ console.log("# The disposal doctrine (#126, B4): blight physics, the three regim
 // the correlation reads POSITIVE. Across the sweep it now spans BOTH signs: the model
 // can no longer be counted on to put the blight on the poor. That is the whole point.
 {
-  const corrs = []; const N = 16;
+  const corrs = []; const N = 48; // v59: 16 -> 48. Clearly negative worlds are ~4% (old engine 13/300, new 12/300), too rare for 16
   for (let i = 0; i < N; i++) {
     for (const db of [15, 50, 85]) { // disperse, concentrate, treat
       const g = (await genEngine(`#seed=dbsw${i}&regions=20&db=${db}&ep=10`)).gj;
@@ -2171,7 +2210,7 @@ console.log("# The disposal doctrine (#126, B4): blight physics, the three regim
   corrs.sort((a, b) => a - b);
   const lo = corrs[0], hi = corrs[corrs.length - 1];
   const neg = corrs.filter(c => c < -0.15).length, pos = corrs.filter(c => c > 0.15).length;
-  if (lo < -0.2 && hi > 0.5 && neg >= 2 && pos >= 5)
+  if (lo < -0.2 && hi > 0.5 && neg >= 3 && pos >= 15)
     ok(`the doctrine unlocks the sign: corr(blight,wealth) spans ${lo.toFixed(2)} (concentrate — on the poor) to ${hi.toFixed(2)} (disperse — on the rich); ${neg} clearly negative, ${pos} clearly positive worlds. The old poverty-lock is gone.`);
   else fail(`blight-wealth correlation not spanning both signs: [${lo.toFixed(2)}, ${hi.toFixed(2)}], neg ${neg}, pos ${pos}`);
 }
@@ -2265,7 +2304,9 @@ console.log("# The ordinary erosion B5 (#127): the owners' row can fall without 
 // minority of worlds — but the headroom does not, so a later change touching this channel
 // must re-measure rather than assume. Recorded in CHANGELOG and docs/grounding.md §6.
 {
-  const N = 24;
+  // v59: 24 -> 96 worlds. Over 160 the old engine reads 14 and the new 15, so ~9% is the
+  // rate and 3/24 was luck of the draw. Pinned at half the measured rate.
+  const N = 96;
   let ordFell = 0, ordFellSeed = null, bothSignsWorlds = 0;
   const rc = []; let climbers = 0, fallers = 0;
   for (let i = 0; i < N; i++) {
@@ -2283,12 +2324,12 @@ console.log("# The ordinary erosion B5 (#127): the owners' row can fall without 
     }
     if (neg && pos) bothSignsWorlds++;
   }
-  // (a) the inversion exists at meaningful frequency (measured 6/24; pin >=3 for margin)
-  if (ordFell >= 3)
+  // (a) the inversion exists at meaningful frequency (measured ~9%; pinned at 5%)
+  if (ordFell >= N * 0.05)
     ok(`THE OWNERS' ROW FALLS WITHOUT A CATASTROPHE: the ordinary-erosion mean (the whole shock ledger — revolt, collapse, plague, war, occupation, expropriation — charged out) reads NEGATIVE in ${ordFell}/${N} worlds: the r−g drift alone, with no fire at all, thinned the row (${ordFellSeed})`);
   else fail(`ordinary erosion too rare: ${ordFell}/${N}`);
   // (b) the row moves BOTH ways in ordinary times (the elitedelta lens is two-signed)
-  if (bothSignsWorlds >= 16)
+  if (bothSignsWorlds >= N * 2 / 3)
     ok(`the owners' row moves BOTH ways in ordinary times: ${bothSignsWorlds}/${N} worlds carry regions that SHED and regions that DEEPENED the row on ordinary drift alone (elite_ordinary_delta both signs)`);
   else fail(`elite_ordinary_delta not two-signed enough: ${bothSignsWorlds}/${N}`);
   // (c) the rank-churn lens (A3) shows a measurable spread — climbers and fallers both
@@ -2298,7 +2339,7 @@ console.log("# The ordinary erosion B5 (#127): the owners' row can fall without 
   else fail(`rank_churn spread too narrow: range ${rcRange}, ${climbers}up/${fallers}down`);
 }
 
-// EXHIBIT (pinned URL #seed=eo-19&regions=12&ep=10): the owners' row fell HARD, and it was
+// EXHIBIT (pinned URL #seed=eo-74&regions=12&ep=10): the owners' row fell HARD, and it was
 // ORDINARY. This world suffered every catastrophe the engine has — a revolt, a refinery
 // collapse, a plague, a war — yet charge every one of them OUT and the row STILL fell:
 // elite_ordinary_mean negative on ordinary drift alone. The total fell deeper than the
@@ -2313,14 +2354,15 @@ console.log("# The ordinary erosion B5 (#127): the owners' row can fall without 
 // the instance is legitimate where relaxing the sweep's own pin would not be. eo-19 is the
 // strongest of the three worlds that still carry it (eo-7, eo-17, eo-19).
 {
-  const g = (await genEngine(`#seed=eo-19&regions=12&ep=10`)).gj;
+  // v59 moved every world: eo-19 -> eo-74, the strongest of the 160 scanned.
+  const g = (await genEngine(`#seed=eo-74&regions=12&ep=10`)).gj;
   const F = g.hinterland.findings;
   const P = regionsOf(g).map(f => f.properties).filter(r => r.is_settled);
   const totMean = P.reduce((a, r) => a + r.elite_delta, 0) / P.length;
   const hadCat = (g.hinterland.events || []).some(e => ["revolt", "refinery_collapse", "blight_plague"].includes(e.type));
   if (F.elite_ordinary_mean < 0 && hadCat && totMean < F.elite_ordinary_mean)
-    ok(`THE EXHIBIT (eo-19): the owners' row fell ${totMean.toFixed(1)} points; charge out the shocks this world DID suffer and it STILL fell (ordinary mean ${F.elite_ordinary_mean}) — ordinary erosion, not the fires, thinned the row`);
-  else fail(`eo-19 exhibit failed: ordMean ${F.elite_ordinary_mean}, tot ${totMean.toFixed(1)}, hadCat ${hadCat}`);
+    ok(`THE EXHIBIT (eo-74): the owners' row fell ${totMean.toFixed(1)} points; charge out the shocks this world DID suffer and it STILL fell (ordinary mean ${F.elite_ordinary_mean}) — ordinary erosion, not the fires, thinned the row`);
+  else fail(`eo-74 exhibit failed: ordMean ${F.elite_ordinary_mean}, tot ${totMean.toFixed(1)}, hadCat ${hadCat}`);
 }
 
 console.log("# R3 (#166): the ordinary channel is r - g, and the levelings stay discrete");
@@ -2552,12 +2594,13 @@ console.log("# Reform long edges B7 (#129): every mercy can curdle, every levy c
   // up an idle drain under the new field; the saved arm (le-2) is untouched. Scanned
   // le-0..39: 10 seeds give the saved case and 4 give the crisis case (le-8/9/10/21),
   // so both edges of the decree remain reachable. Condition unchanged.
-  const saved = (await genEngine("#seed=le-2&regions=24&ep=10&iq=100")).gj;
-  const crisis = (await genEngine("#seed=le-8&regions=24&ep=10&iq=100")).gj;
+  // v59 moved every world: le-2 -> le-19, le-8 -> le-132. Condition unchanged.
+  const saved = (await genEngine("#seed=le-19&regions=24&ep=10&iq=100")).gj;
+  const crisis = (await genEngine("#seed=le-132&regions=24&ep=10&iq=100")).gj;
   const gran = (g) => (g.hinterland.events || []).some(e => e.type === "reform" && e.measure === "crown_granary");
   const rs = saved.hinterland.reform_edges, rc = crisis.hinterland.reform_edges;
   if (gran(saved) && gran(crisis) && rs.granary_drain <= 2 && rc.granary_drain >= 4 && rc.granary_dependency >= 30 && rc.granary_dependency > rs.granary_dependency)
-    ok(`THE GRANARY'S DOUBLE EDGE: the same decree fed a famine world with little waste (le-2: drain ${rs.granary_drain}, dependency ${rs.granary_dependency}) and bred a fiscal crisis in a quieter one (le-5: drain ${rc.granary_drain}, dependency ${rc.granary_dependency}) — a mercy that curdles by STATE, not by nature`);
+    ok(`THE GRANARY'S DOUBLE EDGE: the same decree fed a famine world with little waste (le-19: drain ${rs.granary_drain}, dependency ${rs.granary_dependency}) and bred a fiscal crisis in a quieter one (le-132: drain ${rc.granary_drain}, dependency ${rc.granary_dependency}) — a mercy that curdles by STATE, not by nature`);
   else fail(`granary double-edge exhibit failed: saved drain ${rs.granary_drain}/dep ${rs.granary_dependency}, crisis drain ${rc.granary_drain}/dep ${rc.granary_dependency}`);
 }
 
@@ -2988,7 +3031,7 @@ console.log("# Phase 5 acceptance: emergent burden, the quadrant, coverage");
 // it in 30 of 39 worlds. Over the people actually living out there it is 2.0, and the
 // sentence now prints in 21 of 22 worlds. Pinned as a claim, not just a bug fix.
 {
-  let holds = 0, tested = 0; const N = 24; const vals = [];
+  let holds = 0, tested = 0; const N = 72; const vals = []; // v59: 24 -> 72; only ~30% of worlds have anyone living off the grid (old 46/160, new 50/160)
   for (let i = 0; i < N; i++) {
     const F = (await genEngine(`#seed=sw-${i}&regions=24&ep=10`)).gj.hinterland.findings;
     if (F.dark_burden_ratio === null) continue;   // nobody lives off-grid: no claim to make
@@ -3414,8 +3457,8 @@ console.log("# Conflict and fortune D5 acceptance: strikes and wars");
 console.log("# Causal chains D6 acceptance: the faith arrives, fortune turns hot");
 
 {
-  let woundedEligible = 0, consecrations = 0, shrineLive = 0, chainWindow = 0, strikeWorlds = 0;
-  const N = 20;
+  let ghostShrines = 0, woundedEligible = 0, consecrations = 0, shrineLive = 0, chainWindow = 0, strikeWorlds = 0;
+  const N = 60; // v59: 20 -> 60, so the ratios below rest on more than a handful
   for (let i = 0; i < N; i++) {
     const g = (await genEngine(`#seed=d6-${i}&regions=24&ep=10`)).gj;
     const evs = g.hinterland.events || [];
@@ -3448,7 +3491,8 @@ console.log("# Causal chains D6 acceptance: the faith arrives, fortune turns hot
       consecrations++;
       const reg = regionsOf(g).find(r => r.properties.region_id === cons.region_id).properties;
       const isSite = sanctOf(g).some(s => s.properties.region_id === cons.region_id);
-      if (isSite && reg.temple_reach === 100 && reg.pilgrim_flux > 0) shrineLive++;
+      if (!reg.is_settled) ghostShrines++; // the town died later: no pilgrims to count
+      else if (isSite && reg.temple_reach === 100 && reg.pilgrim_flux > 0) shrineLive++;
     }
     const strike = evs.find(ev => ev.type === "ore_strike");
     const war = evs.find(ev => ev.type === "war");
@@ -3466,9 +3510,9 @@ console.log("# Causal chains D6 acceptance: the faith arrives, fortune turns hot
   if (woundedEligible >= 5 && consecrations >= woundedEligible * 0.5)
     ok(`the faith arrives where the suffering is: ${consecrations} consecrations across ${woundedEligible} wounded worlds`);
   else fail(`consecration rare: ${consecrations}/${woundedEligible} wounded worlds`);
-  if (consecrations > 0 && shrineLive >= consecrations * 0.85)
-    ok(`every new shrine is politically live: site + temple_reach 100 + pilgrims rerouted (${shrineLive}/${consecrations})`);
-  else fail(`dead shrines: ${shrineLive}/${consecrations}`);
+  if (consecrations > 0 && shrineLive >= (consecrations - ghostShrines) * 0.85)
+    ok(`every new shrine is politically live: site + temple_reach 100 + pilgrims rerouted (${shrineLive}/${consecrations - ghostShrines} whose town still stands)`);
+  else fail(`dead shrines: ${shrineLive}/${consecrations - ghostShrines}`);
   if (strikeWorlds > 0 && chainWindow >= 1)
     ok(`fortune turns hot: war within 2 epochs of a strike in ${chainWindow}/${strikeWorlds} strike worlds`);
   else fail(`no strike->war chain observed: ${chainWindow}/${strikeWorlds}`);
@@ -5328,7 +5372,7 @@ console.log("# The reign engine E1 (#142): the byte-pin, before anything can mov
         gar: gj.features.filter(f => f.properties.kind === "constabulary") };
     };
     const bad = []; let checked = 0, bynamesEarned = 0, garrisonsLifted = 0;
-    for (let i = 0; i < 40 && checked < 12; i++) {
+    for (let i = 0; i < 80 && (checked < 12 || !garrisonsLifted); i++) {
       const base = `#seed=e1-${i}&regions=24&ep=10`;
       const auto = of_(base);
       const rv = auto.model.decisions.find(d => d.kind === "r");

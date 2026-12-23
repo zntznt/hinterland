@@ -6,7 +6,7 @@
 
 The survey that opens this record counts 12 regions and one capital at Kemerby; the south wind and the shape of the rock between them account for most of this record before anyone in it made a choice.
 
-Nobody sized the towns: the largest closed the founding at 11508 and the middling one at 2478, and what a town already had is what it got more of, which is how 11508 pulled that far clear.
+Nobody sized the towns: the largest closed the founding at 11640 and the middling one at 2470, and what a town already had is what it got more of, which is how 11640 pulled that far clear.
 
 The refining is done at Kemerby and consumed where it is made, and the founding left 5 settlements dark, on an arithmetic nobody in them was shown.
 
@@ -28,7 +28,7 @@ Varrgak Bridge is the only bridge in 12 regions. Whoever came to hold the only s
 
 ## The Years
 
-Cut where the record turns, the years give **the Age of the Gates** (1000–1100), in which the gap got wider, **the Still Years** (1125–1200), when nothing in the spread moved and **the Emptying** (1225–1250), in which the gap did not move. And they are cut where the wealth turned, which is the only boundary the 3 ages actually have.
+Cut where the record turns, the years give **the Age of the Gates** (1000–1100), in which the gap did not move, **the Still Years** (1125–1200), when nothing in the spread moved and **the Emptying** (1225–1250), in which the gap got wider. And they are cut where the wealth turned, which is the only boundary the 3 ages actually have.
 
 **Year 1025.** The water closed on Pellness for reasons made elsewhere. Pellness had no say in the quarrel and paid the whole of the settlement. Pellness discovered what a fortune built on somebody else's politics is worth.
 
@@ -88,7 +88,7 @@ Cut where the record turns, the years give **the Age of the Gates** (1000–1100
 
 **Year 1250.** The fold under Markholt moved for the first time in living memory. The count at Markholt was taken by the people who survived to take it. The pass above Markholt was the cheap route, and it was days before it was a route again, and the Markholt Quake is the entry, and it does not mention the ground.
 
-Bynames settled on the places the years used hardest: Kemerby the Yoked, Skulgruk the Free, Sellowford the Yoked, Merholt the Shadowed, Vurzekmouth the Hollow, Varrgak the Yoked, Markholt the Hollow, Raven the Lofted, Asdenby the Yoked, Hamwiceweld the Yoked, Thereby the Yoked and Pellness the Yoked, so nothing in Kemerby authorised those 12 names and nothing in Kemerby can withdraw them.
+Bynames settled on the places the years used hardest: Kemerby the Yoked, Skulgruk the Free, Sellowford the Yoked, Merholt the Shadowed, Vurzekmouth the Hollow, Varrgak the Yoked, Markholt the Hollow, Raven the Lofted, Murnburg the Yoked, Hamwiceweld the Yoked, Thereby the Yoked and Pellness the Yoked, so nothing in Kemerby authorised those 12 names and nothing in Kemerby can withdraw them.
 
 ## The State of the Realm, Year 1250
 
@@ -102,7 +102,7 @@ There are 5 gates in the realm and they are held 3 by the Crown, 0 by the Temple
 
 What the gates collected went mostly to the Crown, so the loop closes on itself: the Crown and the Temple are simply the two nearest to acting on it.
 
-The sharper division is not between towns but inside them, where 3.7 of the people hold 35.5 of the coin. And they live 14.5 times better than the people who work for them, and the gap is sharpest at Kemerby, where 65 coins in every hundred belong to the few.
+The sharper division is not between towns but inside them, where 3.7 of the people hold 35.5 of the coin. And they live 14.3 times better than the people who work for them, and the gap is sharpest at Kemerby, where 66 coins in every hundred belong to the few.
 
 7 of the realm's regions answer across the water now, though the Crown still reigns, and it no longer rules the 7 regions the Dominion holds, and the two are not the same thing.
 
@@ -110,8 +110,8 @@ The sharper division is not between towns but inside them, where 3.7 of the peop
 
 ## What the Record Shows
 
-What the survey of 12 regions supports, and nothing beyond it. Extraction: the spread opened from 0.27 to 0.39 and the poorest tenth fell: 0.39 is an ordinary reading for this ruleset. A Tariff Amnesty in 1075 is where the curve bends. The run does not read as one period but as 3: the Age of the Gates (1000–1100, gini 0.28 → 0.31), the Still Years (1125–1200, gini 0.31 → 0.32), the Emptying (1225–1250, gini 0.37 → 0.39), and so the 3 ages are cut from the same epoch series the timeline draws, so the two surfaces cannot disagree. The poorest fifth of this realm's towns carries 1.0× the blight of its richest fifth, and so at 1.0× the burden is not sorted by wealth at all. Spatial clustering returns 0.313 for wealth and -0.266 for blight over the region adjacency; the smoothing kernels that lay down the terrain guarantee some of this before any economy runs, so the number describes the map's construction as much as its history (p 0.020 and 0.115, 199 permutations). A median settlement behind the Volkruk is 94% poorer than one the same distance out in the open, though the Volkruk is the only term left once distance is controlled for. Vurzekmouth stands at the river mouth and takes 5 points of other towns' poison with the water, and so being last on 12 regions' river is not a policy anyone adopted. 8 regions are charged at crossings they do not own; there is no route around the 4 of them; that is what makes them worth holding. One side of the Volkruk gets 38 and the other 2. The farms went where the water was, 38 against 2, and the wind was not consulted. The size distribution came out rank-size, tail slope α 1.03, fit 0.86. Proportional growth guarantees a size law before any economy runs, so read the slope and not the line: fit 0.86, primacy 1.2×. Measured in distance saved, the skyway gives the shadow 57% and the open country 0%, and a lane that saves 57% is a lane priced beyond the people it would save it for.
+What the survey of 12 regions supports, and nothing beyond it. Extraction: the spread opened from 0.29 to 0.40 and the poorest tenth fell: 0.40 is an ordinary reading for this ruleset. A Tariff Amnesty in 1075 is where the curve bends. The run does not read as one period but as 3: the Age of the Gates (1000–1100, gini 0.29 → 0.31), the Still Years (1125–1200, gini 0.31 → 0.32), the Emptying (1225–1250, gini 0.37 → 0.40), and so the 3 ages are cut from the same epoch series the timeline draws, so the two surfaces cannot disagree. The poorest fifth of this realm's towns carries 0.9× the blight of its richest fifth, and so at 0.9× the burden is not sorted by wealth at all. Spatial clustering returns 0.372 for wealth and -0.265 for blight over the region adjacency; the smoothing kernels that lay down the terrain guarantee some of this before any economy runs, so the number describes the map's construction as much as its history (p 0.020 and 0.105, 199 permutations). A median settlement behind the Volkruk is 93% poorer than one the same distance out in the open, though the Volkruk is the only term left once distance is controlled for. Vurzekmouth stands at the river mouth and takes 5 points of other towns' poison with the water, and so being last on 12 regions' river is not a policy anyone adopted. 8 regions are charged at crossings they do not own; there is no route around the 4 of them; that is what makes them worth holding. One side of the Volkruk gets 38 and the other 2. The farms went where the water was, 38 against 2, and the wind was not consulted. The size distribution came out rank-size, tail slope α 1.08, fit 0.86. Proportional growth guarantees a size law before any economy runs, so read the slope and not the line: fit 0.86, primacy 1.1×. Measured in distance saved, the skyway gives the shadow 57% and the open country 0%, and a lane that saves 57% is a lane priced beyond the people it would save it for.
 
 Nothing above was authored. It fell out of the ore, the wall, the water and what the ledgers said would pay, across 10 epochs.
 
-*The ledger of Kemerby closes further apart and lower down than it opened, though twelve parts in the hundred separate the founding spread from the closing one. At the bottom tenth the reading is one, against four at the founding, though the realm is poorer at the close than at the founding by thirty-seven parts in the hundred. Nothing in the nine regions was arranged to produce this, which is the part worth sitting with.*
+*The ledger of Kemerby closes further apart and lower down than it opened, though eleven parts in the hundred separate the founding spread from the closing one. At the bottom tenth the reading is one, against four at the founding, though the realm is poorer at the close than at the founding by thirty-eight parts in the hundred. Nothing in the nine regions was arranged to produce this, which is the part worth sitting with.*

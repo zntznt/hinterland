@@ -8,7 +8,8 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
     // ---- Constants ----------------------------------------------------------
     const WX = 1600, WY = 1000;   // world is [0,WX] x [0,WY], planar, y-up (16:10)
     const WDIAG = Math.hypot(WX, WY); // characteristic length for distance normalization
-    const SCHEMA_VERSION = 58;   // D2 (#138): v58 adds THE VOICES. `hinterland.voices` carries the street and the ledger on the same world with the facts trail behind every figure, and voices.csv puts them in a table. Additive, but NOT byte-neutral: every export gains the key, so this is a declared regen of all 30 fixtures rather than a silent one. PREVIOUSLY — E1 (#142): v57 adds the REIGN. `ch` in provenance when a governor played one, a `by` column on events.csv separating a decree from the seat's own measure, and three new event types only a reign can produce (decree, revolt_averted, dominion_repelled). Additive: a world with no reign exports exactly what v56 did, which is what the byte-pin proves.
+    const SCHEMA_VERSION = 59;   // v59: regions are claimed from the terrain, and the coast noise is coherent.
+    // D2 (#138): v58 adds THE VOICES. `hinterland.voices` carries the street and the ledger on the same world with the facts trail behind every figure, and voices.csv puts them in a table. Additive, but NOT byte-neutral: every export gains the key, so this is a declared regen of all 30 fixtures rather than a silent one. PREVIOUSLY — E1 (#142): v57 adds the REIGN. `ch` in provenance when a governor played one, a `by` column on events.csv separating a decree from the seat's own measure, and three new event types only a reign can produce (decree, revolt_averted, dominion_repelled). Additive: a world with no reign exports exactly what v56 did, which is what the byte-pin proves.
     // v55 (#180) redefined blight_load as an ABSOLUTE load (100 = ruined) carried as a decaying stock, where v54 normalised it to each world's own worst cell.
     const TOLL_SEAT = 15;     // toll per held chokepoint on the path to the seat
     const TOLL_PORT = 10;     // toll per held chokepoint on the path to the port
@@ -705,6 +706,108 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
       return pts.filter((_, i) => marks[i]);
     }
 
+    // ---- Territory: regions are claimed from the ground, not ruled across it ---
+    // The Voronoi cells of stage 1 only space the towns out. Once the land exists,
+    // each town claims ground outward over a fine mesh, nearest first by what the
+    // walk costs, so borders settle where the going is worst: along the crests and
+    // over the high ground between valleys. The mesh's corners are three-way, so the
+    // outlines tile the box exactly and share every border vertex for vertex.
+    // `costOf(p, q)` prices one step; `ease` in [0,1] fades it toward plain distance.
+    function claimGround(regions, rng, costOf) {
+      const S = 17, pts = regions.map(reg => reg.c.slice()), towns = regions.length;
+      for (let y = S / 2, row = 0; y < WY; y += S * 0.866, row++)
+        for (let x = (row % 2 ? 0.75 : 0.25) * S; x < WX; x += S) {
+          const p = [clamp(x + (rng() - 0.5) * S * 0.7, 1, WX - 1), clamp(y + (rng() - 0.5) * S * 0.7, 1, WY - 1)];
+          if (regions.every(reg => Math.hypot(reg.c[0] - p[0], reg.c[1] - p[1]) > S * 0.6)) pts.push(p);
+        }
+      // the mesh: corners by position, and for each side the cells either side of it
+      const vor = d3.Delaunay.from(pts).voronoi([0, 0, WX, WY]);
+      const at = [], idOf = new Map(), sides = new Map();
+      const corner = (p) => {
+        const k = Math.round(p[0] * 64) + ":" + Math.round(p[1] * 64);
+        if (!idOf.has(k)) { idOf.set(k, at.length); at.push([p[0], p[1]]); }
+        return idOf.get(k);
+      };
+      const cells = pts.map((_, i) => {
+        const ring = vor.cellPolygon(i); if (!ring) return [];
+        const ids = asCCW(ring).slice(0, -1).map(corner).filter((v, k, a) => v !== a[(k + 1) % a.length]);
+        ids.forEach((u, k) => {
+          const v = ids[(k + 1) % ids.length], key = u < v ? u + ":" + v : v + ":" + u;
+          if (!sides.has(key)) sides.set(key, []);
+          sides.get(key).push(i);
+        });
+        return ids;
+      });
+      const across = (i, u, v) => { const c = sides.get(u < v ? u + ":" + v : v + ":" + u); return c.length < 2 ? -1 : c[0] === i ? c[1] : c[0]; };
+      const steps = cells.map((ids, i) => ids.map((u, k) => across(i, u, ids[(k + 1) % ids.length])).filter(j => j >= 0)
+        .map(j => ({ j, d: Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]), extra: 0 })));
+      steps.forEach((ss, i) => ss.forEach(st => { // a step costs the same both ways: price it once
+        if (st.j > i) st.extra = costOf(pts[i], pts[st.j], st.d); else st.extra = steps[st.j].find(b => b.j === i).extra;
+      }));
+
+      const claim = (ease) => { // every town walks outward at once; the first to arrive holds the cell
+        const owner = new Int32Array(pts.length).fill(-1), best = new Float64Array(pts.length).fill(Infinity), heap = [];
+        const less = (a, b) => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1]);
+        const push = (n) => { let i = heap.push(n) - 1; while (i) { const p = (i - 1) >> 1; if (!less(n, heap[p])) break; heap[i] = heap[p]; i = p; } heap[i] = n; };
+        const pop = () => { const top = heap[0], n = heap.pop(); if (heap.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && less(heap[c + 1], heap[c])) c++; if (!less(heap[c], n)) break; heap[i] = heap[c]; i = c; } heap[i] = n; } return top; };
+        for (let i = 0; i < towns; i++) { best[i] = 0; push([0, i, i]); }
+        while (heap.length) {
+          const [d, i, who] = pop(); if (owner[i] >= 0) continue;
+          owner[i] = who;
+          for (const st of steps[i]) { const c = d + st.d + ease * st.extra; if (owner[st.j] < 0 && c < best[st.j]) { best[st.j] = c; push([c, st.j, who]); } }
+        }
+        return owner;
+      };
+      const outline = (owner, eased) => { // null when a territory is not one simple outline
+        const next = regions.map(() => new Map()), meets = regions.map(() => new Set()), deg = new Map();
+        let simple = true;
+        cells.forEach((ids, i) => ids.forEach((u, k) => {
+          const v = ids[(k + 1) % ids.length], j = across(i, u, v), a = owner[i], b = j < 0 ? -1 : owner[j];
+          if (a === b) return;
+          if (next[a].has(u)) simple = false;
+          next[a].set(u, v);
+          if (b >= 0) meets[a].add(b);
+          if (b < a) { deg.set(u, (deg.get(u) || 0) + 1); deg.set(v, (deg.get(v) || 0) + 1); }
+        }));
+        if (!simple) return null;
+        const onRim = (p) => p[0] < 1e-6 || p[1] < 1e-6 || p[0] > WX - 1e-6 || p[1] > WY - 1e-6;
+        const pinned = (v) => deg.get(v) !== 2 || ((at[v][0] < 1e-6 || at[v][0] > WX - 1e-6) && (at[v][1] < 1e-6 || at[v][1] > WY - 1e-6));
+        const arcs = new Map();
+        const drawn = (ids) => { // one border between two corners, worked once and read from either side
+          const back = ids[0] > ids[ids.length - 1] || (ids[0] === ids[ids.length - 1] && ids[1] > ids[ids.length - 2]);
+          const way = back ? ids.slice().reverse() : ids, key = way[0] + ":" + way[1] + ":" + way[way.length - 1];
+          if (!arcs.has(key)) {
+            let P = way.map(v => at[v]);
+            if (eased && !P.every(onRim)) {
+              for (let n = 0; n < 3; n++) P = P.map((p, i) => i && i < P.length - 1 ? [(P[i - 1][0] + 2 * p[0] + P[i + 1][0]) / 4, (P[i - 1][1] + 2 * p[1] + P[i + 1][1]) / 4] : p);
+              P = dpSimplify(P, 1.2);
+            } else if (P.every(onRim)) P = [P[0], P[P.length - 1]];
+            arcs.set(key, P);
+          }
+          return back ? arcs.get(key).slice().reverse() : arcs.get(key);
+        };
+        const rings = next.map(nx => {
+          const start = [...nx.keys()].find(pinned); if (start === undefined) return null; // an enclave
+          const ring = []; let run = [start], v = start, left = nx.size;
+          do {
+            v = nx.get(v); left--; run.push(v);
+            if (pinned(v)) { ring.push(...drawn(run).slice(0, -1)); run = [v]; }
+          } while (v !== start && left > 0);
+          if (left) return null; // more than one outline: it surrounds somebody
+          ring.push(ring[0].slice());
+          return ring;
+        });
+        if (rings.some((rg, i) => !rg || rg.length < 4 || !pointInRing(regions[i].c[0], regions[i].c[1], rg))) return null;
+        return { rings, meets };
+      };
+      // A territory must be one outline with its town inside. Where the land would
+      // pen one in, the going is eased until it is not; at 0 this is plain distance.
+      let got = null;
+      for (const ease of [1, 0.6, 0.3, 0]) { const o = claim(ease); if ((got = outline(o, true) || (ease ? null : outline(o, false)))) break; }
+      if (!got) return; // the stage-1 cells stand
+      regions.forEach((reg, i) => { reg.ring = got.rings[i]; reg.neighbors = [...got.meets[i]].sort((a, b) => a - b); });
+    }
+
     // ---- Stage 2: geology (seed + topology ONLY — blind to every social layer)
     // Smooth signed-bump noise field factory: sum of K gaussian bumps.
     function bumpField(rng, count, rLo, rHi) {
@@ -999,14 +1102,17 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
       });
 
       // M1: THE ANCHOR IS A TOWN SITE, NOT A CENTROID. Candidates fan from
-      // the centroid toward each vertex (convex cells keep them inside).
+      // the centroid toward the outline, keeping only points inside the region.
       // The sea level is capped so EVERY region keeps at least one dry
       // candidate, and a wet founding site moves to its cell's driest
       // ground: no town in the water, by construction.
       const candsOf = (reg) => {
         const cs = [reg.c.slice()];
-        for (const v of reg.ring) for (const tt of [0.25, 0.45, 0.62, 0.78, 0.9])
-          cs.push([reg.c[0] + (v[0] - reg.c[0]) * tt, reg.c[1] + (v[1] - reg.c[1]) * tt]);
+        const n = reg.ring.length - 1, by = Math.max(1, n / 8); // eight ways out is plenty
+        for (let k = 0; k < n; k += by) for (const tt of [0.25, 0.45, 0.62, 0.78, 0.9]) {
+          const v = reg.ring[Math.floor(k)], p = [reg.c[0] + (v[0] - reg.c[0]) * tt, reg.c[1] + (v[1] - reg.c[1]) * tt];
+          if (pointInRing(p[0], p[1], reg.ring)) cs.push(p);
+        }
         return cs;
       };
       const maxDry = Math.min(...regions.map(reg => Math.max(...candsOf(reg).map(p => elevAt(p[0], p[1])))));
@@ -1028,6 +1134,19 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
         reg.ruggedness = clamp(Math.round(g4b * 4.6 + (e0b > 60 ? (e0b - 60) * 0.7 : 0) + rugNoise() * 26), 0, 100);
       });
 
+      // The towns stand; now they claim the land. Climbing and descending both cost,
+      // open country is uneven, and a crest is a wall everywhere but its passes.
+      {
+        const rough = bumpField(sg("goingunderfoot"), 60, 30, 90), seen = new Map();
+        const ground = (p) => { let g = seen.get(p); if (!g) seen.set(p, g = [elevAt(p[0], p[1]), rough(p[0], p[1]), distToRidge(p[0], p[1])]); return g; };
+        claimGround(regions, sg("territory"), (p, q, d) => {
+          const a = ground(p), b = ground(q), mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
+          let c = 5 * Math.abs(a[0] - b[0]) + d * clamp(0.5 + 0.4 * (a[1] + b[1]), 0, 1.4);
+          if (a[2] < d) for (const R of ridges) for (let k = 0; k + 1 < R.pts.length; k++)
+            if (segInt(p, q, R.pts[k], R.pts[k + 1])) c += passes.some(g => Math.hypot(mx - g.x, my - g.y) < PASS_R) ? 40 : 260;
+          return c;
+        });
+      }
 
       // each pass belongs to the region whose anchor point sits closest
       passes.forEach(p => {
@@ -1197,25 +1316,21 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
         for (let gx = 0; gx <= GN; gx++) row.push(elevAt(gx * CSX, gy * CSY));
         nodeElev.push(row);
       }
-      // G4b: fractal noise on the elevation grid before the sea flood-fill.
-      // Perturbs the land/water boundary at the sub-cell level, creating
-      // organic headlands, bays, and coves instead of a straight cell-edge
-      // coastline. Deterministic per seed; only affects coastal cells (±5 units
-      // of noise vs the ±1.5 sea-level margin).
       // The preview's relief shades the CLEAN surface, so keep a copy from before
       // the coast noise lands on it. Render-only: nothing exports this.
       const reliefGrid = { n: GN, v: Float32Array.from(nodeElev.flat()) };
+      // G4b: three octaves of waves on the elevation grid before the sea flood-fill,
+      // from coves down to a couple of cells, so the shore has headlands and bays.
+      // Each wave is drawn ONCE per world. (Drawing its phase per node, as this did
+      // until schema 59, is white noise: the coast came out as static and crumbs.)
       const rCoast = streams(params.seed)("coastNoise");
-      for (let gy = 0; gy <= GN; gy++) {
-        for (let gx = 0; gx <= GN; gx++) {
-          let n = 0, amp = 3.5, freq = 0.008;
-          const bx = gx * CSX, by = gy * CSY;
-          for (let o = 0; o < 3; o++) {
-            n += Math.sin(bx * freq + rCoast() * 6.28) * Math.cos(by * freq * 1.3 + rCoast() * 6.28) * amp;
-            amp *= 0.5; freq *= 2.2;
-          }
-          nodeElev[gy][gx] += n;
-        }
+      const waves = [[3.5, 0.03], [2.4, 0.063], [1.6, 0.132]].map(([amp, f]) => {
+        const t = rCoast() * 2 * Math.PI;
+        return { amp, f, c: Math.cos(t), s: Math.sin(t), a: rCoast() * 2 * Math.PI, b: rCoast() * 2 * Math.PI };
+      });
+      for (let gy = 0; gy <= GN; gy++) for (let gx = 0; gx <= GN; gx++) {
+        const x = gx * CSX, y = gy * CSY;
+        for (const w of waves) nodeElev[gy][gx] += w.amp * Math.sin((x * w.c + y * w.s) * w.f + w.a) * Math.cos((y * w.c - x * w.s) * w.f * 1.3 + w.b);
       }
       const raisedHolm = new Set(); // grid nodes lifted for a town with no dry ground
       // opts.seed(floodSeed) chooses the flood origins (default: the sea sides);
@@ -1565,7 +1680,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
             const tt = 0.2 + rt() * 0.7;
             const px = head.c[0] + (v[0] - head.c[0]) * tt, py = head.c[1] + (v[1] - head.c[1]) * tt;
             const pe = elevAt(px, py);
-            if (!inSeaPoly(px, py) && pe > se2) { se2 = pe; sx2 = px; sy2 = py; }
+            if (!inSeaPoly(px, py) && pe > se2 && pointInRing(px, py, head.ring)) { se2 = pe; sx2 = px; sy2 = py; }
           }
           // the walker starts pointed DOWNHILL, not east: th0 seeds every
           // turn-continuity rule below, so its first value must be physical

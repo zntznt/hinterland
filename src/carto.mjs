@@ -30,36 +30,27 @@
       return P;
     }
 
-    // A border is surveyed, not ruled. Each shared edge gets ONE wandering line,
-    // keyed on its endpoints, so both neighbours draw the same ink and no gap opens.
+    // The borders the regions share, each drawn once. Outlines are cut where three
+    // regions (or a region and the frame) meet, so both neighbours read the same line.
     function ctBorders(rings, WX, WY) {
-      const edges = new Map(), key = (p) => p[0].toFixed(1) + "," + p[1].toFixed(1);
-      const rim = (p, q) => (p[0] < 0.6 && q[0] < 0.6) || (p[0] > WX - 0.6 && q[0] > WX - 0.6) || (p[1] < 0.6 && q[1] < 0.6) || (p[1] > WY - 0.6 && q[1] > WY - 0.6);
-      const split = (a, b, d, amp, out) => {
-        const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
-        if (d === 0 || L < 7) { out.push(b); return; }
-        const t = 0.5 + 0.12 * ctHash(a[0], b[1], 1), o = ctHash(a[0] + b[0], a[1] + b[1], 2) * amp;
-        const m = [a[0] + dx * t - dy * o, a[1] + dy * t + dx * o];
-        split(a, m, d - 1, amp * 0.92, out); split(m, b, d - 1, amp * 0.92, out);
-      };
-      const out = rings.map((rg, id) => {
-        const line = [];
-        for (let i = 0; i < rg.length; i++) {
-          const a = rg[i], b = rg[(i + 1) % rg.length], ka = key(a), kb = key(b);
-          if (ka === kb) continue;
-          const fwd = ka < kb, k = fwd ? ka + "|" + kb : kb + "|" + ka;
-          let E = edges.get(k);
-          if (!E) {
-            const p = fwd ? a : b, q = fwd ? b : a, pts = [p];
-            if (rim(p, q)) pts.push(q); else split(p, q, 5, 0.085, pts);
-            E = { pts: pts, regions: [], rim: rim(p, q) }; edges.set(k, E);
-          }
-          E.regions.push(id);
-          line.push(fwd ? E.pts : E.pts.slice().reverse());
+      const key = (p) => p[0].toFixed(1) + "," + p[1].toFixed(1), rim = (p) => +(p[0] < 0.6 || p[0] > WX - 0.6) + (p[1] < 0.6 || p[1] > WY - 0.6);
+      const loops = rings.map(rg => rg.filter((p, i) => key(p) !== key(rg[(i + 1) % rg.length])));
+      const seen = new Set(), deg = new Map(), edges = new Map();
+      loops.forEach(rg => rg.forEach((p, i) => {
+        const a = key(p), b = key(rg[(i + 1) % rg.length]), k = a < b ? a + "|" + b : b + "|" + a;
+        if (seen.has(k)) return; seen.add(k); for (const v of [a, b]) deg.set(v, (deg.get(v) || 0) + 1);
+      }));
+      const ends = (p) => deg.get(key(p)) !== 2 || rim(p) === 2;
+      return { rings: loops.map((rg, id) => {
+        const at = Math.max(0, rg.findIndex(ends)), walk = [...rg.slice(at), ...rg.slice(0, at), rg[at]], lines = [];
+        for (let i = 0; i + 1 < walk.length;) {
+          let j = i + 1; while (j < walk.length - 1 && !ends(walk[j])) j++;
+          const pts = walk.slice(i, j + 1), name = (q) => key(q[0]) + "|" + key(q[1]) + "|" + key(q[q.length - 1]), back = pts.slice().reverse(), other = edges.get(name(back));
+          if (other) { other.regions.push(id); lines.push(back.reverse()); } else { edges.set(name(pts), { pts, regions: [id], rim: pts.every(rim) }); lines.push(pts); }
+          i = j;
         }
-        return line;
-      });
-      return { rings: out, edges: [...edges.values()] };
+        return lines;
+      }), edges: [...edges.values()] };
     }
 
     // Roads take the ground as they find it: least-cost over slope, shy of water,
@@ -142,9 +133,11 @@
 
     // Label placement: every mark and every word reserves its box; a name that
     // cannot find clear ground is left off rather than stacked on another.
-    // `within` narrows one call to a smaller frame, such as the part of the map in view.
-    function ctPlacer(bounds) {
-      const boxes = [];
+    // `view` is the part of the map on screen: a name sits wholly inside it or wholly
+    // out, never cut by the frame. `within` asks one call for a seat inside only.
+    function ctPlacer(bounds, view) {
+      const boxes = [], outside = (b) => b[0] >= view[2] || b[2] <= view[0] || b[1] >= view[3] || b[3] <= view[1];
+      const cut = (bs) => view && !bs.every(outside) && bs.some(b => b[0] < view[0] || b[1] < view[1] || b[2] > view[2] || b[3] > view[3]);
       const hit = (b, F) => b[0] < F[0] || b[1] < F[1] || b[2] > F[2] || b[3] > F[3] ||
         boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
       return {
@@ -157,7 +150,7 @@
           for (const [sx, sy, anchor] of seats) {
             const x0 = anchor === "start" ? sx : anchor === "end" ? sx - w : sx - w / 2;
             const b = [x0, sy - h * 0.78, x0 + w, sy - h * 0.78 + t];
-            if (!hit(b, within || bounds)) { boxes.push(b); return { x: sx, y: sy, anchor }; }
+            if (!hit(b, within || bounds) && !cut([b])) { boxes.push(b); return { x: sx, y: sy, anchor }; }
           }
           return null;
         },
@@ -171,7 +164,7 @@
             const s = ctStretch(pts, L * c - w / 2, L * c + w / 2); if (!s) continue;
             const chord = Math.hypot(s[9][0] - s[0][0], s[9][1] - s[0][1]); if (chord < w * (straight || 0.95)) continue;
             const bs = s.map(p => [p[0] - h * 0.5, p[1] - h * 1.1, p[0] + h * 0.5, p[1] + h * 0.3]);
-            if (bs.some(b => hit(b, within || bounds))) continue;
+            if (bs.some(b => hit(b, within || bounds)) || cut(bs)) continue;
             boxes.push(...bs); return s;
           }
           return null;

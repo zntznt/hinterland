@@ -771,6 +771,16 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
       const out = x0 >= 150 || x1 <= 50 || y0 >= 150 || y1 <= 50, inn = x0 >= 50 && x1 <= 150 && y0 >= 50 && y1 <= 150; if (!out && !inn) sliced++; }
     if (seated > 10 && !sliced) ok(`no name is cut by the frame: ${seated} seated around a view, each wholly in or wholly out`);
     else fail(`names cut by the frame: ${sliced}/${seated}`);
+    // nor does a range name run over a summit that falls between its letters, or a border it was asked to shun
+    const run = [[0, 100], [200, 100]], [pm, pb] = [0, 1].map(() => ctPlacer([0, 0, 200, 200]));
+    for (let x = 0; x < 200; x += 12) pm.reserve(x + 6, 94, x + 7, 95);
+    if (!pm.along(run, 180, 6, 0.9) && !pb.along(run, 180, 6, 0.9, null, [[100, 98]]) && pb.along(run, 180, 6, 0.9)) ok("a range name keeps off summits and frontiers along its whole length");
+    else fail("a range name runs over a summit or a frontier");
+    // a river widens to its mouth, and by how much water it carries
+    const beds = riversOf(A1.gj).map((r, i) => { const q = A1.doc.querySelectorAll("#stage svg path.river")[i].getAttribute("d").match(/[-\d.]+,[-\d.]+/g).map(t => t.split(",").map(Number)), n = q.length / 2, wide = (k) => Math.hypot(q[k][0] - q[q.length - 1 - k][0], q[k][1] - q[q.length - 1 - k][1]);
+      return { flow: r.properties.flow, mid: wide(n >> 1), mouth: wide(n - 1) }; }).sort((x, y) => x.flow - y.flow);
+    if (beds.length && beds.every((r, i) => r.mouth > r.mid * 1.2 && (!i || r.flow === beds[i - 1].flow || r.mouth > beds[i - 1].mouth))) ok(`rivers swell on the way down: ${beds.map(r => `flow ${r.flow} is ${r.mouth.toFixed(1)} wide at the mouth`).join(", ")}`);
+    else fail(`rivers drawn all one width: ${JSON.stringify(beds)}`);
     const seaPath = ridgeWorld.doc.querySelector("#stage svg path.sea");
     if (!seaPath || seaPath.getAttribute("fill-rule") === "evenodd")
       ok("islands render as land: the sea path fills even-odd (holes cut through)");

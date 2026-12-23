@@ -596,10 +596,10 @@ const d3 = globalThis.d3;
       // rivers: one tapered ribbon, spring thin and mouth broad, scaled by discharge
       cart.rivers.forEach((ctr, ri) => {
         const RV = model.rivers[ri]; if (ctr.length < 2) { parts.push(`<path class="river" d=""/>`); return; }
-        const mag = Math.min(1, (RV.flow || (RV.chain || []).length || 2) / 10), left = [], right = [];
+        const mouth = 0.5 + 1.9 * Math.sqrt(Math.min(1, RV.flow / 100)), left = [], right = [];
         for (let k = 0; k < ctr.length; k++) {
           const a = ctr[Math.max(0, k - 1)], b = ctr[Math.min(ctr.length - 1, k + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-          const hw = (0.4 + 1.5 * Math.sqrt(k / (ctr.length - 1)) * (0.55 + 0.75 * mag)) * Math.max(u, 0.35) * 0.9, nx = -(b[1] - a[1]) / L * hw, ny = (b[0] - a[0]) / L * hw;
+          const hw = (0.4 + (mouth - 0.4) * k / (ctr.length - 1)) * Math.max(u, 0.35), nx = -(b[1] - a[1]) / L * hw, ny = (b[0] - a[0]) / L * hw;
           left.push([ctr[k][0] + nx, ctr[k][1] + ny]); right.push([ctr[k][0] - nx, ctr[k][1] - ny]);
         }
         parts.push(`<path class="river" d="${ctD(left.concat(right.reverse()), true)}" fill="${atlas ? "#4387a8" : "#5b93ae"}"/>`);
@@ -619,14 +619,15 @@ const d3 = globalThis.d3;
         if (atlas && e.cls === "highway") cased.push(`<path d="${d}" fill="none" stroke="#fff" stroke-width="${(w + 2 * u).toFixed(2)}" opacity="0.7"/>`);
         drawn.push(`<path class="road" d="${d}" fill="none" stroke="${roadInk}" stroke-width="${w.toFixed(2)}" opacity="${atlas ? 0.9 : 0.55}" stroke-linejoin="round" stroke-linecap="${e.cls === "track" ? "butt" : "round"}"${dash}/>`);
       });
-      parts.push(cased.join(""), drawn.join(""));
+      // the grid mostly follows the roads: its line lies under them and its ticks on
+      // top, so a wired road is a road with ticks and never two lines side by side
+      const wires = [], ticks = [], pair = (e) => Math.min(e.a, e.b) + ":" + Math.max(e.a, e.b), paved = new Set(model.roadEdges.map(pair));
       if (atlas || view === "services" || view === "gap") model.conduitEdges.slice(0, live.edgeCount).forEach(e => {
-        const p = routeOf(e.a, e.b), off = 3.2 * u; // beside the road where they share ground
-        const q = p.map((pt, k) => { const a = p[Math.max(0, k - 1)], b = p[Math.min(p.length - 1, k + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, f = Math.min(1, k / 4, (p.length - 1 - k) / 4) * off; return [pt[0] - (b[1] - a[1]) / L * f, pt[1] + (b[0] - a[0]) / L * f]; });
-        const d = ctD(q), trunk = e.cls === "trunk";
-        parts.push(`<path class="conduit" d="${d}" fill="none" stroke="#8a5a06" stroke-width="${((trunk ? 1.5 : 0.8) * u).toFixed(2)}" opacity="0.8"/>`,
-          `<path d="${d}" fill="none" stroke="#8a5a06" stroke-width="${((trunk ? 5.5 : 4) * u).toFixed(2)}" stroke-dasharray="${(0.8 * u).toFixed(2)} ${(13 * u).toFixed(1)}" opacity="0.8"/>`);
+        const d = ctD(routeOf(e.a, e.b)), trunk = e.cls === "trunk";
+        if (!paved.has(pair(e))) wires.push(`<path d="${d}" fill="none" stroke="#8a5a06" stroke-width="${((trunk ? 1.5 : 0.8) * u).toFixed(2)}" opacity="0.8"/>`);
+        ticks.push(`<path class="conduit" d="${d}" fill="none" stroke="#6e4704" stroke-width="${((trunk ? 7.5 : 5.5) * u).toFixed(2)}" stroke-dasharray="${(0.9 * u).toFixed(2)} ${(13 * u).toFixed(1)}" opacity="0.85"/>`);
       });
+      parts.push(wires.join(""), cased.join(""), drawn.join(""), ticks.join(""));
       const arc = (p, q, k) => `M${X(p[0])},${X(p[1])}Q${X((p[0] + q[0]) / 2 + (q[1] - p[1]) * k)},${X((p[1] + q[1]) / 2 - (q[0] - p[0]) * k)} ${X(q[0])},${X(q[1])}`;
       if (atlas || view === "sky") { // S1: the skyway, a flight line over every wall
         const sp = model.regions.filter(r => r.isSkyport === 1);
@@ -655,6 +656,8 @@ const d3 = globalThis.d3;
         if (kind) drawnMarks.push({ kind, id, x, y });
         place.reserve(x - 6 * s, y - 6 * s, x + 6 * s, y + 6 * s);
       };
+      const zoomer = box && document.querySelector(".hud-zoom"); // no name hides under the zoom buttons
+      if (zoomer) { const z = zoomer.getBoundingClientRect(), k = cam.w / box.width; place.reserve(cam.x + (z.left - box.left) * k, cam.y + (z.top - box.top) * k, cam.x + (z.right - box.left) * k, cam.y + (z.bottom - box.top) * k); }
       const names = []; // [text, x, y, r, px, style] queued by importance
 
       // settlements first: everything else yields to them
@@ -662,14 +665,15 @@ const d3 = globalThis.d3;
       const towns = model.settlements.map(s => ({ s, reg: model.regions[s.regionId], x: s.x, y: fy(s.y), r: townR(s) }));
       towns.forEach(t => place.reserve(t.x - t.r, t.y - t.r, t.x + t.r, t.y + t.r));
       const FACE = { town: "'Alegreya Sans'", relief: "Marcellus" };
-      const along = (cls, id, str, pts, px, track, dy, into) => {
+      const along = (cls, id, str, pts, px, track, dy, into, view, avoid) => { // `view` null seats it anywhere on the map
         const caps = cls === "n-relief", face = caps ? FACE.relief : "Alegreya", w = (textWidth(caps ? str.toUpperCase() : str, px, face) + str.length * track) * u * 1.05;
-        const fit = caps ? 0.9 : 0.96, s = (seen && place.along(pts, w, px * u, fit, seen)) || place.along(pts, w, px * u, fit); if (!s) return false;
+        const fit = caps ? 0.9 : 0.96, s = place.along(pts, w, px * u, fit, view === undefined ? seen : view, avoid) || (view === undefined && seen && place.along(pts, w, px * u, fit)); if (!s) return false;
         into.push(`<defs><path id="${id}" d="${ctD(ctSmooth(ease(s), 2, false))}"/></defs><text class="${cls}" font-size="${(px * u).toFixed(2)}" letter-spacing="${(track * u).toFixed(2)}" stroke-width="${(2.4 * u).toFixed(2)}" dy="${(dy * u).toFixed(1)}"><textPath href="#${id}" startOffset="50%" text-anchor="middle">${esc(str)}</textPath></text>`);
         return true;
       };
       const ease = (pts) => { let p = pts; for (let k = 0; k < 6; k++) p = p.map((q, i) => i && i < p.length - 1 ? [(p[i - 1][0] + 2 * q[0] + p[i + 1][0]) / 4, (p[i - 1][1] + 2 * q[1] + p[i + 1][1]) / 4] : q); return p; };
       const late = []; // line names, drawn over the marks
+      const frontier = rival.flatMap(e => e.pts);
       const beside = (t, k) => { const s = (k ? -1 : 1) * (t.r + 8 * u), x = t.x + s; return [x < 9 * u || x > WX - 9 * u ? t.x - s : x, Math.min(t.y + t.r + 5 * u, WY - 8 * u)]; };
       const townOf = (reg) => towns.find(t => t.reg.id === reg.id) || { x: reg.c[0], y: fy(reg.c[1]), r: 2 * u };
 
@@ -721,10 +725,11 @@ const d3 = globalThis.d3;
       if (atlas) model.ridges.forEach((R, i) => {
         if (!(R.name && !R.isSpur || near)) return;
         const c = ease(R.pts.map(flip));
-        [5, 20, -12, 30, -22, 42, -34].some(o => along("n-relief", "rdg" + i, `${R.name} ${R.kind}`, c.map((q, k) => {
+        // clear of the coloured frontiers first, over them only if it must; in view before out of it
+        [[seen, frontier], [seen], ...(seen ? [[null, frontier], [null]] : [])].some(([view, shy]) => [5, 20, -12, 30, -22, 42, -34, 56, -48].some(o => along("n-relief", "rdg" + i, `${R.name} ${R.kind}`, c.map((q, k) => {
           const a = c[Math.max(0, k - 1)], b = c[Math.min(c.length - 1, k + 1)], s = (b[0] < a[0] ? -1 : 1) * o * u / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1);
           return [q[0] - (b[1] - a[1]) * s, q[1] + (b[0] - a[0]) * s];
-        }), 15, 3.4, 0, late));
+        }), 15, 3.4, 0, late, view, shy)));
       });
       // beside the town: the works, the aerie, the Dominion's flag
       model.regions.forEach(reg => {

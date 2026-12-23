@@ -750,6 +750,14 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
     let off = 0; for (let k = 0; k < whole.length; k++) off = Math.max(off, Math.abs(whole[k] - halves[k]));
     if (off <= 1 && new Set(whole).size > 40) ok("the close view joins without seams: strips match the whole to the last grey level");
     else fail(`the close view shows its strips: up to ${off} levels apart`);
+    // the same with trees and fields on it, which reach across the joins; and only ever close up
+    R.fields = null; const vale = [{ x: 300, y: 150, biome: "forest", town: true }], bare = [{ ...vale[0], town: false }], Q = { x: 240, y: 120, w: 120, h: 60 };
+    const full = shadeRelief(R, vale, 360, 180, false, Q), cuts = [0, 37, 74, 111, 148].flatMap(y => { const n = Math.min(37, 180 - y); return [...shadeRelief(R, vale, 360, n, false, { ...Q, y: Q.y + y / 3, h: n / 3 })]; });
+    const far = shadeRelief(R, vale, 150, 75, false, Q); R.fields = null;
+    const wild = shadeRelief(R, bare, 360, 180, false, Q), farWild = shadeRelief(R, bare, 150, 75, false, Q); R.fields = null;
+    let torn = 0, sown = 0; for (let k = 0; k < full.length; k++) { torn = Math.max(torn, Math.abs(full[k] - cuts[k])); if (k % 4 === 0 && Math.abs(full[k] - wild[k]) > 12) sown++; }
+    if (torn <= 1 && sown > 0.15 * 360 * 180 && far.every((v, k) => v === farWild[k])) ok(`close up a town has its fields (${Math.round(100 * sown / 64800)}% of the ground about it), with no seam in tree or furrow, and the whole map stays plain`);
+    else fail(`close-up fields and trees: ${torn} levels apart at the joins, ${sown} pixels sown, plain from afar ${far.every((v, k) => v === farWild[k])}`);
     // the page grows the ground between frames, so the work must keep offering to pause
     let rests = 0; for (const _ of growRelief({ seed: 7, WX: 1600, WY: 1000, seaLevel: 10, grid: { nx: 96, ny: 96, v: g }, seas: [], lakes: [], rivers: [], dry: [] })) rests++;
     if (rests > 80) ok(`the ground grows in short turns: ${rests} chances to draw a frame`);

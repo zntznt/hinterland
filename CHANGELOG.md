@@ -1,6 +1,14 @@
 # Hinterland: the design history (newest first)
 
 **Schema history:**
+- **something to see up close** (render only: no schema change, every fixture
+  byte-identical, and the whole map pixel for pixel the same). Zoomed past about 2x the
+  Atlas shows trees with crowns and shadows in place of the forest speckle, and a
+  patchwork of fields around each town: low, gentle ground, laid along the slope,
+  thinning outward and by climate. They are drawn from the terrain, not from the model:
+  a town that shrinks or dies keeps its fields. Data plates only lose the speckle.
+  The legend now says what the ticks on a
+  road mean.
 - **one line, not two** (render only: no schema change, every fixture byte-identical).
   84% of grid lines run exactly along a road and were drawn beside it as a second,
   wobbling line. The grid is now ticks across the road, and has a line of its own only

@@ -12581,6 +12581,49 @@
     const RL_LAND = { grassland: [205, 212, 160], forest: [150, 178, 130], steppe: [226, 218, 178], badland: [228, 206, 170], moor: [192, 192, 158], marsh: [170, 198, 166], alpine: [208, 204, 194] };
     const RL_ROCK = [176, 164, 150], RL_SNOW = [250, 250, 250];
 
+    // how much of the good ground near a town is under the plough
+    const RL_TILTH = { grassland: 1, forest: 0.8, steppe: 0.75, marsh: 0.6, moor: 0.45, badland: 0.35, alpine: 0.25 };
+    const RL_CROP = [[214, 204, 132], [226, 208, 146], [150, 184, 104], [178, 200, 126], [194, 168, 124], [166, 192, 128]];
+    const rlHash = (a, b, c) => { let q = Math.imul(a, 374761393) + Math.imul(b, 668265263) + Math.imul(c, 1440662683) | 0; q = Math.imul(q ^ (q >>> 13), 1274126177); return ((q ^ (q >>> 16)) >>> 0) / 4294967296; };
+
+    // The field a point lies in, or null: strips laid along the slope from the town's
+    // own corner, each strip cut into closes of uneven length.
+    function rlField(F, sites, WX0, noise, x, y) {
+      const at = (x, y) => Math.max(0, Math.min(F.ch - 1, y * F.cw / WX0 | 0)) * F.cw + Math.max(0, Math.min(F.cw - 1, x * F.cw / WX0 | 0));
+      const c0 = at(x, y), j = F.lord[c0]; if (j < 0 || F.farm[c0] < 0.04) return null;
+      const S = sites[j], a = F.lay[j], ca = Math.cos(a), sa = Math.sin(a), bx = x + 5 * noise(x * 0.025, y * 0.025) - S.x, by = y + 5 * noise(x * 0.025 + 20, y * 0.025) - S.y;
+      const u = bx * ca + by * sa, v = by * ca - bx * sa, D = 11, row = Math.floor(v / D), L = 13 + 15 * rlHash(row, j, 1), uu = u / L + rlHash(row, j, 2), col = Math.floor(uu);
+      const fv = v / D - row, fu = uu - col, mu = (col + 0.5 - rlHash(row, j, 2)) * L, mv = (row + 0.5) * D; // asked of the field's middle, so a field is whole or not there
+      const h = rlHash(row, col, j + 3); if (F.farm[at(S.x + mu * ca - mv * sa, S.y + mu * sa + mv * ca)] < 0.12 + 0.6 * h) return null;
+      return { crop: rlHash(col, row, j + 9), edge: Math.min(Math.min(fv, 1 - fv) * D, Math.min(fu, 1 - fu) * L), furrow: h < 0.5 ? u : v };
+    }
+
+    // Trees, close enough to count: each crown is a small dome added to the ground, so
+    // the same sun lights it. Placed by world position, so strips and pans agree.
+    function rlTrees(R, F, sites, h, PW, PH, x0, y0, px, amt) {
+      const { W, H, noise } = R, WX0 = W * R.cell, WY0 = H * R.cell, crown = new Float32Array(PW * PH), shade = new Uint8Array(PW * PH);
+      const g = Math.max(0.9, Math.min(3.2, 3.2 * 2 ** (Math.round(2 * Math.log2(5.6 * px / 3.2)) / 2))); // one crown to a step, about the same size on screen at any zoom
+      const co = (f, x, y) => { const u = Math.max(0, Math.min(F.cw - 1.001, x * F.cw / WX0 - 0.5)), v = Math.max(0, Math.min(F.ch - 1.001, y * F.cw / WX0 - 0.5)), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * F.cw + i; return (f[k] * (1 - a) + f[k + 1] * a) * (1 - b) + (f[k + F.cw] * (1 - a) + f[k + F.cw + 1] * a) * b; };
+      const disc = (cx, cy, rad, put) => { const R2 = rad * rad;
+        for (let y = Math.max(0, Math.ceil(cy - rad)); y <= Math.min(PH - 1, cy + rad); y++) for (let x = Math.max(0, Math.ceil(cx - rad)); x <= Math.min(PW - 1, cx + rad); x++) {
+          const d = ((x - cx) ** 2 + (y - cy) ** 2) / R2; if (d < 1) put(y * PW + x, 1 - d); } };
+      for (let j = Math.floor(y0 / g) - 2; j <= (y0 + PH * px) / g + 1; j++) for (let i = Math.floor(x0 / g) - 2; i <= (x0 + PW * px) / g + 1; i++) {
+        const x = (i + 0.15 + 0.7 * rlHash(i, j, 21)) * g, y = (j + 0.15 + 0.7 * rlHash(i, j, 22)) * g; if (x < 0 || y < 0 || x >= WX0 || y >= WY0) continue;
+        const c = (y / R.cell | 0) * W + (x / R.cell | 0); if (R.water[c]) continue;
+        const e = R.h[c], high = 1 - rlSmooth(0.36, 0.56, e), wood = rlSmooth(0.35, 0.72, co(F.bio[3], x, y) + 0.4 * noise(x * 0.02, y * 0.02));
+        // outside the woods: copses, thicker where the ground is hollow and holds water
+        const copse = 0.55 * rlSmooth(0.25, 0.6, noise(x * 0.035 + 70, y * 0.035)) + 0.6 * rlSmooth(0.012, 0.05, F.wide[c] - e);
+        let p = high * Math.max(0.97 * wood, 0.03 + copse * (0.35 + 0.65 * co(F.bio[3], x, y)));
+        const q = rlField(F, sites, WX0, noise, x, y); if (q) p = q.edge < 1.1 ? 0.3 : 0; // hedgerow trees
+        if (rlHash(i, j, 23) >= p) continue;
+        const rad = g * (0.42 + 0.3 * rlHash(i, j, 24)), cx = (x - x0) / px, cy = (y - y0) / px, tone = 0.35 + 0.65 * rlHash(i, j, 25);
+        disc(cx + 0.55 * rad / px, cy + 0.55 * rad / px, rad / px, (k) => { shade[k] = 1; });
+        disc(cx, cy, rad / px, (k, z) => { z *= rad; if (z > Math.abs(crown[k]) ) crown[k] = tone > 0.7 ? -z : z; }); // the sign carries a lighter leaf
+      }
+      for (let k = 0; k < h.length; k++) h[k] += 0.0052 * amt * Math.abs(crown[k]);
+      return { crown, shade };
+    }
+
     // the slow, resolution-free fields behind the shading, worked out once per terrain
     const rlFields = (R, sites) => R.fields || rlRun(growFields(R, sites));
     function* growFields(R, sites) {
@@ -12604,7 +12647,16 @@
       const dry = Uint8Array.from(R.water, v => v ? 0 : 1);
       const D = rlDistance(dry, W, H).d; for (let i = 0; i < D.length; i++) D[i] = Math.min(D[i], 400);
       yield;
-      return R.fields = { wide, gx, gy, cw, ch, bio, off: rlBlur(D, W, H, 1) };
+      // farmland: low, gentle, watered ground within a walk of a town, thinning outward
+      const farm = new Float32Array(cw * ch), lord = new Int16Array(cw * ch).fill(-1), k = WX0 / cw;
+      for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+        const wx = (x + 0.5) * k, wy = (y + 0.5) * k, i = y * cw + x, c = Math.min(H - 1, wy / R.cell | 0) * W + (wx / R.cell | 0); let bd = 110, next = 1e9;
+        sites.forEach((s, j) => { if (!s.town) return; const d = Math.hypot(s.x - wx, s.y - wy); if (d < bd) { next = bd; bd = d; lord[i] = j; } else if (d < next) next = d; });
+        if (lord[i] >= 0 && !R.water[c]) farm[i] = rlSmooth(8, 44, next - bd) * (1 - rlSmooth(28, 95, bd + 26 * noise(wx * 0.03, wy * 0.03 + 60))) * (1 - rlSmooth(0.22, 0.42, R.h[c])) * (1 - rlSmooth(0.25, 0.6, Math.hypot(gx[c], gy[c]))) * (RL_TILTH[sites[lord[i]].biome] || 0.5);
+      }
+      rlBlur(farm, cw, ch, 1);
+      const lay = sites.map(s => { const c = Math.max(0, Math.min(H - 1, s.y / R.cell | 0)) * W + Math.max(0, Math.min(W - 1, s.x / R.cell | 0)); return Math.atan2(gx[c], -gy[c]) || 0.4; }); // along the slope
+      return R.fields = { farm, lord, lay, wide, gx, gy, cw, ch, bio, off: rlBlur(D, W, H, 1) };
     }
 
     // Light and colour, as an opaque RGBA buffer of OW x OH: full colour, or neutral
@@ -12629,6 +12681,9 @@
           for (let f = 0.16, q = 0.0052; f < 2.6 && f * px < 0.16; f *= 2.1, q *= 0.46) h[i] += a * q * (1 - 0.5 * cut) * (0.5 - Math.abs(noise(wx * f + 3, wy * f))) * (1 - rlSmooth(0.07, 0.16, f * px)); // crags
         }
       }
+      // the whole map is drawn as it always was; what grows and what is sown come in close
+      const amt = neutral ? 0 : 1 - rlSmooth(0.45, 0.68, px), nap = 1 - rlSmooth(0.68, 0.45, px);
+      const T = amt > 0 ? rlTrees(R, F, sites, h, PW, PH, V.x - 0.5 * px, V.y - 0.5 * px, px, amt) : null;
       const [BR, BG, BB, BF] = F.bio.map(f => rlResize(f, F.cw, F.ch, OW, OH, win));
       const WD = rlResize(F.wide, W, H, OW, OH, win);
       const land = new Uint8ClampedArray(N * 4);
@@ -12639,8 +12694,8 @@
         const e = h[c], wv = V.x + x * px, wu = V.y + y * px;
         let gx = (h[c + 1] - h[c - 1]) * Z, gy = (h[c + PW] - h[c - PW]) * Z;
         const fo = BF[i] * (1 - rlSmooth(0.38, 0.6, e));
-        if (fo > 0.05) { // canopy: a fine nap that only shows where trees stand
-          const q = 0.30 * fo * rlSmooth(0.35, 0.75, fo + 0.35 * noise(wv * 0.02, wu * 0.02));
+        if (fo > 0.05 && nap > 0) { // canopy: a fine nap that only shows where trees stand
+          const q = 0.30 * nap * fo * rlSmooth(0.35, 0.75, fo + 0.35 * noise(wv * 0.02, wu * 0.02));
           gx += q * noise(wv * 0.42, wu * 0.42); gy += q * noise(wv * 0.42 + 50, wu * 0.42);
         }
         gx += 0.05 * noise(wv * 0.2, wu * 0.2 + 11); gy += 0.05 * noise(wv * 0.2 + 11, wu * 0.2);
@@ -12656,6 +12711,16 @@
         const k = Math.min(1, k1 * 0.85 + steep * 0.4), sn = rlSmooth(0.70, 0.88, e + 0.06 * noise(wv * 0.05, wu * 0.05));
         const mot = 5 * noise(wv * 0.012, wu * 0.012 + 80) + 3 * noise(wv * 0.05, wu * 0.05 + 80);
         let r = BR[i] + (RL_ROCK[0] - BR[i]) * k + mot, gg = BG[i] + (RL_ROCK[1] - BG[i]) * k + mot, b = BB[i] + (RL_ROCK[2] - BB[i]) * k + mot * 0.6;
+        if (T) {
+          const z = T.crown[c], q = z ? null : rlField(F, sites, WX0, noise, wv, wu);
+          if (q) {
+            const C = RL_CROP[q.crop * RL_CROP.length | 0], hedge = 1 - rlSmooth(0.5 * px, 1.5 * px + 0.15, q.edge), a = 0.62 * amt, w = 5 * amt * Math.sin(q.furrow * 1.5708 / Math.max(px, 0.16)) * (1 - hedge);
+            r += (C[0] - r) * a + w; gg += (C[1] - gg) * a + w; b += (C[2] - b) * a + w;
+            r += (112 - r) * 0.55 * amt * hedge; gg += (130 - gg) * 0.55 * amt * hedge; b += (88 - b) * 0.55 * amt * hedge;
+          }
+          if (z) { const a = 0.66 * amt, l = z < 0 ? 12 : 0; r += (112 + l - r) * a; gg += (146 + l - gg) * a; b += (92 + l * 0.6 - b) * a; }
+          else if (T.shade[c]) { const a = 0.2 * amt; r += (70 - r) * a; gg += (84 - gg) * a; b += (84 - b) * a; }
+        }
         r += (RL_SNOW[0] - r) * sn; gg += (RL_SNOW[1] - gg) * sn; b += (RL_SNOW[2] - b) * sn;
         if (s > 0) { const t = 0.8 * (1 - Math.exp(-s * 2.2)); r += (255 - r) * t; gg += (250 - gg) * t; b += (232 - b) * t * 0.9; } // warm light
         else { const t = 0.62 * (1 - Math.exp(s * 2.6)); r += (70 - r) * t; gg += (78 - gg) * t; b += (104 - b) * t; }             // cool shade
@@ -13168,7 +13233,7 @@
       const shapes = (S) => (S || []).map(s => [s.outer, ...s.holes].map(rg => rg.map(flip)));
       const borders = ctBorders(m.regions.map(r => r.ring.map(flip)), WX, WY);
       return waterPaths({ geo, R: null, roads: new Map(), borders, cellD: borders.rings.map(rg => ctCurve(rg, true)),
-        sites: m.regions.map(r => ({ x: r.c[0], y: WY - r.c[1], biome: r.biome })),
+        sites: m.regions.map(r => ({ x: r.c[0], y: WY - r.c[1], biome: r.biome, town: m.settlements.some(s => s.regionId === r.id) })),
         rivers: ctRivers(m.rivers.map(rv => ({ pts: (rv.trace || []).map(flip), into: rv.confluenceInto >= 0 ? rv.confluenceInto : undefined }))),
         brooks: m.brooks.map(b => ({ pts: b.pts.map(flip), d: ctD(ctSmooth(b.pts.map(flip), 2, false)), area: b.area })),
         seas: shapes(m.seaShapes), lakes: shapes(m.lakeShapes) });
@@ -13671,7 +13736,8 @@
         if (atlas) {
           lab.textContent = "Who rules";
           const here = new Set(model.regions.map((_, i) => blocOf(i)));
-          bar.innerHTML = Object.entries(BLOC_COLORS).filter(([k]) => here.has(k)).map(([k, c]) => sw(c, k)).join("");
+          bar.innerHTML = Object.entries(BLOC_COLORS).filter(([k]) => here.has(k)).map(([k, c]) => sw(c, k)).join("") +
+            (live.edgeCount ? `<span class="swatch wired"><svg width="30" height="12" viewBox="0 0 30 12" aria-hidden="true"><path d="M0,6H30" stroke="${roadInk}" stroke-width="1.8"/><path d="M4,2.6V9.4M15,2.6V9.4M26,2.6V9.4" stroke="#6e4704" stroke-width="1.1"/></svg>on the grid</span>` : "");
         } else if (LENS.cats) {
           lab.textContent = LENS.catLabel;
           bar.innerHTML = Object.entries(LENS.cats).map(([k, c]) => sw(wash(c), k)).join("");

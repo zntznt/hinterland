@@ -337,7 +337,7 @@ const d3 = globalThis.d3;
       const shapes = (S) => (S || []).map(s => [s.outer, ...s.holes].map(rg => rg.map(flip)));
       const borders = ctBorders(m.regions.map(r => r.ring.map(flip)), WX, WY);
       return waterPaths({ geo, R: null, roads: new Map(), borders, cellD: borders.rings.map(rg => ctCurve(rg, true)),
-        sites: m.regions.map(r => ({ x: r.c[0], y: WY - r.c[1], biome: r.biome })),
+        sites: m.regions.map(r => ({ x: r.c[0], y: WY - r.c[1], biome: r.biome, town: m.settlements.some(s => s.regionId === r.id) })),
         rivers: ctRivers(m.rivers.map(rv => ({ pts: (rv.trace || []).map(flip), into: rv.confluenceInto >= 0 ? rv.confluenceInto : undefined }))),
         brooks: m.brooks.map(b => ({ pts: b.pts.map(flip), d: ctD(ctSmooth(b.pts.map(flip), 2, false)), area: b.area })),
         seas: shapes(m.seaShapes), lakes: shapes(m.lakeShapes) });
@@ -840,7 +840,8 @@ const d3 = globalThis.d3;
         if (atlas) {
           lab.textContent = "Who rules";
           const here = new Set(model.regions.map((_, i) => blocOf(i)));
-          bar.innerHTML = Object.entries(BLOC_COLORS).filter(([k]) => here.has(k)).map(([k, c]) => sw(c, k)).join("");
+          bar.innerHTML = Object.entries(BLOC_COLORS).filter(([k]) => here.has(k)).map(([k, c]) => sw(c, k)).join("") +
+            (live.edgeCount ? `<span class="swatch wired"><svg width="30" height="12" viewBox="0 0 30 12" aria-hidden="true"><path d="M0,6H30" stroke="${roadInk}" stroke-width="1.8"/><path d="M4,2.6V9.4M15,2.6V9.4M26,2.6V9.4" stroke="#6e4704" stroke-width="1.1"/></svg>on the grid</span>` : "");
         } else if (LENS.cats) {
           lab.textContent = LENS.catLabel;
           bar.innerHTML = Object.entries(LENS.cats).map(([k, c]) => sw(wash(c), k)).join("");

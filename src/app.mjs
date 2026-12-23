@@ -17,8 +17,8 @@ import {
   composeVerdict,
   parseHash,
 } from './engine/engine.mjs';
-import { buildRelief, shadeRelief, shadeSea, rlContour, rlArea } from './relief.mjs';
-import { ctD, ctSmooth, ctBorders, ctRouter, ctRivers, ctPlacer, ctSymbol } from './carto.mjs';
+import { growRelief, growFields, shadeRelief, shadeSea, rlContour, rlArea } from './relief.mjs';
+import { ctCurve, ctD, ctSmooth, ctBorders, ctRouter, ctRivers, ctPlacer, ctSymbol } from './carto.mjs';
 
 const d3 = globalThis.d3;
 
@@ -326,45 +326,59 @@ const d3 = globalThis.d3;
     const RELIEF_W = 2000, RELIEF_H = 1250;
     let cart = null, _reliefTimer = null;
     const flip = (p) => [p[0], WY - p[1]];
-    function buildCart(m, withRelief) {
-      const shapes = (S) => (S || []).map(s => [s.outer, ...s.holes].map(rg => rg.map(flip)));
-      const sites = m.regions.map(r => ({ x: r.c[0], y: WY - r.c[1], biome: r.biome }));
-      const rivers = ctRivers(m.rivers.map(rv => ({ pts: (rv.trace || []).map(flip), into: rv.confluenceInto >= 0 ? rv.confluenceInto : undefined })));
-      const c = { geo, sites, rivers, roads: new Map(), R: null };
-      if (withRelief) {
-        c.R = buildRelief({ seed: hashStr(String(params.seed)), WX, WY, seaLevel: m.seaLevel, grid: geo.reliefGrid,
-          seas: shapes(m.seaShapes), lakes: shapes(m.lakeShapes), rivers, dry: sites.map(s => [s.x, s.y]) });
-        c.seas = c.R.sea.length ? [c.R.sea.map(rg => ctSmooth(rg, 1, true))] : [];
-        c.lakes = c.R.lakes.map(rg => [ctSmooth(rg, 1, true)]);
-        c.route = ctRouter(c.R, WX, WY, rivers.flat());
-      } else { c.seas = shapes(m.seaShapes); c.lakes = shapes(m.lakeShapes); }
+    const waterPaths = (c) => {
       c.seaD = c.seas.map(S => S.map(rg => ctD(rg, true)).join(""));
       c.lakeD = c.lakes.map(S => S.map(rg => ctD(rg, true)).join(""));
       c.waterD = c.seaD.concat(c.lakeD).join("");
-      c.borders = ctBorders(m.regions.map(r => r.ring.map(flip)), WX, WY);
-      c.cellD = c.borders.rings.map(rg => ctD(rg, true));
       c.shoreline = c.seas.flat(2);
       return c;
+    };
+    function buildCart(m) { // outlines only: quick enough to paint at once
+      const shapes = (S) => (S || []).map(s => [s.outer, ...s.holes].map(rg => rg.map(flip)));
+      const borders = ctBorders(m.regions.map(r => r.ring.map(flip)), WX, WY);
+      return waterPaths({ geo, R: null, roads: new Map(), borders, cellD: borders.rings.map(rg => ctCurve(rg, true)),
+        sites: m.regions.map(r => ({ x: r.c[0], y: WY - r.c[1], biome: r.biome })),
+        rivers: ctRivers(m.rivers.map(rv => ({ pts: (rv.trace || []).map(flip), into: rv.confluenceInto >= 0 ? rv.confluenceInto : undefined }))),
+        seas: shapes(m.seaShapes), lakes: shapes(m.lakeShapes) });
+    }
+    // the same cart with its ground: terrain, redrawn coast, routed roads, first raster
+    function* growCart(m, plain) {
+      const R = yield* growRelief({ seed: hashStr(String(params.seed)), WX, WY, seaLevel: m.seaLevel, grid: plain.geo.reliefGrid,
+        seas: plain.seas, lakes: plain.lakes, rivers: plain.rivers, dry: plain.sites.map(s => [s.x, s.y]) });
+      const c = waterPaths({ ...plain, R, roads: new Map(), seas: R.sea.length ? [R.sea.map(rg => ctSmooth(rg, 1, true))] : [], lakes: R.lakes.map(rg => [ctSmooth(rg, 1, true)]) });
+      c.route = ctRouter(R, WX, WY, c.rivers.flat());
+      for (const e of [...model.roadEdges, ...model.conduitEdges]) { routeOf(e.a, e.b, c); yield; }
+      yield* growFields(R, c.sites);
+      c.whole = yield* shadeTile(c, { x: 0, y: 0, w: WX, h: WY }, mapMode === "atlas" ? "land" : "grey", RELIEF_W, RELIEF_H);
+      return c;
+    }
+    // Long work in short turns between frames, dropped as soon as nobody wants it.
+    function inTurns(job, wanted, done) {
+      const turn = () => {
+        if (!wanted()) return;
+        const t = performance.now(); let r;
+        do r = job.next(); while (!r.done && performance.now() - t < 12);
+        if (r.done) done(r.value); else setTimeout(turn, 0);
+      };
+      setTimeout(turn, 0);
     }
     function ensureCart(m) {
-      if (cart && cart.geo === geo && (cart.R || !HAS_CANVAS)) return;
-      // the first world paints whole; a dragged slider paints outlines, and the
-      // relief follows once the hand rests
-      const first = !cart;
-      cart = buildCart(m, HAS_CANVAS && first);
-      if (HAS_CANVAS && !first) {
-        clearTimeout(_reliefTimer);
-        _reliefTimer = setTimeout(() => { cart = buildCart(model, true); render(model, params); }, 160);
-      }
+      if (cart && cart.geo === geo) return;
+      // outlines now, the ground when it is ready; under a dragged slider, not
+      // before the hand rests
+      const rest = cart ? 160 : 0, plain = cart = buildCart(m);
+      if (!HAS_CANVAS) return;
+      clearTimeout(_reliefTimer);
+      _reliefTimer = setTimeout(() => inTurns(growCart(m, plain), () => cart === plain, (c) => { cart = c; render(model, params); }), rest);
     }
     // the drawn line between two towns, shared by roads, grid and hit-testing
-    function routeOf(a, b) {
+    function routeOf(a, b, C = cart) {
       const k = a < b ? a + "-" + b : b + "-" + a;
-      let p = cart.roads.get(k);
+      let p = C.roads.get(k);
       if (!p) {
-        const A = cart.sites[Math.min(a, b)], B = cart.sites[Math.max(a, b)], s = [A.x, A.y], t = [B.x, B.y];
-        p = cart.route ? cart.route(s, t) : [s, [(s[0] + t[0]) / 2, (s[1] + t[1]) / 2], t];
-        cart.roads.set(k, p);
+        const A = C.sites[Math.min(a, b)], B = C.sites[Math.max(a, b)], s = [A.x, A.y], t = [B.x, B.y];
+        p = C.route ? C.route(s, t) : [s, [(s[0] + t[0]) / 2, (s[1] + t[1]) / 2], t];
+        C.roads.set(k, p);
       }
       return p;
     }
@@ -395,19 +409,30 @@ const d3 = globalThis.d3;
     function paintBase(atlas, fillOf) {
       const cv = document.getElementById("relief"), zoom = document.getElementById("reliefZoom");
       if (!cv || !HAS_CANVAS) return false;
-      const live = !!(cart && cart.R), kind = atlas ? "land" : "grey";
-      cv.style.display = live ? "" : "none"; zoom.style.display = "none";
-      if (!live) return false;
-      const T = cart.whole = cart.whole || { x: 0, y: 0, w: WX, h: WY };
-      T.sea = T.sea || shadeInto(rasterOf(RELIEF_W, RELIEF_H), 0, RELIEF_H, shadeSea(cart.R, cart.sites, RELIEF_W, RELIEF_H));
-      T[kind] = T[kind] || shadeInto(rasterOf(RELIEF_W, RELIEF_H), 0, RELIEF_H, shadeRelief(cart.R, cart.sites, RELIEF_W, RELIEF_H, !atlas));
+      const C = cart, T = C.whole, kind = atlas ? "land" : "grey", live = !!(T && T[kind]);
+      cv.style.display = live ? "" : "none"; zoom.style.display = "none"; _sharpen++;
+      if (!live) { // flat colour until this genre has been shaded once
+        if (T && C.busy !== kind) { C.busy = kind; inTurns(shadeTile(C, T, kind, RELIEF_W, RELIEF_H), () => cart === C, () => { C.busy = null; render(model, params); }); }
+        return false;
+      }
       composeBase(cv, T, atlas, fillOf);
       sharpen(zoom, kind, atlas, fillOf);
       return true;
     }
+    // Shade one kind of raster for the ground `T` covers, strip by strip.
+    function* shadeTile(C, T, kind, OW, OH) {
+      const px = T.w / OW, rows = Math.max(8, Math.ceil(3e4 / OW)), shade = rasterOf(OW, OH), sea = T.sea ? null : rasterOf(OW, OH);
+      for (let at = 0; at < OH; at += rows) {
+        const n = Math.min(rows, OH - at), V = { x: T.x, y: T.y + at * px, w: T.w, h: n * px };
+        shadeInto(shade, at, n, shadeRelief(C.R, C.sites, OW, n, kind === "grey", V));
+        if (sea) shadeInto(sea, at, n, shadeSea(C.R, C.sites, OW, n, V));
+        yield;
+      }
+      T[kind] = shade; if (sea) T.sea = sea;
+      return T;
+    }
     // Zoomed past what the whole-map raster can carry, shade just the view at screen
-    // resolution. It is worked in short strips between frames and shown when whole,
-    // so a pan or zoom is never held up; any newer paint abandons the older one.
+    // resolution and show it when whole; any newer paint abandons the older one.
     let _sharpen = 0;
     function sharpen(cv, kind, atlas, fillOf) {
       const job = ++_sharpen, C = cart, box = mapBox();
@@ -418,23 +443,10 @@ const d3 = globalThis.d3;
       let k = box.width * (window.devicePixelRatio || 1) / cam.w;
       if (k < 1.3 * RELIEF_W / WX) { C.tile = null; cv.style.display = "none"; return; }
       k *= Math.min(1, Math.sqrt(2.4e6 / (w * h * k * k))); // ponytail: 2.4 Mpx a view; move to a worker if 4K screens want more
-      const OW = Math.round(w * k), OH = Math.round(h * OW / w), px = w / OW, rows = Math.max(8, Math.ceil(3e4 / OW));
-      let T = C.tile && ["x", "y", "w"].every((q, i) => Math.abs(C.tile[q] - [x, y, w][i]) < 1e-6) && C.tile.sea.width === OW ? C.tile : null;
+      const OW = Math.round(w * k), OH = Math.round(h * OW / w);
+      const T = C.tile && ["x", "y", "w"].every((q, i) => Math.abs(C.tile[q] - [x, y, w][i]) < 1e-6) && C.tile.sea.width === OW ? C.tile : null;
       if (T && T[kind]) return;
-      T = T ? { ...T } : { x, y, w, h: OH * px };
-      const shade = rasterOf(OW, OH), sea = T.sea ? null : rasterOf(OW, OH);
-      let at = 0;
-      const strip = () => {
-        if (job !== _sharpen || C !== cart) return;
-        const n = Math.min(rows, OH - at), V = { x, y: y + at * px, w, h: n * px };
-        shadeInto(shade, at, n, shadeRelief(C.R, C.sites, OW, n, !atlas, V));
-        if (sea) shadeInto(sea, at, n, shadeSea(C.R, C.sites, OW, n, V));
-        at += n;
-        if (at < OH) { setTimeout(strip, 0); return; }
-        T[kind] = shade; if (sea) T.sea = sea;
-        C.tile = T; show();
-      };
-      setTimeout(strip, 0);
+      inTurns(shadeTile(C, T || { x, y, w, h: OH * w / OW }, kind, OW, OH), () => job === _sharpen && C === cart, (t) => { C.tile = t; show(); });
     }
     // keep the rasters under the vector map at any pan or zoom
     function placeBase() {
@@ -574,13 +586,13 @@ const d3 = globalThis.d3;
           const es = rival.filter(e => e.regions.some(i => blocOf(i) === bloc));
           if (!es.length || bloc === "ungoverned") continue;
           parts.push(`<clipPath id="bl-${bloc}">${ids.map(i => `<path d="${cart.cellD[i]}"/>`).join("")}</clipPath>`);
-          parts.push(`<path class="ribbon" clip-path="url(#bl-${bloc})" d="${es.map(e => ctD(e.pts)).join("")}" fill="none" stroke="${BLOC_COLORS[bloc]}" stroke-width="${(17 * u).toFixed(1)}" opacity="0.42" stroke-linejoin="round"/>`);
+          parts.push(`<path class="ribbon" clip-path="url(#bl-${bloc})" d="${es.map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="${BLOC_COLORS[bloc]}" stroke-width="${(17 * u).toFixed(1)}" opacity="0.42" stroke-linejoin="round"/>`);
         }
-        parts.push(`<path d="${inner.filter(e => !rival.includes(e)).map(e => ctD(e.pts)).join("")}" fill="none" stroke="#54483f" stroke-width="${(0.8 * u).toFixed(2)}" stroke-dasharray="${(4 * u).toFixed(1)} ${(2.4 * u).toFixed(1)}" opacity="0.5"/>`);
-        parts.push(`<path d="${rival.map(e => ctD(e.pts)).join("")}" fill="none" stroke="#54483f" stroke-width="${(1.1 * u).toFixed(2)}" opacity="0.75" stroke-linejoin="round"/>`);
+        parts.push(`<path d="${inner.filter(e => !rival.includes(e)).map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="#54483f" stroke-width="${(0.8 * u).toFixed(2)}" stroke-dasharray="${(4 * u).toFixed(1)} ${(2.4 * u).toFixed(1)}" opacity="0.5"/>`);
+        parts.push(`<path d="${rival.map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="#54483f" stroke-width="${(1.1 * u).toFixed(2)}" opacity="0.75" stroke-linejoin="round"/>`);
       } else {
-        parts.push(`<path d="${inner.map(e => ctD(e.pts)).join("")}" fill="none" stroke="#fff" stroke-width="${(1.5 * u).toFixed(2)}" opacity="0.85" stroke-linejoin="round"/>`);
-        if (lensId !== "bloc") parts.push(`<path d="${rival.map(e => ctD(e.pts)).join("")}" fill="none" stroke="#2c3a42" stroke-width="${(0.9 * u).toFixed(2)}" opacity="0.6" stroke-dasharray="${(6 * u).toFixed(1)} ${(2.5 * u).toFixed(1)}"/>`);
+        parts.push(`<path d="${inner.map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="#fff" stroke-width="${(1.5 * u).toFixed(2)}" opacity="0.85" stroke-linejoin="round"/>`);
+        if (lensId !== "bloc") parts.push(`<path d="${rival.map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="#2c3a42" stroke-width="${(0.9 * u).toFixed(2)}" opacity="0.6" stroke-dasharray="${(6 * u).toFixed(1)} ${(2.5 * u).toFixed(1)}"/>`);
       }
       // rivers: one tapered ribbon, spring thin and mouth broad, scaled by discharge
       cart.rivers.forEach((ctr, ri) => {

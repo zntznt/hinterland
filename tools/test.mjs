@@ -13,8 +13,8 @@ import * as d3d from "d3-delaunay";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildRelief, shadeRelief } from '../src/relief.mjs';
-import { ctPlacer } from '../src/carto.mjs';
+import { buildRelief, growRelief, shadeRelief } from '../src/relief.mjs';
+import { ctCurve, ctPlacer } from '../src/carto.mjs';
 
 const pool = createPool();
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
@@ -749,6 +749,14 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
     let off = 0; for (let k = 0; k < whole.length; k++) off = Math.max(off, Math.abs(whole[k] - halves[k]));
     if (off <= 1 && new Set(whole).size > 40) ok("the close view joins without seams: strips match the whole to the last grey level");
     else fail(`the close view shows its strips: up to ${off} levels apart`);
+    // the page grows the ground between frames, so the work must keep offering to pause
+    let rests = 0; for (const _ of growRelief({ seed: 7, WX: 1600, WY: 1000, seaLevel: 10, grid: { n: 96, v: g }, seas: [], lakes: [], rivers: [], dry: [] })) rests++;
+    if (rests > 80) ok(`the ground grows in short turns: ${rests} chances to draw a frame`);
+    else fail(`the relief holds the page: only ${rests} pauses`);
+    // borders are curves, not more points: extra points made every epoch change stall
+    const bd = ctCurve([[[0, 0], [10, 5], [20, 0], [30, 5]]]);
+    if (bd === "M0.0,0.0Q10.0,5.0 15.0,2.5Q20.0,0.0 30.0,5.0") ok("a border curves between its own two ends, with no added points");
+    else fail(`border curve drawn wrong: ${bd}`);
     // labels: whatever the placer seats never overlaps
     const pl = ctPlacer([0, 0, 200, 200]), seats = [];
     for (let i = 0; i < 40; i++) { const x = (i * 37) % 200, y = (i * 53) % 200, s = pl.point(x, y, 2, 40, 10); if (s) { const x0 = s.anchor === "start" ? s.x : s.anchor === "end" ? s.x - 40 : s.x - 20; seats.push([x0, s.y - 7.8, x0 + 40, s.y + 2.2]); } }

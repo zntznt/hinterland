@@ -157,10 +157,14 @@
       return { rings, mask: rlFill([rings], W, H, RL_CELL) };
     }
 
+    // The slow parts are generators that pause as they go, so a page can work between
+    // frames. rlRun does the whole job at once.
+    const rlRun = (job) => { let r; do r = job.next(); while (!r.done); return r.value; };
+
     // Stream-power erosion. Priority-flood from fixed outlets gives a drainage
     // order; drained area then cuts each cell toward its receiver (implicit, so it
     // is stable at any step). `fixed` cells (water, river beds) never move.
-    function rlErode(h, W, H, fixed, up, iters, K, seed) {
+    function* rlErode(h, W, H, fixed, up, iters, K, seed) {
       let rs = seed >>> 0; const rnd = () => { rs = (Math.imul(rs, 1664525) + 1013904223) >>> 0; return rs / 4294967296; };
       const N = W * H, NB = 2048, order = new Int32Array(N), rank = new Int32Array(N), rec = new Int32Array(N);
       const area = new Float32Array(N), next = new Int32Array(N), head = new Int32Array(NB);
@@ -183,9 +187,11 @@
           if (low) push(rim[q], bk(v));
         }
         if (!head.some(v => v >= 0)) push(rim[0], bk(h[rim[0]]));
+        yield;
         let cnt = 0;
         for (let b = 0; b < NB;) {
           const i = head[b]; if (i < 0) { b++; continue; }
+          if (cnt && cnt % 6e4 === 0) yield;
           head[b] = next[i]; rank[i] = cnt; order[cnt++] = i;
           const x = i % W, y = (i / W) | 0;
           for (let k = 0; k < 8; k++) {
@@ -195,6 +201,7 @@
           }
         }
         for (let q = 0; q < N; q++) { // prefer the steepest neighbour already drained
+          if (q % 6e4 === 0) yield;
           const i = order[q]; if (rec[i] < 0) continue;
           const x = i % W, y = (i / W) | 0; let best = 0;
           for (let k = 0; k < 8; k++) {
@@ -205,7 +212,7 @@
             const s = (h[i] - h[j]) / (k < 4 ? 1 : 1.41421) * (0.55 + 0.9 * rnd()); if (s > best) { best = s; rec[i] = j; }
           }
         }
-        area.fill(1);
+        yield; area.fill(1);
         for (let q = N - 1; q >= 0; q--) { const i = order[q]; if (rec[i] >= 0) area[rec[i]] += area[i]; }
         for (let q = 0; q < N; q++) {
           const i = order[q], r = rec[i]; if (r < 0 || fixed[i]) continue;
@@ -268,20 +275,23 @@
     //   rivers: polylines, source to mouth (display coords)
     //   dry: points that must stay on land (the towns)
     // Returns heights 0..1 above the waterline and the redrawn water.
-    function buildRelief(src) {
+    const buildRelief = (src) => rlRun(growRelief(src));
+    function* growRelief(src) {
       const W = Math.round(src.WX / RL_CELL), H = Math.round(src.WY / RL_CELL), N = W * H;
       const noise = rlNoise(src.seed);
       const sea = rlCoast(src.seas, W, H, noise, src.dry, 420);
+      yield;
       const lake = rlCoast(src.lakes, W, H, noise, src.dry, 160);
       const water = new Uint8Array(N);
       for (let i = 0; i < N; i++) water[i] = sea.mask[i] || lake.mask[i];
+      yield;
       const toWater = rlDistance(water, W, H).d;
 
       // the engine's field, plus the roughness a 17-unit grid cannot carry
       const g = src.grid.v, n = src.grid.n, h = new Float32Array(N), span = 100 - src.seaLevel;
       const cub = (a, b, c, d, t) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
       const G = (x, y) => g[Math.max(0, Math.min(n, y)) * (n + 1) + Math.max(0, Math.min(n, x))];
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      for (let y = 0; y < H; y++) { if (y % 40 === 0) yield; for (let x = 0; x < W; x++) {
         const wx = x + 9 * noise(x * 0.02, y * 0.02 + 70), wy = y + 9 * noise(x * 0.02 + 70, y * 0.02);
         const u = (wx + 0.5) / W * n, v = (1 - (wy + 0.5) / H) * n, x0 = Math.floor(u), y0 = Math.floor(v), fx = u - x0, fy0 = v - y0;
         const row = (j) => cub(G(x0 - 1, j), G(x0, j), G(x0 + 1, j), G(x0 + 2, j), fx);
@@ -291,7 +301,7 @@
         e += (0.012 + 0.34 * e) * ((r1 * r1 - 0.55) + 0.5 * (r2 * r2 - 0.55) + 0.25 * r3);
         const i = y * W + x;
         h[i] = water[i] ? 0 : Math.max(0.002, e * (0.25 + 0.75 * rlSmooth(0, 34, toWater[i])) + 0.012);
-      }
+      } }
 
       // the rivers the model exports are the valleys: burn a monotone bed and
       // draw the land down to it on both sides
@@ -308,8 +318,9 @@
           }
         }
       }
+      yield;
       if (src.rivers.length) {
-        const D = rlDistance(isBed, W, H);
+        const D = rlDistance(isBed, W, H); yield;
         for (let i = 0; i < N; i++) {
           if (water[i] || D.near[i] < 0) continue;
           const b = bed[D.near[i]], w = 20 + 26 * Math.min(1, h[i] * 1.6);
@@ -330,14 +341,15 @@
         up2[o] = h2[o] * 0.05;
       }
       const pre = h2.slice();
-      rlErode(h2, W2, H2, fx2, up2, 16, 0.030, src.seed);
+      yield* rlErode(h2, W2, H2, fx2, up2, 16, 0.030, src.seed);
       let m0 = 0, m1 = 1e-6; for (let i = 0; i < N2; i++) { m0 = Math.max(m0, pre[i]); m1 = Math.max(m1, h2[i]); }
       for (let i = 0; i < N2; i++) h2[i] *= Math.min(1, m0) / m1; // the crest keeps the height the engine gave it
       const dh = new Float32Array(N2); for (let i = 0; i < N2; i++) dh[i] = h2[i] - pre[i];
       const dH = rlResize(dh, W2, H2, W, H);
       const up = new Float32Array(N);
       for (let i = 0; i < N; i++) if (!fixed[i]) { h[i] = Math.max(0.001, h[i] + dH[i]); up[i] = h[i] * 0.02; }
-      rlErode(h, W, H, fixed, up, 5, 0.022, src.seed + 1);
+      yield* rlErode(h, W, H, fixed, up, 5, 0.022, src.seed + 1);
+      yield;
       const soft = rlBlur(h.slice(), W, H, 1);
       for (let i = 0; i < N; i++) if (!water[i]) h[i] = isBed[i] ? soft[i] : 0.2 * h[i] + 0.8 * soft[i];
       return { W, H, cell: RL_CELL, h, water, toWater, sea: sea.rings, lakes: lake.rings, noise };
@@ -348,26 +360,28 @@
     const RL_ROCK = [176, 164, 150], RL_SNOW = [250, 250, 250];
 
     // the slow, resolution-free fields behind the shading, worked out once per terrain
-    function rlFields(R, sites) {
-      if (R.fields) return R.fields;
+    const rlFields = (R, sites) => R.fields || rlRun(growFields(R, sites));
+    function* growFields(R, sites) {
       const { W, H, noise } = R, WX0 = W * R.cell;
       // broad blur = the surrounding ground; height above it lights ridges, below it fills valleys
-      const wide = R.h.slice(); rlBlur(wide, W, H, 7);
-      const near = R.h.slice(); rlBlur(near, W, H, 2); // the fall line, for the fine gullies
+      const wide = R.h.slice(); rlBlur(wide, W, H, 7); yield;
+      const near = R.h.slice(); rlBlur(near, W, H, 2); yield; // the fall line, for the fine gullies
       const gx = new Float32Array(W * H), gy = new Float32Array(W * H);
       for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; gx[i] = (near[i + 1] - near[i - 1]) * 31; gy[i] = (near[i + W] - near[i - W]) * 31; }
       // climate, melted across the cell borders so no polygon shows through
       const cw = 200, ch = 125, bio = [0, 1, 2, 3].map(() => new Float32Array(cw * ch));
-      for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+      for (let y = 0; y < ch; y++) { if (y % 40 === 0) yield; for (let x = 0; x < cw; x++) {
         const wx = (x + 0.5) * WX0 / cw + 55 * noise(x * 0.06, y * 0.06 + 30), wy = (y + 0.5) * WX0 / cw + 55 * noise(x * 0.06 + 30, y * 0.06);
         let b = null, bd = Infinity;
         for (const s of sites) { const d = (s.x - wx) ** 2 + (s.y - wy) ** 2; if (d < bd) { bd = d; b = s; } }
         const c = RL_LAND[b ? b.biome : "steppe"] || RL_LAND.steppe, i = y * cw + x;
         bio[0][i] = c[0]; bio[1][i] = c[1]; bio[2][i] = c[2]; bio[3][i] = b && b.biome === "forest" ? 1 : 0;
-      }
+      } }
       bio.forEach(f => rlBlur(f, cw, ch, 4));
+      yield;
       const dry = Uint8Array.from(R.water, v => v ? 0 : 1);
       const D = rlDistance(dry, W, H).d; for (let i = 0; i < D.length; i++) D[i] = Math.min(D[i], 400);
+      yield;
       return R.fields = { wide, gx, gy, cw, ch, bio, off: rlBlur(D, W, H, 1) };
     }
 
@@ -444,4 +458,4 @@
     }
 
 // ---- Relief API ------------------------------------------------------------
-export { buildRelief, shadeRelief, shadeSea, rlContour, rlNoise, rlArea };
+export { buildRelief, growRelief, growFields, shadeRelief, shadeSea, rlContour, rlNoise, rlArea };

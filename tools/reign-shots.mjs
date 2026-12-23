@@ -40,7 +40,7 @@ const shot = (name) => page.screenshot({ path: join(OUT, name + ".jpg"), type: "
 const browser = await chromium.launch({ executablePath: EXE, args: ["--no-sandbox"] });
 const page = await browser.newPage({ viewport: { width: 1400, height: 950 } });
 await page.goto(pathToFileURL(join(ROOT, "index.html")).href + HASH);
-await page.waitForSelector("#stage svg", { timeout: 20000 });
+await page.waitForSelector("#map.lit", { timeout: 60000 });
 await page.waitForTimeout(600);
 await shot("01-the-world");
 

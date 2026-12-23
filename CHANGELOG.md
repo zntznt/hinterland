@@ -1,6 +1,12 @@
 # Hinterland: the design history (newest first)
 
 **Schema history:**
+- **one line, not two** (render only: no schema change, every fixture byte-identical).
+  84% of grid lines run exactly along a road and were drawn beside it as a second,
+  wobbling line. The grid is now ticks across the road, and has a line of its own only
+  where it leaves one. Rivers widen toward the sea and by the water they carry; since
+  schema 60 they had all been drawn at full width. Range names keep off summits and
+  coloured frontiers where there is room, and no name sits under the zoom buttons.
 - **the land comes first** (**schema 59 → 60, NOT byte-neutral: every world moves**, all
   30 fixtures are a declared regen. River features gain `bed_elev`; road and conduit
   geometry is now a real line of many points instead of two; bridges stand on the river).

@@ -368,48 +368,82 @@ const d3 = globalThis.d3;
       }
       return p;
     }
-    function rasterOf(buf) {
-      const cv = document.createElement("canvas"); cv.width = RELIEF_W; cv.height = RELIEF_H;
-      cv.getContext("2d").putImageData(new ImageData(buf, RELIEF_W, RELIEF_H), 0, 0);
-      return cv;
-    }
+    function rasterOf(w, h) { const cv = document.createElement("canvas"); cv.width = w; cv.height = h; return cv; }
+    function shadeInto(cv, y, rows, buf) { cv.getContext("2d").putImageData(new ImageData(buf, cv.width, rows), 0, y); return cv; }
     // Atlas: the lit land. Data: the lens colours with neutral relief over them
     // (hard-light, where flat ground is mid-grey and leaves the colour untouched,
     // so a cell on a plain matches its legend swatch exactly).
-    function paintBase(atlas, fillOf) {
-      const cv = document.getElementById("relief");
-      if (!cv || !HAS_CANVAS) return false;
-      const live = !!(cart && cart.R);
-      cv.style.display = live ? "" : "none";
-      if (!live) return false;
-      if (cv.width !== RELIEF_W) { cv.width = RELIEF_W; cv.height = RELIEF_H; }
-      const g = cv.getContext("2d"), k = RELIEF_W / WX;
-      cart.sea = cart.sea || rasterOf(shadeSea(cart.R, RELIEF_W, RELIEF_H));
-      g.globalCompositeOperation = "source-over"; g.globalAlpha = 1;
-      if (atlas) {
-        cart.land = cart.land || rasterOf(shadeRelief(cart.R, cart.sites, RELIEF_W, RELIEF_H, false));
-        g.drawImage(cart.land, 0, 0);
-      } else {
-        cart.grey = cart.grey || rasterOf(shadeRelief(cart.R, cart.sites, RELIEF_W, RELIEF_H, true));
+    // `T` is a shaded view of the world: { x, y, w, h, land | grey, sea }.
+    function composeBase(cv, T, atlas, fillOf) {
+      const shade = atlas ? T.land : T.grey, g = cv.getContext("2d"), k = shade.width / T.w;
+      if (cv.width !== shade.width || cv.height !== shade.height) { cv.width = shade.width; cv.height = shade.height; }
+      const world = () => g.setTransform(k, 0, 0, k, -T.x * k, -T.y * k), pixels = () => g.setTransform(1, 0, 0, 1, 0, 0);
+      if (atlas) g.drawImage(shade, 0, 0);
+      else {
         cart.cellP = cart.cellP || cart.cellD.map(d => new Path2D(d));
-        g.save(); g.scale(k, k); g.lineWidth = 1.6; g.lineJoin = "round";
+        world(); g.lineWidth = 1.6; g.lineJoin = "round";
         cart.cellP.forEach((p, i) => { g.fillStyle = g.strokeStyle = fillOf(i); g.fill(p); g.stroke(p); });
-        g.restore();
-        g.globalCompositeOperation = "hard-light"; g.globalAlpha = 0.44;
-        g.drawImage(cart.grey, 0, 0);
+        pixels(); g.globalCompositeOperation = "hard-light"; g.globalAlpha = 0.44;
+        g.drawImage(shade, 0, 0);
         g.globalCompositeOperation = "source-over"; g.globalAlpha = 1;
       }
       if (cart.waterD) {
-        g.save(); g.scale(k, k); g.clip(new Path2D(cart.waterD), "evenodd"); g.scale(1 / k, 1 / k);
-        g.drawImage(cart.sea, 0, 0); g.restore();
+        g.save(); world(); g.clip(new Path2D(cart.waterD), "evenodd"); pixels();
+        g.drawImage(T.sea, 0, 0); g.restore();
       }
+    }
+    function paintBase(atlas, fillOf) {
+      const cv = document.getElementById("relief"), zoom = document.getElementById("reliefZoom");
+      if (!cv || !HAS_CANVAS) return false;
+      const live = !!(cart && cart.R), kind = atlas ? "land" : "grey";
+      cv.style.display = live ? "" : "none"; zoom.style.display = "none";
+      if (!live) return false;
+      const T = cart.whole = cart.whole || { x: 0, y: 0, w: WX, h: WY };
+      T.sea = T.sea || shadeInto(rasterOf(RELIEF_W, RELIEF_H), 0, RELIEF_H, shadeSea(cart.R, cart.sites, RELIEF_W, RELIEF_H));
+      T[kind] = T[kind] || shadeInto(rasterOf(RELIEF_W, RELIEF_H), 0, RELIEF_H, shadeRelief(cart.R, cart.sites, RELIEF_W, RELIEF_H, !atlas));
+      composeBase(cv, T, atlas, fillOf);
+      sharpen(zoom, kind, atlas, fillOf);
       return true;
     }
-    // keep the raster under the vector map at any pan or zoom
+    // Zoomed past what the whole-map raster can carry, shade just the view at screen
+    // resolution. It is worked in short strips between frames and shown when whole,
+    // so a pan or zoom is never held up; any newer paint abandons the older one.
+    let _sharpen = 0;
+    function sharpen(cv, kind, atlas, fillOf) {
+      const job = ++_sharpen, C = cart, box = mapBox();
+      const show = () => { composeBase(cv, C.tile, atlas, fillOf); cv.style.display = ""; placeBase(); };
+      if (C.tile && C.tile[kind]) show(); // still true ground, even if the view has moved on
+      if (!box || !cam) return;
+      const x = Math.max(0, cam.x), y = Math.max(0, cam.y), w = Math.min(WX, cam.x + cam.w) - x, h = Math.min(WY, cam.y + cam.h) - y;
+      let k = box.width * (window.devicePixelRatio || 1) / cam.w;
+      if (k < 1.3 * RELIEF_W / WX) { C.tile = null; cv.style.display = "none"; return; }
+      k *= Math.min(1, Math.sqrt(2.4e6 / (w * h * k * k))); // ponytail: 2.4 Mpx a view; move to a worker if 4K screens want more
+      const OW = Math.round(w * k), OH = Math.round(h * OW / w), px = w / OW, rows = Math.max(8, Math.ceil(3e4 / OW));
+      let T = C.tile && ["x", "y", "w"].every((q, i) => Math.abs(C.tile[q] - [x, y, w][i]) < 1e-6) && C.tile.sea.width === OW ? C.tile : null;
+      if (T && T[kind]) return;
+      T = T ? { ...T } : { x, y, w, h: OH * px };
+      const shade = rasterOf(OW, OH), sea = T.sea ? null : rasterOf(OW, OH);
+      let at = 0;
+      const strip = () => {
+        if (job !== _sharpen || C !== cart) return;
+        const n = Math.min(rows, OH - at), V = { x, y: y + at * px, w, h: n * px };
+        shadeInto(shade, at, n, shadeRelief(C.R, C.sites, OW, n, !atlas, V));
+        if (sea) shadeInto(sea, at, n, shadeSea(C.R, C.sites, OW, n, V));
+        at += n;
+        if (at < OH) { setTimeout(strip, 0); return; }
+        T[kind] = shade; if (sea) T.sea = sea;
+        C.tile = T; show();
+      };
+      setTimeout(strip, 0);
+    }
+    // keep the rasters under the vector map at any pan or zoom
     function placeBase() {
-      const cv = document.getElementById("relief"); if (!cv || !cam) return;
-      cv.style.left = -100 * cam.x / cam.w + "%"; cv.style.top = -100 * cam.y / cam.h + "%";
-      cv.style.width = 100 * WX / cam.w + "%"; cv.style.height = 100 * WY / cam.h + "%";
+      if (!cam || !HAS_CANVAS) return;
+      for (const [id, T] of [["relief", cart && cart.whole], ["reliefZoom", cart && cart.tile]]) {
+        const cv = document.getElementById(id); if (!cv || !T) continue;
+        cv.style.left = 100 * (T.x - cam.x) / cam.w + "%"; cv.style.top = 100 * (T.y - cam.y) / cam.h + "%";
+        cv.style.width = 100 * T.w / cam.w + "%"; cv.style.height = 100 * T.h / cam.h + "%";
+      }
     }
     let _ruler = null;
     function textWidth(s, px, face) {
@@ -599,7 +633,9 @@ const d3 = globalThis.d3;
       if (atlas) model.ridges.forEach(R => parts.push(`<path class="ridge" d="${ctD(R.pts.map(flip))}" fill="none" stroke="none"/>`));
 
       // ---- marks ----
-      const place = ctPlacer([0, 0, WX, WY]);
+      // names keep inside the view when their mark does, so the frame never cuts one off
+      const place = ctPlacer([0, 0, WX, WY]), seen = zc < 1 ? [cam.x, cam.y, cam.x + cam.w, cam.y + cam.h] : null;
+      const seatAt = (x, y, r, w, h, below) => (seen && x > seen[0] && x < seen[2] && y > seen[1] && y < seen[3] && place.point(x, y, r, w, h, below, seen)) || place.point(x, y, r, w, h, below);
       const mark = (sym, kind, id, x, y, o) => {
         o = o || {}; const s = u * (o.size || 1);
         const ring = o.held && o.held !== "none" ? `<circle class="gatering" r="7.4" fill="none" stroke="${BLOC_COLORS[o.held]}" stroke-width="1.3"/>` : "";
@@ -617,7 +653,7 @@ const d3 = globalThis.d3;
       const FACE = { town: "'Alegreya Sans'", relief: "Marcellus" };
       const along = (cls, id, str, pts, px, track, dy, into) => {
         const caps = cls === "n-relief", face = caps ? FACE.relief : "Alegreya", w = (textWidth(caps ? str.toUpperCase() : str, px, face) + str.length * track) * u * 1.05;
-        const s = place.along(pts, w, px * u, caps ? 0.9 : 0.96); if (!s) return false;
+        const fit = caps ? 0.9 : 0.96, s = (seen && place.along(pts, w, px * u, fit, seen)) || place.along(pts, w, px * u, fit); if (!s) return false;
         into.push(`<defs><path id="${id}" d="${ctD(ctSmooth(ease(s), 2, false))}"/></defs><text class="${cls}" font-size="${(px * u).toFixed(2)}" letter-spacing="${(track * u).toFixed(2)}" stroke-width="${(2.4 * u).toFixed(2)}" dy="${(dy * u).toFixed(1)}"><textPath href="#${id}" startOffset="50%" text-anchor="middle">${esc(str)}</textPath></text>`);
         return true;
       };
@@ -718,14 +754,14 @@ const d3 = globalThis.d3;
       byRank.forEach(t => {
         const k = RANK[t.s.tier], px = SIZE[k], h = px * u, val = showVal ? String(cellValue(t.reg)) : "", vh = 12.5 * u;
         const w = textWidth(t.s.name, px, FACE.town) * u * (k < 2 ? 1.1 : 1.04);
-        const sit = (r) => place.point(t.x, t.y, r, w, h, showVal ? vh : 0);
+        const sit = (r) => seatAt(t.x, t.y, r, w, h, showVal ? vh : 0);
         let seat = (k < 3 || zc < 1) ? sit(t.r) : null;
         // the capital is always named: a step further out, or over the clutter if it must
         if (!seat && k === 0) seat = sit(t.r * 2) || sit(t.r * 3) || { x: t.x + (t.x > WX / 2 ? -1 : 1) * (t.r + h * 0.22), y: t.y + h * 0.12, anchor: t.x > WX / 2 ? "end" : "start" };
         if (seat) parts.push(textAt("placename n-" + CLS[k], t.s.name, seat, px));
         if (showVal) {
           const v = seat ? { x: seat.x, y: seat.y + vh * 0.98, anchor: seat.anchor }
-            : place.point(t.x, t.y, t.r, textWidth(val, 12.5, FACE.town) * u, vh, 0) || { x: t.x, y: t.y + t.r + vh, anchor: "middle" };
+            : seatAt(t.x, t.y, t.r, textWidth(val, 12.5, FACE.town) * u, vh, 0) || { x: t.x, y: t.y + t.r + vh, anchor: "middle" };
           parts.push(textAt("cellval", val, v, 12.5));
         }
       });
@@ -754,7 +790,7 @@ const d3 = globalThis.d3;
         const still = model.regions.filter(r => r.stillair === 1);
         if (still.length) names.push([model.stillName, still.reduce((a, r) => a + r.c[0], 0) / still.length, fy(still.reduce((a, r) => a + r.c[1], 0) / still.length), 14 * u, 12, "minor"]);
       }
-      names.forEach(([str, x, y, r, px, cls]) => { const seat = place.point(x, y, r, textWidth(str, px, FACE.town) * u * 1.04, px * u, 0); if (seat) parts.push(textAt("n-" + cls, str, seat, px)); });
+      names.forEach(([str, x, y, r, px, cls]) => { const seat = seatAt(x, y, r, textWidth(str, px, FACE.town) * u * 1.04, px * u, 0); if (seat) parts.push(textAt("n-" + cls, str, seat, px)); });
 
       // ---- what the reader has picked ----
       if (inspectId >= 0 && inspectId < model.regions.length)

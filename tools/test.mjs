@@ -13,7 +13,7 @@ import * as d3d from "d3-delaunay";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildRelief } from '../src/relief.mjs';
+import { buildRelief, shadeRelief } from '../src/relief.mjs';
 import { ctPlacer } from '../src/carto.mjs';
 
 const pool = createPool();
@@ -743,6 +743,12 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
     if (pk >= 1 && turns >= 20 && R.h.every(Number.isFinite))
       ok(`THE MOUNTAIN IS MASS: ${pk} peaks marked, and a smooth flank erodes into ${turns} spurs and gullies`);
     else fail(`mountains still a line: ${pk} peaks, ${turns} slope breaks along the flank`);
+    // a close view is shaded in strips; joined, they must be the picture shaded whole
+    const at = [{ x: 800, y: 560, biome: "moor" }], V = { x: 700, y: 520, w: 120, h: 60 };
+    const whole = shadeRelief(R, at, 120, 60, false, V), halves = [0, 30].flatMap(y => [...shadeRelief(R, at, 120, 30, false, { ...V, y: V.y + y, h: 30 })]);
+    let off = 0; for (let k = 0; k < whole.length; k++) off = Math.max(off, Math.abs(whole[k] - halves[k]));
+    if (off <= 1 && new Set(whole).size > 40) ok("the close view joins without seams: strips match the whole to the last grey level");
+    else fail(`the close view shows its strips: up to ${off} levels apart`);
     // labels: whatever the placer seats never overlaps
     const pl = ctPlacer([0, 0, 200, 200]), seats = [];
     for (let i = 0; i < 40; i++) { const x = (i * 37) % 200, y = (i * 53) % 200, s = pl.point(x, y, 2, 40, 10); if (s) { const x0 = s.anchor === "start" ? s.x : s.anchor === "end" ? s.x - 40 : s.x - 20; seats.push([x0, s.y - 7.8, x0 + 40, s.y + 2.2]); } }

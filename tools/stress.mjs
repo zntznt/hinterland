@@ -255,9 +255,14 @@ function validate(gj, tag) {
     const rp = new Map(ids.map(id => [id, id]));
     const rfind = (x) => { while (rp.get(x) !== x) { rp.set(x, rp.get(rp.get(x))); x = rp.get(x); } return x; };
     const CLS = new Set(["highway", "road", "track"]);
+    // v60: a road is the line it walks, so it must start at one town and end at the other
+    const at = new Map(regions.map(r => [r.properties.region_id, [r.properties.anchor_x, r.properties.anchor_y]]));
+    const near = (p, id) => Math.hypot(p[0] - at.get(id)[0], p[1] - at.get(id)[1]) < 0.02;
     for (const e of roads) {
       const p = e.properties;
-      if (e.geometry.type !== "LineString" || e.geometry.coordinates.length !== 2) return fail(`${tag}: bad road geometry`);
+      const W = e.geometry.coordinates;
+      if (e.geometry.type !== "LineString" || W.length < 2) return fail(`${tag}: bad road geometry`);
+      if (!near(W[0], p.from_region) || !near(W[W.length - 1], p.to_region)) return fail(`${tag}: road ${p.from_region}-${p.to_region} does not reach its towns`);
       if (!CLS.has(p.road_class)) return fail(`${tag}: bad road_class ${p.road_class}`);
       if (typeof p.traffic !== "number" || p.traffic < 0 || p.traffic > 100) return fail(`${tag}: bad traffic ${p.traffic}`);
       rp.set(rfind(p.from_region), rfind(p.to_region));
@@ -583,14 +588,15 @@ function validate(gj, tag) {
       for (let k = 0; k < chain.length; k++) {
         if (chain[k].river_pos !== k) return fail(`${tag}: river_pos not contiguous`);
         if (p.chain_regions[k] !== chain[k].region_id) return fail(`${tag}: chain_regions[${k}] != downstream order`);
-        if (k > 0 && chain[k].elevation >= chain[k - 1].elevation)
-          return fail(`${tag}: river flows uphill at pos ${k} (${chain[k - 1].elevation} -> ${chain[k].elevation})`);
+        // v60: the water's own height, not the mean height of the region it crosses
+        if (k > 0 && p.bed_elev[k] > p.bed_elev[k - 1])
+          return fail(`${tag}: river flows uphill at pos ${k} (${p.bed_elev[k - 1]} -> ${p.bed_elev[k]})`);
       }
       // exact recompute of the carriage from the exported columns
       const pre = chain.map(q => q.blight_load - q.downstream_blight);
       for (let k = 0; k < chain.length; k++) {
         let extra = 0;
-        for (let u = 0; u < k; u++) extra += pre[u] * 0.3 * Math.pow(0.75, k - u);
+        for (let u = 0; u < k; u++) extra += pre[u] * 0.15 * Math.pow(0.75, k - u);
         const fin = Math.max(0, Math.min(100, Math.round(pre[k] + extra)));
         if (chain[k].downstream_blight !== fin - pre[k])
           return fail(`${tag}: downstream_blight ${chain[k].downstream_blight} != recompute ${fin - pre[k]} at pos ${k}`);
@@ -637,11 +643,9 @@ function validate(gj, tag) {
     const seaPolys = seaFeats.map(sf => ({ outer: sf.geometry.coordinates[0], holes: sf.geometry.coordinates.slice(1) }));
     const inSeaPoly = (x, y) => seaPolys.some(S =>
       pointInRing(x, y, S.outer) && !S.holes.some(h => pointInRing(x, y, h)));
-    // Mirrors the engine's coastTouch. CSX is the elevation grid's cell width,
-    // WX / GN with GN = 96, so 1600/96; the engine counts a cell as coastal when
-    // any ring vertex lies within ~1.5 cells of the smooth sea contour, not only
-    // when the polygons actually overlap (the contour-coastline work in 5beea32).
-    const CSX = 1600 / 96;
+    // Mirrors the engine's coastTouch: a cell is coastal when any ring vertex lies
+    // within 25 units of the smooth sea contour, not only when the polygons
+    // actually overlap (the contour-coastline work in 5beea32).
     const contourSegs = [];
     for (const S of seaPolys) {
       for (let i = 0; i + 1 < S.outer.length; i++) contourSegs.push([S.outer[i], S.outer[i + 1]]);
@@ -669,7 +673,7 @@ function validate(gj, tag) {
             if (segInt(ring[a2], ring[a2 + 1], S.outer[b2], S.outer[b2 + 1])) return true;
       }
       if (!contourSegs.length) return false;
-      return Math.min(...ring.map(v => distToContour(v[0], v[1]))) < CSX * 1.5;
+      return Math.min(...ring.map(v => distToContour(v[0], v[1]))) < 25;
     };
     // M1: sea polygons are well-formed — every ring closed, islands counted
     for (const sf of seaFeats) {
@@ -765,8 +769,9 @@ function validate(gj, tag) {
       const host = regById.get(p.region_id);
       if (!host || host.on_river !== 1 || host.river_id !== p.river_id) return fail(`${tag}: bridge off its river`);
       if (host.has_bridge !== 1) return fail(`${tag}: bridge region not flagged`);
-      const a = anchor.get(p.region_id);
-      if (b.geometry.coordinates[0] !== a[0] || b.geometry.coordinates[1] !== a[1]) return fail(`${tag}: bridge point != anchor`);
+      // v60: a bridge stands on the water, not in the market square
+      const [bx, by] = b.geometry.coordinates;
+      if (!riversOf(gj).find(r => r.properties.river_id === p.river_id).geometry.coordinates.some(q => Math.hypot(q[0] - bx, q[1] - by) < 0.02)) return fail(`${tag}: bridge off the water`);
       const t = settles.find(st => st.properties.region_id === p.region_id);
       if (p.bridge_name !== t.properties.name + " Bridge") return fail(`${tag}: bridge_name mismatch`);
       perRiver[p.river_id] = (perRiver[p.river_id] || 0) + 1;
@@ -1021,10 +1026,12 @@ function validate(gj, tag) {
       const spF = gj.features.filter(f => f.properties.kind === "skyport");
       const lanes = gj.features.filter(f => f.properties.kind === "skylane");
       const KSexp = n >= 40 ? 4 : n >= 16 ? 3 : 2;
-      if (spF.length < 1 || spF.length > KSexp) return fail(`${tag}: skyport count ${spF.length} (cap ${KSexp})`);
+      // L1: a seat on stilled ground charters no skyway at all (rare: 1 in 320 worlds)
+      const stilledSeat = P.find(r => r.is_capital_region === 1).stillair === 1;
+      if ((spF.length < 1) !== stilledSeat || spF.length > KSexp) return fail(`${tag}: skyport count ${spF.length} (cap ${KSexp})`);
       const capId = P.find(r => r.is_capital_region === 1).region_id;
       const spIds = new Set(spF.map(f => f.properties.region_id));
-      if (!spIds.has(capId)) return fail(`${tag}: the seat has no aerie`);
+      if (!stilledSeat && !spIds.has(capId)) return fail(`${tag}: the seat has no aerie`);
       if (lanes.length !== spF.length * (spF.length - 1) / 2)
         return fail(`${tag}: skylane count ${lanes.length} != C(${spF.length},2)`);
       const provPorts = ((gj.hinterland.skyway || {}).ports || []).slice().sort((a, b) => a - b);
@@ -1319,7 +1326,7 @@ function validate(gj, tag) {
   const find = (x) => { while (parentUF.get(x) !== x) { parentUF.set(x, parentUF.get(parentUF.get(x))); x = parentUF.get(x); } return x; };
   for (const e of edges) {
     const p = e.properties;
-    if (e.geometry.type !== "LineString" || e.geometry.coordinates.length !== 2) return fail(`${tag}: bad conduit geometry`);
+    if (e.geometry.type !== "LineString" || e.geometry.coordinates.length < 2) return fail(`${tag}: bad conduit geometry`);
     if (!["trunk", "branch"].includes(p.edge_class)) return fail(`${tag}: bad edge_class`);
     if (!onIds.has(p.from_region) || !onIds.has(p.to_region)) return fail(`${tag}: conduit endpoint off-grid`);
     parentUF.set(find(p.from_region), find(p.to_region));
@@ -1505,9 +1512,11 @@ console.log("# Phase 2 acceptance: legacy mode, emergent mode, resource curse, s
 // should often be below-median wealth (ore does not buy prosperity).
 {
   let cursed = 0, rich = 0, quadrant = 0, total = 0, seedsWithCurse = 0;
-  const N = 18; // trimmed from 30: tail of a ~480-world run — cumulative jsdom weight under the organic render
+  // v60: 18 -> 72, engine only. Over 160 worlds the old and new engines read alike
+  // (27% and 29% of ore country, 76 and 79 worlds), so 18 was too few to hold a rate near half
+  const N = 72;
   for (let i = 0; i < N; i++) {
-    const g = (await gen(`#seed=curse${i}&regions=24&relax=2&bias=80`)).gj;
+    const g = (await genEngine(`#seed=curse${i}&regions=24&relax=2&bias=80`)).gj;
     const ws = col(g, "wealth"), es = col(g, "aetherstone_endowment");
     const mw = median(ws);
     let any = false;

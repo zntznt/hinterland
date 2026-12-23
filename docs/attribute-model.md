@@ -229,9 +229,11 @@ Crown/Temple/magnate reach fields                -> dominant_bloc
 ```
 
 **Canonical generation order (the DAG, run as ONE bounded forward pass):**
-seed → town sites (Voronoi/Lloyd, for spacing only) → geology (endowment, elevation,
-ruggedness) → territory (each town claims ground by travel cost; this sets the region
-outlines and who neighbours whom) → water, biome, relics →
+seed → rough town sites (Voronoi/Lloyd, for spacing only) → the land (ranges, passes,
+heights on one 10-unit grid) → water (sea, drainage, valleys, lakes) → towns take their
+ground (banks, harbours, low and level) → territory (each town claims ground by travel
+cost; this sets the region outlines and who neighbours whom) → rivers, bridges and roads
+over that land → biome, relics →
 settlement skeleton (tiers, population) → capital resolution → centrality →
 aetherworks siting → value_retention → wealth → grid → arcane services → blight →
 health → relational columns. No unbounded fixed-point loops: any feedback is

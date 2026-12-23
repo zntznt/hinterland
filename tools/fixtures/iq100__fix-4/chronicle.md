@@ -6,120 +6,118 @@
 
 What follows concerns 12 regions and the capital that counts them, Rushold, so with the wind out of the southeast, almost everything here follows from where the aetherstone lies and where the ground will take a road.
 
-At the founding the spread ran 2950 to 12506, and nobody set it. Centuries of it across 12 regions: good land paid, trade drew, and growth went to whatever was already growing.
+At the founding the spread ran 2792 to 9116, and nobody set it. Centuries of it across 12 regions: good land paid, trade drew, and growth went to whatever was already growing.
 
-Rushold holds the aetherworks and the whole of the grid that draws on them. The Temple holds sacred ground at Delle (by Drolvek Diggings), out where the aetherstone lies and the capital's authority is weak.
+Rushold holds the aetherworks and the whole of the grid that draws on them. The Temple holds sacred ground at Delle (by Nathbeck), out where the aetherstone lies and the capital's authority is weak.
 
-The ledgers looked at all 12 regions and found no route worth an aerie: every load in these 12 regions moves at the pace of the worst stretch of its road.
+Between Nathbeck and Rushold the Foxenbrack Lane carries what will pay the lift: the Foxenbrack was cut where the walk is worst and the cargo richest, which is the same place twice.
 
-Thulvek Teeth and Murgek Teeth divide the realm, crossed only at Skarruk Stair. The wall does not care who is behind it, and 3 regions are.
+Thulvek Teeth and Murgek Teeth divide the realm, crossed only at Skarruk Gap. The wall does not care who is behind it, and 2 regions are.
 
-The sea lies to the north and east, and the charts call it Wick Expanse and Gord Reach, and the outward trade of the realm goes through Rushold Harbor and pays there.
+The sea lies to the north and east, and the charts call it Wick Expanse and Gord Reach, and the outward trade of the realm goes through Resdere Reach Harbor (which drinks the river last and ships it first) and pays there.
 
-The Glenmook Rill falls from Coldbeck and crosses 2 regions on its way out, so the towns drink from it in order, so Coldbeck gets it clean and Asteaderen at the mouth gets whatever every town and aetherworks above has put in it.
+The Glenmook Brook falls from Nathbeck and crosses 5 regions on its way out, so the towns drink from it in order, so Nathbeck gets it clean and Resdere Reach at the mouth gets whatever every town and aetherworks above has put in it.
 
-The old world is still here: the delve called Dovruk gapes in the old workings by Drolvek Diggings, the tomb of Kyrivalene keeps its silence in the barrens by Comfre Fell and the delve called Vornhek gapes in the old workings by Nether Gnathok, so delvers work the Dunhold road every season because it pays when nothing else does, not all of them come back, and what they carry out is sold off the books.
+The old world is still here: the delve called Dovruk gapes in the old workings by Nathbeck, the tomb of Caelune keeps its silence in the barrens by Drokport and the delve called Brolvek gapes in the old workings by Dunhold-on-Glenmook, so delvers work the Dunhold-on-Glenmook road every season because it pays when nothing else does, not all of them come back, and what they carry out is sold off the books.
 
-Ysethe Refuge stands above Nether Gnathok on ground no authority granted; Ysethe Refuge heals anyone who climbs to it and asks nothing, the census never climbs that far, and the people it shelters go uncounted.
+Ysethe Refuge stands above Harnweld on ground no authority granted; Ysethe Refuge heals anyone who climbs to it and asks nothing, the census never climbs that far, and the people it shelters go uncounted.
 
-Apostates keep Comfre Fell Tower and Coldbeck Tower, past the last wire and the last constabulary, so what those 2 towers offer is what the wire refuses to deliver, which is why three different authorities have three different words for it.
+Ferk Camp by Glasteate were built by the people who use them and licensed by nobody. It is dangerous, untaxed and open to anyone, which is why the realm's 12 regions have exactly one.
 
-There are spans at Coldbeck Bridge and Asteaderen Bridge and nowhere else, though a span is a queue that cannot go around, and there are 2 queues.
+An apostate keeps Brakketh Tower, past the last wire and the last constabulary, so they sell in the darkness what the grid across 12 regions will not carry, and the Temple calls it heresy, the magnates call it competition, and the people it heals call it the only healer who ever came.
+
+There are spans at Sedgemook Bridge and Dunhold-on-Glenmook Bridge and nowhere else, though a span is a queue that cannot go around, and there are 2 queues.
 
 ## The Years
 
-The run divides into 4 ages, named from the record itself: **the Quiet Years** (1000–1000), when the shape of the realm sat still, **the Emptying** (1025–1075), when the distance grew, **the Restoration** (1100–1125), when the spread opened out and **the Ordinary Age** (1150–1250), when the distance shrank. Nobody in the 12 regions was told they were living in any of them.
+The run divides into 3 ages, named from the record itself: **the Age of the Gates** (1000–1050), when what separated the top from the middle grew, **the Age of Tariffs** (1075–1100), when the distance stayed put and **the Still Years** (1125–1250), when the spread closed up. Nobody in the 12 regions was told they were living in any of them.
 
-**Year 1025.** A quarrel between the Corvine League and the Metropole became the ruin of Rushold. And the cargoes stopped coming, and the coast that had rivalled Rushold went bust in a single year. The second fortune at Rushold was made on trade and unmade the same way.
+**Year 1025.** A quarrel between the Corvine League and the Metropole became the ruin of Resdere Reach. And the cargoes stopped coming, and the coast that had rivalled Rushold went bust in a single year. The second fortune at Resdere Reach was made on trade and unmade the same way.
 
-**Year 1025.** There was no living to be had on the ground called Comfre Fell, and the year proved it, and Comfre Fell is a name on a map and was never anything else.
+**Year 1025.** There was no living to be had on the ground called Brakketh, and the year proved it, and Brakketh is a name on a map and was never anything else.
 
-**Year 1025.** The ground at Nether Gnathok was named before anyone asked whether it would hold a life. And the survey that placed Nether Gnathok read the water and the road and did not read the ground.
+**Year 1025.** The ground at Drokport was named before anyone asked whether it would hold a life. And the survey that placed Drokport read the water and the road and did not read the ground.
 
-**Year 1025.** The magnates took the gate at Rushold: nothing about the crossing at Rushold changed except who collected at it. Gates are the cheapest thing in the realm to take and the dearest to be under, at Rushold as anywhere.
+**Year 1025.** The streams above Rushold were down to stones by 1025. And the poorest ground at Rushold was the first to be given up. Two dry years is not a disaster in Rushold's ledgers and is one at Rushold. The scribes titled the dry page the Drought of 1025.
 
-**Year 1025.** Drolvek Diggings watched its ground go pale and then go hard, and the fields nearest the channels held, and everything past them at Drolvek Diggings did not. The herds around Drolvek Diggings were sold at whatever was offered. The Drought of 1025 is what the dry page is headed.
+**Year 1050.** A find at Rushold in 1050 changed what the ground was worth, so people came back to ground at Rushold they had been leaving. The road to Rushold was repaired inside a year, which fifty years of petitions had not managed; the entry is the Rushold Find, filed under fortune.
 
-**Year 1050.** Rushold came into a piece of luck in 1050, and Rushold stopped being a place people left. Nothing about Rushold had changed except what was known about it, so the Rushold Find is the heading and the contents are left vague.
+**Year 1075.** The succession of 1075 was decided by force and recorded as a succession. The gates went unwatched for as long as it lasted, and the rivals of Rushold noticed. What Kelmook took was an office, and the office had already been settled.
 
-**Year 1075.** Nothing was settled when the Sovereign died, least of all the throne: what settled it was not law, and Kelmook is who it settled on. What Kelmook inherits across 12 regions is a ledger, and it did not move.
+**Year 1075.** The First Magnate died in 1075 with two claims outstanding: the register at Rushold names the survivor and not the dispute. The title at Rushold changed to Brolt and the arrangement did not.
 
-**Year 1075.** The First Magnate died without settling who came next. The quarrel was settled the way quarrels over the chair are settled, and Brolt settled it. The 12 regions kept paying through it, to Brolt instead.
+**Year 1075.** The sea rose against Rushold in 1075. What Rushold lost was a season, and a season is what most of it lives on. Nothing was rebuilt at Rushold that did not earn its rebuilding, so the clerks wrote the Great Storm of 1075 and the survivors agreed with them.
 
-**Year 1075.** The sea came at Rushold for three days without stopping; the exposure that makes Rushold a harbour is the exposure that cost it the season. The quay at Rushold held because the quay had money spent on it, so the Great Storm of 1075 is the name the survivors gave the year.
+**Year 1100.** The seam under Rushold ran out and took the yards with it; Rushold kept its wires and lost its wages. What Rushold was built for lasted one lode.
 
-**Year 1100.** The Vantic Crown took Rushold Harbor by charter in 1100: Rushold grew richer than it had ever been. Rushold still lists Rushold and no longer counts what it makes.
+**Year 1100.** The sanctioned site by Nathbeck failed, and what it held did not stay held, so the Temple calls it a test, the survivors did not, and the blight around Nathbeck has not faded. The people who lived nearest Nathbeck are the ones the record has least of.
 
-**Year 1100.** The last shift at the Rushold aetherworks clocked out and did not come back. And the lumen tanks at Rushold went cold within the month. The wire into Rushold was never taken up and never used again.
+**Year 1100.** Nathbeck broke the constabulary line and kept the town. No gate at Nathbeck has charged anyone since. Nathbeck was free and hungry in the same year, and the record does not resolve that. And the people keep the date as the Nathbeck Rising.
 
-**Year 1100.** The crossing at Rushold belonged to the Crown by the end of the year: no blood is recorded, the claim was made on paper, and the tariff at Rushold kept it. The crossing at Rushold cost nothing to build and pays forever.
+**Year 1125.** The succession of 1125 was uneventful, and Haine is the name it produced; what changed at Rushold was a name at the head of the page. The Hierarch changes and the arrangement does not, and Haine inherits it entire.
 
-**Year 1100.** Somebody set up at Coldbeck where the grid had never come; the writ that would have stopped it does not reach Coldbeck, which is why it was raised there. The charter forbidding it does not reach as far as Coldbeck.
+**Year 1125.** The water came at Rushold out of a clear autumn; Rushold took the worst of it, as the exposed shore always does. The fleet at Rushold was insured and the crews were not: the Great Storm of 1125 is the name that stuck.
 
-**Year 1100.** The buried power near Drolvek Diggings turned over in its sleep; the Temple's version and the survivors' version of Drolvek Diggings agree on nothing but the scar. The seal on the Drolvek Diggings site is the whole of the response.
+**Year 1125.** What turned up at Resdere Reach was worth more than the year it turned up in. What was found at Resdere Reach outvalued everything built there. Nothing about Resdere Reach had changed except what was known about it. And the clerks called it the Resdere Reach Find without saying what it was.
 
-**Year 1100.** Drolvek Diggings rose in 1100 and was not put down, so what Drolvek Diggings makes stays at Drolvek Diggings. The skilled workers followed the money out of Drolvek Diggings and the free town starved, which is the other thing that happens. The people keep the date as the Drolvek Diggings Rising.
+**Year 1125.** Fever ran through Nathbeck, and the dead at Nathbeck were counted where they could be counted. Those who could leave Nathbeck left, in the order their savings allowed, and the roads named it the Ash Fever of 1125.
 
-**Year 1125.** The censer passed to Haine in 1125, exactly as the charter said it would: that is rare enough in this record to be worth the ink, and Haine held the censer for the rest of the reign. The 12 regions were told afterwards that Haine held it.
+**Year 1150.** The charter over Resdere Reach Harbor was purchased rather than imposed: Resdere Reach was built up faster by the Vantic Crown than Rushold had managed in a century. Nothing at Resdere Reach was seized, which is what makes it difficult to complain about.
 
-**Year 1125.** The sea rose against Rushold in 1125. The Rushold defences were built to the standard the ledgers would pay for. The fleet at Rushold was insured and the crews were not, and it is entered as the Great Storm of 1125 and dated to the equinox.
+**Year 1150.** The yards at Rushold were lit in 1150: everything Rushold got, it got because the ore was worth it. Nothing was asked of Rushold and nothing was offered to it either.
 
-**Year 1125.** In 1125 the luck at Rushold turned, and turned upward, so the wagons went to Rushold before the assessors did, which is the only order that helps. What was found at Rushold was worth more than everything anyone had built there, so the clerks called it the Rushold Find without saying what it was.
+**Year 1150.** The First Magnate died and the charter answered the question. That is rare enough in this record to be worth the ink, and Vralvek held the chair for the rest of the reign. Across 12 regions the only thing that changed was a name, and the name is Vralvek.
 
-**Year 1150.** Rushold was where the next aetherworks were built, so the lumen came online that year, and Rushold doubled before the next census could count it. Rushold was worth wiring the moment it was worth taking from.
+**Year 1150.** Rushold had no rain worth the name for two years. And the channels at Rushold carried what there was to whoever owned them. What Rushold lost was the margin it had never been allowed to build, and the Drought of 1150 is what the dry page is headed.
 
-**Year 1150.** Vralvek came to the chair by the ordinary route; what changed at Rushold was a name at the head of the page. Nothing about the arrangement over 12 regions turned on whether the name was Vralvek.
+**Year 1150.** The fold under Harnweld moved for the first time in living memory: the survey had said what the ground under Harnweld would do. What the ground did at Harnweld it had done before the realm was surveyed. The year is filed as the Harnweld Quake.
 
-**Year 1150.** The magnates arrived at Rushold with a document and left with a gate: a gate is a quay, a span or a pass, and whoever holds one holds a line of people who cannot go around Rushold. One more of the realm's 12 regions now pays to leave itself.
+**Year 1150.** Plague took Dunhold-on-Glenmook. And the healers at Dunhold-on-Glenmook counted what they could and stopped counting. The ground around Dunhold-on-Glenmook was fouled by a decision, and the fever was not, so the clerks called it the Ash Fever of 1150 because the year needed a name.
 
-**Year 1150.** Oxenholt Cove went two seasons without water, so the channels at Oxenholt Cove carried what there was to whoever owned them. The grain price at Oxenholt Cove doubled and the wage did not: the Drought of 1150 is the entry, and it is a short one.
+**Year 1150.** In 1150 the capital gave way and passed a Tariff Amnesty. The gates still stand, but their fees are capped by decree out of Rushold. The 12 regions had asked for it before it was cheap to grant.
 
-**Year 1150.** The country under Nether Gnathok moved without warning, and the survey had marked the ground under Nether Gnathok and the building went on regardless. The masons at Nether Gnathok had said which streets would go and had not been asked twice. The entry at Rushold reads the Nether Gnathok Quake and runs three lines.
+**Year 1175.** Rushold was where two claims came to blows. The Crown and the magnates did the fighting, and Rushold did the dying. The capital came out of it a third smaller and a quarter poorer, and the constabulary arrived after the blood and stayed: the scribes titled the page the War of 1175.
 
-**Year 1150.** The sickness reached Sedgemook and stayed, and the dead at Sedgemook were counted where they could be counted. The blight at Sedgemook was decades old and nobody had been charged for it, and the year is entered as the Blacklung of 1150.
+**Year 1175.** Resdere Reach lost its low ground to the river. And the Resdere Reach wharves were rebuilt at public cost and the houses were not. The survey had the Resdere Reach floodline on it and the leases ignored it. And it is entered as the Resdere Reach Flood.
 
-**Year 1150.** The Crown Granary was passed at Rushold in 1150. The fat years are taxed at Rushold to buy bread for the lean ones. It was not passed because it was right, it was passed because the harm across 12 regions had grown more expensive than the remedy.
+**Year 1200.** There was a funeral, and then Calden held the throne: the peaceful ones are the short entries, and Calden got a short entry. What a Sovereign inherits is a ledger, and the ledger at Rushold did not change hands with Calden.
 
-**Year 1175.** Rushold became the ground two powers met on: the Crown and the magnates met at Rushold, which had no part in the quarrel. The capital came out of it a third smaller and a quarter poorer, and the constabulary arrived after the blood and stayed, so the page at Rushold is headed the Rushold War.
+**Year 1200.** In 1200 the fighting stopped and the writing started, at Rushold, so the Crown wrote them: the magnates ceded nothing but their claim and kept their ledger, which held little. What the Crown took at Rushold it had already won; the fair copy is titled the Peace of Rushold.
 
-**Year 1200.** The Sovereign died in 1200, and the transfer of the throne took a fortnight. And no gate changed hands over it, which the clerks at Rushold noted as unusual. The title at Rushold changed to Calden and the arrangement did not.
+**Year 1200.** The storm found Rushold first, as the storms do; the Rushold defences were built to the standard the ledgers would pay for. The exposure that makes a harbour is the exposure that empties it, at Rushold as everywhere. The clerks entered it as the Great Storm of 1200.
 
-**Year 1200.** Rushold was chosen for the table because the fighting had stopped there, and the magnates ceded a gate and paid 3 in tribute out of their ledger: the terms the Crown came for. What the Crown took at Rushold it had already won; the fair copy is titled the Peace of Rushold.
+**Year 1225.** The water came up at Resdere Reach in 1225 and did not stop at the wharves: the fields, the founding wharves, whatever stood in the way at Resdere Reach. What stood high at Resdere Reach stood dry, and what stood high was not where most people lived. And it is filed as the Resdere Reach Flood, with the count left blank.
 
-**Year 1200.** Rushold was under weather for three days and under water for one; Rushold took the worst of it, as the exposed shore always does. What Rushold lost was a season, and a season is what it lives on; the Great Storm of 1200 is the name that stuck.
+**Year 1225.** The folding under Harnweld slipped. And the pass above Harnweld was days clearing, and the tariff on it was collected throughout. The masons at Harnweld had said which streets would go and had not been asked twice, so it is filed as the Harnweld Quake, under weather, which is wrong.
 
-**Year 1225.** What the magnates wanted at Rushold was the crossing, and the magnates got it, and the tariff post at Rushold went up before the claim was answered. Nobody who crosses at Rushold was asked, and nobody has a second road.
+**Year 1250.** The fold beneath Harnweld released what it had been holding. Nothing about it was a surprise to anyone who had read the survey of Harnweld. The pass above Harnweld was the cheap route, and it was days before it was a route again. The copy at Rushold heads it the Harnweld Quake.
 
-**Year 1225.** The fold beneath Nether Gnathok released what it had been holding; the pass above Nether Gnathok closed, and with it the only route that did not pay a tariff. The rebuilding at Nether Gnathok used the same ground and the same mortar, so the Nether Gnathok Quake is the entry, and it does not mention the ground.
+**Year 1250.** The roads bent, and they bent toward Nathbeck; coin arrives at Nathbeck on foot when it arrives at all, and that year it arrived. The coin came on foot, one pilgrim at a time, and Nathbeck counted every step of it. It stands in the Temple register as the Rise of Nathbeck.
 
-**Year 1250.** The ground moved under Nether Gnathok, where the wall's own folding runs closest to the surface, and the well shafts at Nether Gnathok closed and the water came up brown for a year. The fold runs the length of these 12 regions and Nether Gnathok sits on it. And the Nether Gnathok Quake is the entry, and the entry is short.
-
-**Year 1250.** The god remembered Drolvek Diggings, or the pilgrims did; the coin arrived on foot, one pilgrim at a time, and Drolvek Diggings counted it as a blessing. The innkeepers at Drolvek Diggings did better out of it than the priests did. The Temple keeps the year as the Rise of Drolvek Diggings.
-
-The years wrote on the map, and what they wrote is Drolvek Diggings the Famished, Rushold the Gilded, Comfre Fell the Hollow, Oxenholt Cove the Steadfast, Sedgemook the Ashen, Quillby the Open, Coldbeck the Shadowed, Glasteate the Open, Dunhold the Shadowed and Nether Gnathok the Hollow, and 10 names given from below, and every one of them still in use.
+The years wrote on the map, and what they wrote is Nathbeck the Famished, Rushold the Kindled, Brakketh the Hollow, Sedgemook the Open, Drokport the Hollow and Dunhold-on-Glenmook the Ashen, and 6 names given from below, and every one of them still in use.
 
 ## The State of the Realm, Year 1250
 
-9 stayed put and 1 did not survive the years, out of 10 settled regions. Nobody struck those 2 deadholds from the survey, and the traffic simply stopped.
+8 stayed put, 1 went down and 2 went under, out of 11 settled regions. Nobody struck the one deadhold from the Rushold survey, and the traffic simply stopped.
 
-What the years emptied comes to 2 holdings.
+What the years emptied comes to 1 holding.
 
-Ground written off was taken up again at Comfre Fell, so nobody returned to it out of sentiment, and the name on the Rushold charts shows it.
+Ground written off was taken up again at Brakketh, so nobody returned to it out of sentiment, and the name on the Rushold charts shows it.
 
-What the three powers hold is 7, 2 and 0, though 2 answer to nobody and 1 answer to more than one, which are different problems.
+What the three powers hold is 7, 3 and 0, though 1 answers to nobody and 1 answer to more than one, which are different problems.
 
-The 4 gates are held 1 Crown, 0 Temple, 1 magnate. Not one of the 4 gates was chosen by the people who pay at it.
+The 4 gates are held 2 Crown, 2 Temple, 0 magnate. A levy at a gate is not a price, because a price implies a choice, and the 4 offer none.
 
-The Crown came out of the years with the deepest ledger, and the loop is closed: gates pay for gates, and the Crown and the magnates are the pair the capital watches.
+The Crown came out of the years with the deepest ledger, and the loop is closed: gates pay for gates, and the Crown and the Temple are the pair the capital watches.
 
-Within every town there are two peoples: 3.6 in every hundred hold 38.5 coins in every hundred, so a regional map sees towns and not rows, and misses 48 parts in a hundred of the spread doing so.
+Within every town there are two peoples: 3.5 in every hundred hold 26.7 coins in every hundred, so a regional map sees towns and not rows, and misses 56 parts in a hundred of the spread doing so.
 
-2 settlements end the years exactly as dark as they began. The line was drawn in Rushold and fell where it fell, with 2 on the wrong side.
+1 settlements end the years exactly as dark as they began. The line was drawn in Rushold and fell where it fell, with 1 on the wrong side.
 
 ## What the Record Shows
 
-What the survey of 12 regions supports, and nothing beyond it. Quiet growth: nothing redistributed, the gap holding at 0.30 then 0.30, and the poorest tenth still rose, and so few of the worlds these rules can roll come out under 0.30. 1100 carried the rising, and what followed was better. The record divides into ages: the Quiet Years (1000–1000, gini 0.34 → 0.34), the Emptying (1025–1075, gini 0.30 → 0.36), the Restoration (1100–1125, gini 0.45 → 0.50), the Ordinary Age (1150–1250, gini 0.48 → 0.32); the same 10 epochs, grouped by where the curve bent. The ratio of the poorest fifth's blight to the richest fifth's is 0.6×. The poison did not settle on the poor across these 12 regions: the wealthy end breathes more of it. Over the region adjacency, wealth returns Moran's I 0.314 and blight -0.162, and so some of that is guaranteed by construction, since the terrain is laid down with smoothing kernels and neighbours resemble each other before any economy runs (p 0.005 / 0.400, 199 permutations). The shadow of the Thulvek is worth 25% of a median settlement's earnings, and so the Thulvek was there before the capital chose its site. Asteaderen stands at the river mouth and takes 6 points of other towns' poison with the water. The land set Asteaderen last in that order before anyone built anything. 9 of 12 regions pay to pass ground held by a party they never selected: 1 of 3 crossings have fallen past their upkeep, which raises what the passage costs again. The Thulvek takes the rain: 58 on the windward side, 46 in the lee. And a 58-to-46 split in the rain is upstream of every settlement decision that followed. The towns fall into a rank-size hierarchy, and the big-town tail runs at slope α 0.95. Primacy 1.9× and fit 0.95: the regularity was decreed at the founding, the steepness was not. The empire took 1 coast is by contract, which is cheaper than taking coast is by force. The Vantic Crown books 50% of what comes out, and the ground keeps the rest and the ruin.
+What the survey of 12 regions supports, and nothing beyond it. The gap held, 0.29 to 0.26, while the bottom of the realm gave way, and so few of the worlds these rules can roll come out under 0.26. 1100 carried the rising, and what followed was better. The record divides into ages: the Age of the Gates (1000–1050, gini 0.30 → 0.33), the Age of Tariffs (1075–1100, gini 0.32 → 0.34), the Still Years (1125–1250, gini 0.34 → 0.26); the same 10 epochs, grouped by where the curve bent. Sorted by wealth, the towns give a blight ratio of 1.8×, poorest fifth to richest. Nobody sited an aetherworks to reach 1.8×; the ratio is what the siting rule produced. Over the region adjacency, wealth returns Moran's I 0.268 and blight -0.031, and so some of that is guaranteed by construction, since the terrain is laid down with smoothing kernels and neighbours resemble each other before any economy runs (p 0.015 / 0.355, 199 permutations). Sedgemook stands at the river mouth and takes 20 points of other towns' poison with the water. The land set Sedgemook last in that order before anyone built anything. 10 of 12 regions pay to pass ground held by a party they never selected: 4 of 4 crossings have fallen past their upkeep, which raises what the passage costs again. The Thulvek takes the rain: 63 on the windward side, 42 in the lee. And a 63-to-42 split in the rain is upstream of every settlement decision that followed. The towns fall into a rank-size hierarchy, and the big-town tail runs at slope α 0.78. Primacy 1.0× and fit 0.81: the regularity was decreed at the founding, the steepness was not. The empire took 1 coast is by contract, which is cheaper than taking coast is by force. The Vantic Crown books 50% of what comes out, and the ground keeps the rest and the ruin.
 
-None of this was painted: it fell out of where the ore lay, where the wall stood, which way the water ran, and what the ledgers said would pay, and every one of these 27 figures recomputes from the exported columns.
+None of this was painted: it fell out of where the ore lay, where the wall stood, which way the water ran, and what the ledgers said would pay, and every one of these 26 figures recomputes from the exported columns.
 
-*Rushold did not become more equal and did become less poor at the bottom: the founding spread of thirty in the hundred reads thirty now. The poorest tenth reads better partly because two of the settlements that would have sat in it were abandoned, so the realm is poorer at the close than at the founding by thirteen parts in the hundred. That is what these ten regions did, and this record makes no claim about any other realm.*
+*The record closes on the same shape and a lower floor across eleven regions: the founding spread of twenty-nine in the hundred reads twenty-six now. Eight of the eleven regions are poorer at the close than at the founding, so the realm is poorer at the close than at the founding by fifteen parts in the hundred. That is what these eleven regions did, and this record makes no claim about any other realm.*

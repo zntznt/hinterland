@@ -1,6 +1,44 @@
 # Hinterland: the design history (newest first)
 
 **Schema history:**
+- **the land comes first** (**schema 59 → 60, NOT byte-neutral: every world moves**, all
+  30 fixtures are a declared regen. River features gain `bed_elev`; road and conduit
+  geometry is now a real line of many points instead of two; bridges stand on the river).
+  *Why.* There were two terrains. The engine had a coarse, smooth one, and the preview
+  drew its own hills on top; rivers, roads and towns were settled on the graph of region
+  centres before either existed. Nothing on the map had any bearing on the ground.
+  *The land.* One 10-unit grid of heights. The sea floods it, every drop drains downhill
+  over it (priority flood), the rivers wear their valleys into it, and the broadest
+  hollows hold a lake. The preview shades that same grid and only adds what is finer.
+  *What stands on it.* Towns take the best ground near their site: a bank, a harbour, a
+  meeting of rivers, low and level. Named rivers are the biggest stems of the drainage;
+  the rest are drawn as brooks. Passes sit at the lowest saddles of their crest. Every
+  pair of neighbours is joined by the easiest walk over the land, that walk is the road,
+  and travel costs are read off it (`going`, and wall, pass, ford or barge).
+  *Measured* (old → new): ground around a town that is lower than the town 52% → 24%;
+  towns on a named river 8% → 28%; road climb against the straight line 105% → 88%; rise
+  against fall along a river 15% → under 1%; drawn slopes that agree with the engine's
+  84% → 93%.
+  *Two old bugs died with the old order.* River flow summed rainfall before there was
+  any, so it was never a number, no river was ever navigable, and river kinds fell back
+  to counting regions. And a lake could never form.
+  *One constant moved.* Half again as many regions now drink from a river, which doubled
+  the poison carried downstream and took plagues from 1.8 a world to 3.2. `RIVER_CARRY`
+  is halved (0.3 → 0.15), and plagues read 2.1. Wars, revolts, calamities, retention
+  (1.10), off-grid sickness (1.9x) and the resource curse (27% → 31%) hold across
+  160-world sweeps.
+  *What did move, and is left in.* Better sites keep their people (empty regions 4.7 → 3.6
+  a world) and easier roads carry the grid further, so less of a realm ends up off it:
+  13% → 8% on average at the close, 43% → 35% at the founding. A bridge town still beats its bridgeless river peers,
+  but in 65% of worlds instead of 83%: the peers are on the banks now too. Worlds where
+  the blight clearly lands on the poor fall from 4% to 2%. A consecration comes in 95 worlds of 160, up from 53: the first wound is more
+  often a plague in a town without a shrine. Trade worlds grow a coastal rival to the
+  seat a little more often (39% → 45%). A seat can now, about once in 300 worlds, stand
+  on stilled ground and so charter no skyway.
+  *Checks.* Those tied to straight roads, region-mean river heights and bridges in the
+  market square now read the real lines. Eight sweeps read larger samples or count
+  finer, and seven exhibits moved seed. New: roads climb less than straight lines and never wade the sea,
+  river beds never rise, towns do not perch on hilltops.
 - **the land draws the borders** (**schema 58 → 59, NOT byte-neutral: every world
   moves**, all 30 fixtures are a declared regen; no field is added or renamed).
   *Regions.* They were the Voronoi cells of the town sites, ruled across the map before

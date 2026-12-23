@@ -270,9 +270,9 @@
 
     // Build the terrain. `src`:
     //   seed, WX, WY, seaLevel
-    //   grid: { n, v } the engine's clean elevation nodes, (n+1)^2, row 0 = SOUTH
+    //   grid: { nx, ny, v } the engine's heights, (nx+1)*(ny+1) nodes, row 0 = SOUTH
     //   seas, lakes: arrays of [outer, ...holes] rings (display coords)
-    //   rivers: polylines, source to mouth (display coords)
+    //   rivers, brooks: polylines, source to mouth (display coords)
     //   dry: points that must stay on land (the towns)
     // Returns heights 0..1 above the waterline and the redrawn water.
     const buildRelief = (src) => rlRun(growRelief(src));
@@ -285,41 +285,43 @@
       const water = new Uint8Array(N);
       for (let i = 0; i < N; i++) water[i] = sea.mask[i] || lake.mask[i];
       yield;
-      const toWater = rlDistance(water, W, H).d;
+      const toWater = rlDistance(water, W, H).d, toSea = src.lakes.length ? rlDistance(sea.mask, W, H).d : toWater;
 
-      // the engine's field, plus the roughness a 17-unit grid cannot carry
-      const g = src.grid.v, n = src.grid.n, h = new Float32Array(N), span = 100 - src.seaLevel;
+      // the engine's field, plus the roughness a 10-unit grid cannot carry
+      const g = src.grid.v, nx = src.grid.nx, ny = src.grid.ny, h = new Float32Array(N), span = 100 - src.seaLevel;
       const cub = (a, b, c, d, t) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
-      const G = (x, y) => g[Math.max(0, Math.min(n, y)) * (n + 1) + Math.max(0, Math.min(n, x))];
+      const G = (x, y) => g[Math.max(0, Math.min(ny, y)) * (nx + 1) + Math.max(0, Math.min(nx, x))];
       for (let y = 0; y < H; y++) { if (y % 40 === 0) yield; for (let x = 0; x < W; x++) {
-        const wx = x + 9 * noise(x * 0.02, y * 0.02 + 70), wy = y + 9 * noise(x * 0.02 + 70, y * 0.02);
-        const u = (wx + 0.5) / W * n, v = (1 - (wy + 0.5) / H) * n, x0 = Math.floor(u), y0 = Math.floor(v), fx = u - x0, fy0 = v - y0;
+        const u = (x + 0.5) / W * nx, v = (1 - (y + 0.5) / H) * ny, x0 = Math.floor(u), y0 = Math.floor(v), fx = u - x0, fy0 = v - y0;
         const row = (j) => cub(G(x0 - 1, j), G(x0, j), G(x0 + 1, j), G(x0 + 2, j), fx);
         let e = Math.max(0, cub(row(y0 - 1), row(y0), row(y0 + 1), row(y0 + 2), fy0) - src.seaLevel) / span;
         e = 0.10 * e + 0.95 * Math.pow(e, 1.9);     // plains lie flat, the high ground stands up
-        const r1 = 1 - Math.abs(noise(x * 0.013, y * 0.013)), r2 = 1 - Math.abs(noise(x * 0.031 + 5, y * 0.031)), r3 = noise(x * 0.07, y * 0.07 + 3);
-        e += (0.012 + 0.34 * e) * ((r1 * r1 - 0.55) + 0.5 * (r2 * r2 - 0.55) + 0.25 * r3);
-        const i = y * W + x;
-        h[i] = water[i] ? 0 : Math.max(0.002, e * (0.25 + 0.75 * rlSmooth(0, 34, toWater[i])) + 0.012);
+        // only what is finer than the grid: the hills and valleys are the engine's own,
+        // because the rivers, roads and towns were laid out on them
+        const i = y * W + x, r2 = 1 - Math.abs(noise(x * 0.031 + 5, y * 0.031)), r3 = noise(x * 0.07, y * 0.07 + 3);
+        if (!water[i]) e += (0.012 + 0.34 * e) * (0.3 * (r2 * r2 - 0.55) + 0.25 * r3);
+        // the land comes down to the sea; a lake lies at its own height, wherever that is
+        h[i] = sea.mask[i] ? 0 : Math.max(0.002, e * (0.25 + 0.75 * rlSmooth(0, 34, toSea[i])) + 0.012);
       } }
 
       // the rivers the model exports are the valleys: burn a monotone bed and
       // draw the land down to it on both sides
       const bed = new Float32Array(N), isBed = new Uint8Array(N);
-      for (const rv of src.rivers) {
-        let lo = Infinity;
+      const beds = [...src.rivers, ...(src.brooks || [])];
+      for (const rv of beds) {
+        const deep = src.rivers.includes(rv) ? 1 : 0.35; let lo = Infinity;
         for (let k = 0; k + 1 < rv.length; k++) {
           const a = rv[k], b = rv[k + 1], st = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / RL_CELL * 1.5));
           for (let q = 0; q <= st; q++) {
             const x = ((a[0] + (b[0] - a[0]) * q / st) / RL_CELL) | 0, y = ((a[1] + (b[1] - a[1]) * q / st) / RL_CELL) | 0;
             if (x < 0 || y < 0 || x >= W || y >= H) continue;
-            const i = y * W + x; lo = Math.min(lo, h[i] * (0.93 - 0.40 * rlSmooth(0.06, 0.4, h[i])));
+            const i = y * W + x; lo = Math.min(lo, h[i] * (1 - deep * (0.07 + 0.40 * rlSmooth(0.06, 0.4, h[i]))));
             bed[i] = isBed[i] ? Math.min(bed[i], lo) : lo; isBed[i] = 1;
           }
         }
       }
       yield;
-      if (src.rivers.length) {
+      if (beds.length) {
         const D = rlDistance(isBed, W, H); yield;
         for (let i = 0; i < N; i++) {
           if (water[i] || D.near[i] < 0) continue;
@@ -341,7 +343,7 @@
         up2[o] = h2[o] * 0.05;
       }
       const pre = h2.slice();
-      yield* rlErode(h2, W2, H2, fx2, up2, 16, 0.030, src.seed);
+      yield* rlErode(h2, W2, H2, fx2, up2, 6, 0.030, src.seed);
       let m0 = 0, m1 = 1e-6; for (let i = 0; i < N2; i++) { m0 = Math.max(m0, pre[i]); m1 = Math.max(m1, h2[i]); }
       for (let i = 0; i < N2; i++) h2[i] *= Math.min(1, m0) / m1; // the crest keeps the height the engine gave it
       const dh = new Float32Array(N2); for (let i = 0; i < N2; i++) dh[i] = h2[i] - pre[i];

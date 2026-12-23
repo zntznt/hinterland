@@ -18,7 +18,7 @@ import {
   parseHash,
 } from './engine/engine.mjs';
 import { growRelief, growFields, shadeRelief, shadeSea, rlContour, rlArea } from './relief.mjs';
-import { ctCurve, ctD, ctSmooth, ctBorders, ctRouter, ctRivers, ctPlacer, ctSymbol } from './carto.mjs';
+import { ctCurve, ctD, ctSmooth, ctBorders, ctRivers, ctPlacer, ctSymbol } from './carto.mjs';
 
 const d3 = globalThis.d3;
 
@@ -339,15 +339,14 @@ const d3 = globalThis.d3;
       return waterPaths({ geo, R: null, roads: new Map(), borders, cellD: borders.rings.map(rg => ctCurve(rg, true)),
         sites: m.regions.map(r => ({ x: r.c[0], y: WY - r.c[1], biome: r.biome })),
         rivers: ctRivers(m.rivers.map(rv => ({ pts: (rv.trace || []).map(flip), into: rv.confluenceInto >= 0 ? rv.confluenceInto : undefined }))),
+        brooks: m.brooks.map(b => ({ pts: b.pts.map(flip), d: ctD(ctSmooth(b.pts.map(flip), 2, false)), area: b.area })),
         seas: shapes(m.seaShapes), lakes: shapes(m.lakeShapes) });
     }
-    // the same cart with its ground: terrain, redrawn coast, routed roads, first raster
+    // the same cart with its ground: terrain, redrawn coast, first raster
     function* growCart(m, plain) {
       const R = yield* growRelief({ seed: hashStr(String(params.seed)), WX, WY, seaLevel: m.seaLevel, grid: plain.geo.reliefGrid,
-        seas: plain.seas, lakes: plain.lakes, rivers: plain.rivers, dry: plain.sites.map(s => [s.x, s.y]) });
+        seas: plain.seas, lakes: plain.lakes, rivers: plain.rivers, brooks: plain.brooks.map(b => b.pts), dry: plain.sites.map(s => [s.x, s.y]) });
       const c = waterPaths({ ...plain, R, roads: new Map(), seas: R.sea.length ? [R.sea.map(rg => ctSmooth(rg, 1, true))] : [], lakes: R.lakes.map(rg => [ctSmooth(rg, 1, true)]) });
-      c.route = ctRouter(R, WX, WY, c.rivers.flat());
-      for (const e of [...model.roadEdges, ...model.conduitEdges]) { routeOf(e.a, e.b, c); yield; }
       yield* growFields(R, c.sites);
       c.whole = yield* shadeTile(c, { x: 0, y: 0, w: WX, h: WY }, mapMode === "atlas" ? "land" : "grey", RELIEF_W, RELIEF_H);
       return c;
@@ -371,15 +370,12 @@ const d3 = globalThis.d3;
       clearTimeout(_reliefTimer);
       _reliefTimer = setTimeout(() => inTurns(growCart(m, plain), () => cart === plain, (c) => { cart = c; render(model, params); }), rest);
     }
-    // the drawn line between two towns, shared by roads, grid and hit-testing
-    function routeOf(a, b, C = cart) {
-      const k = a < b ? a + "-" + b : b + "-" + a;
-      let p = C.roads.get(k);
-      if (!p) {
-        const A = C.sites[Math.min(a, b)], B = C.sites[Math.max(a, b)], s = [A.x, A.y], t = [B.x, B.y];
-        p = C.route ? C.route(s, t) : [s, [(s[0] + t[0]) / 2, (s[1] + t[1]) / 2], t];
-        C.roads.set(k, p);
-      }
+    // the drawn line between two towns, shared by roads, grid and hit-testing:
+    // the way the engine walked over the land, its corners rounded
+    function routeOf(a, b) {
+      const k = a < b ? a + ":" + b : b + ":" + a;
+      let p = cart.roads.get(k);
+      if (!p) cart.roads.set(k, p = ctSmooth(model.ways.get(k).map(flip), 2, false));
       return p;
     }
     function rasterOf(w, h) { const cv = document.createElement("canvas"); cv.width = w; cv.height = h; return cv; }
@@ -594,6 +590,9 @@ const d3 = globalThis.d3;
         parts.push(`<path d="${inner.map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="#fff" stroke-width="${(1.5 * u).toFixed(2)}" opacity="0.85" stroke-linejoin="round"/>`);
         if (lensId !== "bloc") parts.push(`<path d="${rival.map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="#2c3a42" stroke-width="${(0.9 * u).toFixed(2)}" opacity="0.6" stroke-dasharray="${(6 * u).toFixed(1)} ${(2.5 * u).toFixed(1)}"/>`);
       }
+      // brooks: the small water that feeds them, and drains everywhere else
+      parts.push(`<g fill="none" stroke="${atlas ? "#4387a8" : "#5b93ae"}" stroke-linecap="round" opacity="0.75">` + cart.brooks.map(b =>
+        `<path class="brook" d="${b.d}" stroke-width="${(Math.min(1.3, 0.35 + Math.sqrt(b.area) / 38) * Math.max(u, 0.35)).toFixed(2)}"/>`).join("") + `</g>`);
       // rivers: one tapered ribbon, spring thin and mouth broad, scaled by discharge
       cart.rivers.forEach((ctr, ri) => {
         const RV = model.rivers[ri]; if (ctr.length < 2) { parts.push(`<path class="river" d=""/>`); return; }

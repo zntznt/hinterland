@@ -1,5 +1,5 @@
 // Hinterland: the cartographer's toolkit. PREVIEW-ONLY geometry, pure (no DOM).
-// Organic borders, routed roads, smooth rivers, the symbol set, label placement.
+// Organic borders, smooth rivers, the symbol set, label placement.
 // Exports keep the engine's exact polygons; only the drawing passes through here.
 // Coordinates are DISPLAY space (x right, y DOWN) unless a name says otherwise.
 
@@ -53,42 +53,6 @@
       }), edges: [...edges.values()] };
     }
 
-    // Roads take the ground as they find it: least-cost over slope, shy of water,
-    // and cheaper along ground another road already broke, so they bundle.
-    function ctRouter(R, WX, WY, riverPts) {
-      const C = 8, W = Math.round(WX / C), H = Math.round(WY / C), N = W * H, base = new Float32Array(N);
-      const hAt = (x, y) => R.h[Math.min(R.H - 1, (y * C / R.cell) | 0) * R.W + Math.min(R.W - 1, (x * C / R.cell) | 0)];
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-        const i = y * W + x, q = Math.min(R.H - 1, ((y + 0.5) * C / R.cell) | 0) * R.W + Math.min(R.W - 1, ((x + 0.5) * C / R.cell) | 0);
-        base[i] = 1 + 0.25 * Math.abs(ctHash(x, y, 9)) + (R.water[q] ? 45 : 0) + (R.toWater[q] < 5 ? 1.5 : 0) + 2.5 * R.h[q];
-      }
-      for (const p of riverPts) { const x = (p[0] / C) | 0, y = (p[1] / C) | 0; if (x >= 0 && y >= 0 && x < W && y < H) base[y * W + x] = Math.max(base[y * W + x], 5); }
-      const worn = new Uint8Array(N), g = new Float32Array(N), from = new Int32Array(N);
-      return (a, b) => {
-        const s = Math.min(H - 1, (a[1] / C) | 0) * W + Math.min(W - 1, (a[0] / C) | 0), t = Math.min(H - 1, (b[1] / C) | 0) * W + Math.min(W - 1, (b[0] / C) | 0);
-        if (s === t) return [a, b];
-        g.fill(Infinity); from.fill(-1); g[s] = 0;
-        const tx = t % W, ty = (t / W) | 0, heap = [[0, s]];
-        const push = (n) => { let i = heap.push(n) - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= n[0]) break; heap[i] = heap[p]; i = p; } heap[i] = n; };
-        const pop = () => { const top = heap[0], n = heap.pop(); if (heap.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= n[0]) break; heap[i] = heap[c]; i = c; } heap[i] = n; } return top; };
-        while (heap.length) {
-          const [, i] = pop(); if (i === t) break;
-          const x = i % W, y = (i / W) | 0, hi = hAt(x, y);
-          for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
-            const m = Math.abs(dx) + Math.abs(dy); if (!m || (m === 2 && (!dx || !dy)) || m === 4) continue; // 16 headings
-            const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
-            const j = ny * W + nx, L = Math.hypot(dx, dy), climb = Math.abs(hAt(nx, ny) - hi) / L;
-            const c = g[i] + L * (base[j] + 60 * climb) * (worn[j] ? 0.62 : 1);
-            if (c < g[j]) { g[j] = c; from[j] = i; push([c + 0.62 * Math.hypot(nx - tx, ny - ty), j]); }
-          }
-        }
-        const path = [];
-        for (let i = t; i >= 0; i = from[i]) { path.push([(i % W + 0.5) * C, (((i / W) | 0) + 0.5) * C]); worn[i] = 1; if (i === s) break; }
-        path.reverse(); path[0] = a; path[path.length - 1] = b;
-        return ctSmooth(path.filter((_, i) => i % 2 === 0 || i === path.length - 1), 2, false);
-      };
-    }
-
     // The exported traces, eased into curves. A tributary ends ON the river it joins.
     function ctRivers(rivers) {
       const ease = (p) => p.map((q, i) => i && i < p.length - 1 ? [(p[i - 1][0] + 2 * q[0] + p[i + 1][0]) / 4, (p[i - 1][1] + 2 * q[1] + p[i + 1][1]) / 4] : q);
@@ -102,7 +66,7 @@
           const t = d ? Math.min(1, (s - s0) / d) : 0; full.push([p[k - 1][0] + (p[k][0] - p[k - 1][0]) * t, p[k - 1][1] + (p[k][1] - p[k - 1][1]) * t]); } }
         for (let j = 0; j <= n; j++) {
           const u0 = full[Math.max(0, j - 1)], u1 = full[Math.min(n, j + 1)], l = Math.hypot(u1[0] - u0[0], u1[1] - u0[1]) || 1, s = L * j / n;
-          const w = Math.min(1, j / 6, (n - j) / 6) * (4.6 * Math.sin(s / 17 + a + 1.7 * Math.sin(s / 61 + a)) + 2.2 * Math.sin(s / 7.3 + 2 * a));
+          const w = Math.min(1, j / 6, (n - j) / 6) * (2.0 * Math.sin(s / 17 + a + 1.7 * Math.sin(s / 61 + a)) + 1.0 * Math.sin(s / 7.3 + 2 * a));
           q.push([full[j][0] - (u1[1] - u0[1]) / l * w, full[j][1] + (u1[0] - u0[0]) / l * w]);
         }
         return q;
@@ -212,4 +176,4 @@
     }
 
 // ---- Carto API -------------------------------------------------------------
-export { ctCurve, ctHash, ctD, ctSmooth, ctBorders, ctRouter, ctRivers, ctStretch, ctLen, ctPlacer, ctSymbol, CT_SYM, ctInk };
+export { ctCurve, ctHash, ctD, ctSmooth, ctBorders, ctRivers, ctStretch, ctLen, ctPlacer, ctSymbol, CT_SYM, ctInk };

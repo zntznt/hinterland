@@ -325,10 +325,11 @@ blind-geology stage: they raise ruggedness and act as walls in the cost graph
 `held_by`. The 1–2 low gaps per ridge where crossing costs ×1.4.
 
 **River features (LineString):** `river_id`, `river_name`, `river_kind`
-(`Beck` \| `Brook` \| `River`), `chain_regions` (region ids in downstream order,
-the drinking order every river column recomputes from). The bed is walked
-downhill over the continuous elevation surface, ending in the traced sea or off
-the map edge, never mid-land. River edges cost ×0.6 (barge transport).
+(`Rill` \| `Beck` \| `Brook` \| `River` \| `Water`, by `flow`), `flow` (the water it
+carries), `chain_regions` (region ids in downstream order, the drinking order every
+river column recomputes from), `bed_elev` (height of the water as it enters each of
+those regions; it never rises). The bed is where the land drains, ending in the sea,
+off the map edge or on the river it joins. River edges cost ×0.6 (barge transport).
 
 **Sea features (Polygon):** `sea_id`, `sea_name`, `sea_level`. An irregular
 coastline flooded from the per-world sea level over the elevation surface.
@@ -354,7 +355,8 @@ predation is worth a bounty and the constabulary never comes: risk as a wage).
 blind in the deep past. Ruins feed `delver_flux`, raise predation, and fence
 their yield through the black market.
 
-**Bridge features (Point):** `river_id`, `region_id`, `bridge_name`, `held_by`.
+**Bridge features (Point):** `river_id`, `region_id`, `bridge_name`, `held_by`. It
+stands on the river, at the point nearest its town.
 **Tower features (Point):** `region_id`, `tower_name`: apostate arcanists where
 governance and the grid both fail. **Maelstrom feature (Point):** `side`,
 `maelstrom_name`: a turning of the sea; port siting shuns its reach.
@@ -365,6 +367,8 @@ the busiest corridors near the core; the source points of `force_projection`.
 **Road features (LineString):** `road_class` (`highway` \| `road` \| `track`),
 `road_name` (the top roads take names from what they carry: `the <capital>
 Road`, `the Ore Road`, `the Salt Road`), `traffic`, `from_region`, `to_region`.
+The geometry is the way the road really takes over the land, town to town: round the
+high ground, through the passes, across at the bridges. Conduits follow the same ways.
 The road network spans **every** settlement; only the grid is rationed. Held
 crossings that still collect a real tariff keep themselves in repair; an unheld
 or amnestied span goes unfunded and **rots** (B6). See `crossing_condition` /

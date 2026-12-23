@@ -1,115 +1,137 @@
 # A Chronicle of the Hinterland
 
-*A fair copy made at Brook in 1250 under Wornweld, of the world called "fix-1".*
+*A fair copy made at Crackby in 1250 under Wornweld, of the world called "fix-1".*
 
 ## The Founding, Year 1000
 
-12 regions, one capital at Brook, and this account of both, though the weather comes east and the rest came from underneath: the ore, the gradient, and what a wagon can climb.
+12 regions, one capital at Crackby, and this account of both, though the weather comes east and the rest came from underneath: the ore, the gradient, and what a wagon can climb.
 
-At the founding the spread ran 2640 to 12753, and nobody set it. And nothing decided it but arithmetic run for centuries over 12 regions, where every town grew by a share of itself.
+At the founding the spread ran 2733 to 9136, and nobody set it. And nothing decided it but arithmetic run for centuries over 12 regions, where every town grew by a share of itself.
 
-The refining is done at Brook and consumed where it is made; the Temple holds sacred ground at Galcyonne (by Bromnakth Cairn), out where the aetherstone lies and the capital's authority is weak.
+The refining is done at Crackby and consumed where it is made; the Temple holds sacred ground at Lowenne (by Gnakby), out where the aetherstone lies and the capital's authority is weak.
 
-Nothing flies over these 12 regions, because no lane in them was worth the stones. Every load in these 12 regions moves at the pace of the worst stretch of its road.
+Lift-barges work the Eldhartholt Lane between Crackby and Nether Mokth. The Eldhartholt was cut where the walk is worst and the cargo richest, which is the same place twice.
 
-Zolzek Teeth, Belkrakvar Teeth, Zolgrak Teeth and Dhorn Teeth stand across the realm and the roads must find Zulzak Saddle and Drellok Pass to get over: 8 regions are on the far side of it, further from Brook in cost than in distance.
+Zolzek Teeth, Belkrakvar Teeth and Zolgrak Teeth stand across the realm and the roads must find Zulzak Gap, Drellok Saddle and Broth Saddle to get over: 5 regions are on the far side of it, further from Crackby in cost than in distance.
 
-Open water lies to the east and north, and it is drawn as Comfre Waters: sailors keep well clear of the Orvallenne, where the sea turns on itself, and no quay was ever built within its reach.
+Open water lies to the east and north, and it is drawn as Comfre Waters: how far a town sits from the water was luck, decided at the founding like everything else, and Crackby Harbor (which drinks the river last and ships it first) won it.
 
-The Crack Rill falls from Brokford and crosses 2 regions on its way out. What 2 regions put into it, Brook takes out of it.
+The Crack Brook falls from Nether Mokth and crosses 3 regions on its way out. What 3 regions put into it, Crackby takes out of it.
 
-The old world is still here: Zulgravdurn, a delve past Bromnakth Cairn, has never been surveyed to the bottom, Elisith lies in a tomb out in the barrens past Brokhold and Skarremmolt, a delve past Drakby, has never been surveyed to the bottom, so what comes up the Dunbriar road is sold before anyone official hears of it.
+The old world is still here: Skavzerk, a delve past Mallby, has never been surveyed to the bottom, Deline lies in a tomb out in the barrens past High Krath and Rundruk, a delve past Gnakby, has never been surveyed to the bottom, so what comes up the Gnakby road is sold before anyone official hears of it.
 
-Viel Refuge stands above Brokhold on ground no authority granted. And the healing at Viel Refuge is free and the climb is the price, and nobody who takes it appears in any register.
+Viel Refuge stands above High Krath on ground no authority granted. And the healing at Viel Refuge is free and the climb is the price, and nobody who takes it appears in any register.
 
-Drek Camp by Brokhold were built by the people who use them and licensed by nobody: a bounty is the one wage in these 12 regions that asks for no charter.
-
-The realm has one span, at Brook Bridge, and no other crossing. And the alternative to the single span is a ford, and across 12 regions the fords are counted in wagons rather than in tariffs.
+The realm has one span, at Crackby Bridge, and no other crossing. And the alternative to the single span is a ford, and across 12 regions the fords are counted in wagons rather than in tariffs.
 
 ## The Years
 
-3 ages carry the years between them: **the Quiet Years** (1000–1000), when the shape of the realm sat still, **the Emptying** (1025–1150), when the spread closed up and **the Age of Tariffs** (1175–1250), in which the gap did not move. Nothing named those 3 periods but the shape of the record: the pile-ups, the levies, and the towns that went dark.
+3 ages carry the years between them: **the Quiet Years** (1000–1025), when the top and the middle moved toward each other, **the Gated Age** (1050–1200), when nothing in the spread moved and **the Emptying** (1225–1250), in which the gap got smaller. Nothing named those 3 periods but the shape of the record: the pile-ups, the levies, and the towns that went dark.
 
-**Year 1025.** The charter at Drakby Harbor was signed rather than imposed. And the yards at Drakby kept every worker and changed every owner. Half of what the ground at Drakby yields is entered in a ledger nobody in the realm may read.
+**Year 1025.** The sea closed on Crackby in 1025, and the quays at Crackby were full and idle in the same season. Nothing at Crackby was destroyed and everything at Crackby stopped.
 
-**Year 1025.** A quarrel elsewhere shut the sea to Drakby, so the quays at Drakby stood full and still for a year. Drakby discovered what a fortune built on somebody else's politics is worth.
+**Year 1025.** No smoke rose twice from Umbereton. And no one left Umbereton, because no one was ever there to leave.
 
-**Year 1025.** The first winter took back whatever the founding thought it had made at Brokhold; the rolls of Brook carried it for a season and then stopped.
+**Year 1025.** High Krath appears in the founding survey and in no census after it; the rolls of Crackby carried it for a season and then stopped.
 
-**Year 1025.** The site of Bromnakth Cairn was surveyed, entered, and never inhabited: the loss is a clerical one: Bromnakth Cairn was never anybody's home to lose.
+**Year 1025.** The Crackby gate went to the magnates on a claim nobody contested. Whoever holds the narrow ground sets the price to pass it, and the price at Crackby went up that season. Nobody who crosses at Crackby was asked, and nobody who crosses there has another way round.
 
-**Year 1025.** What the magnates wanted at Brook was the crossing, and the magnates got it, so everyone who crosses at Brook still crosses, and now pays for the privilege. A gate is worth what the people who must cross it can be made to pay, and Brook could be made to pay.
+**Year 1050.** What the magnates wanted at Crackby was the crossing, and the magnates got it, so everyone who crosses at Crackby still crosses, and now pays for the privilege. A gate is worth what the people who must cross it can be made to pay, and Crackby could be made to pay.
 
-**Year 1050.** The crossing at Brook was taken in 1050 and has not changed hands since, and there was no fight worth recording, and the first tariff notice at Brook went up before the ink on the claim was dry. Gates are cheap to take and dear to be under, at Brook as everywhere.
+**Year 1050.** The water threw a storm at Crackby and held it there. The Crackby defences were built to the standard the ledgers would pay for. The quay at Crackby held because the quay had money spent on it, so the Great Storm of 1050 is the name the survivors gave the year.
 
-**Year 1050.** Drakby was under weather for three days and under water for one. The Drakby defences were built to the standard the ledgers would pay for. The quay at Drakby held because the quay had money spent on it, and the Great Storm of 1050 is the name that stuck.
+**Year 1075.** The aetherworks at Crackby failed in 1075; the charter for Crackby is still on file at Crackby and refers to nothing. The charter for Crackby is still on file and refers to nothing standing.
 
-**Year 1075.** The magnates pulled their money out of Brook when the ore stopped paying; the town the yards had grown around emptied behind them, and the survey still lists Brook at its old size. What Brook was built for lasted one lode.
+**Year 1075.** The censer passed to Velane in 1075, exactly as the charter said it would; the 12 regions were told and were not asked. What Velane took was an office, and the office had already been settled.
 
-**Year 1075.** There was a funeral, and then Velane held the censer. Nobody in the 12 regions was consulted, and nobody expected to be. The 12 regions were informed by notice that Velane had the title.
+**Year 1075.** No claim was pressed against Volzar, so Volzar took the chair: the entry at Crackby runs to one line, and that is generous. Crackby kept the date and the name Volzar and dropped everything else.
 
-**Year 1075.** The First Magnate died in 1075 and the succession went as written, to Volzar, and the 12 regions were told and were not asked. Nothing about the arrangement over 12 regions turned on whether the name was Volzar.
+**Year 1075.** The Crown decided the gate at Crackby was worth having, so the register at Crackby records a transfer and no objection. One more of the realm's 12 regions now pays to leave itself.
 
-**Year 1075.** 1075 was the first dry year at Gordness and not the last: what Gordness had stored was gone by the second summer. Two dry years is not a disaster in Brook's ledgers and is one at Gordness. The clerks headed the year the Drought of 1075.
+**Year 1075.** Nothing fell on Thulgruk for two summers together: the price of water at Thulgruk was set by whoever still had some. The drought at Thulgruk was a shortage for some and a market for others. And it survives as the Drought of 1075, three lines long.
 
-**Year 1075.** There was nothing between Vrakton and the open water, and there never had been; the quay at Vrakton held and the houses behind it did not, which tells you what the money was spent on. The exposure that makes a harbour is the exposure that empties it, at Vrakton as everywhere; the Great Storm of 1075 is the name the survivors gave the year.
+**Year 1075.** The sea rose against Crackby in 1075, and the roofs at Crackby went in the first night and the wharves in the second. What Crackby lost was a season, and a season is what it lives on. The clerks wrote the Great Storm of 1075 and the survivors agreed with them.
 
-**Year 1100.** The throne stood empty for a season after the Sovereign died: what settled it was not law, and Holdenmere is who it settled on. What a Sovereign inherits is a ledger, and the ledger at Brook did not change hands with Holdenmere.
+**Year 1100.** The old Sovereign died, and the succession was contested, and Holdenmere held the throne at the end of it and holds it still. Across 12 regions the only thing that changed was a name, and the name is Holdenmere.
 
-**Year 1100.** Wind and water together took the Umberthold shore apart. The exposure that makes Umberthold a harbour is the exposure that cost it the season. The fleet at Umberthold was insured and the crews were not, so the year survives as the Great Storm of 1100.
+**Year 1100.** The Temple came for the narrow ground at Crackby: no blood is recorded, the claim was made on paper, and the tariff at Crackby kept it. The 12 regions gained no road that year and lost a free one.
 
-**Year 1125.** The magnates broke ground on aetherworks at Mallby: the census at Mallby was out of date within the year. The copper to Mallby was laid faster than any road to Mallby ever was.
+**Year 1100.** The storm found Crackby first, as the storms do. What Crackby lost was a season, and a season is what most of it lives on. The fleet at Crackby was insured and the crews were not, so the year survives as the Great Storm of 1100.
 
-**Year 1125.** Merelmere lost a third of itself to a fever; the burial rolls at Merelmere ran longer than the tax rolls that year. Nothing came to Merelmere from Brook except the assessment, on time; it stands as the Grey Breath of 1125 in every copy that survives.
+**Year 1125.** The magnates broke ground on aetherworks at Crackby: the wires reached Crackby fast, because somebody had already decided the ore was worth the copper. The assessment at Crackby rose in the same season as the wages.
 
-**Year 1175.** The god's fortune rose at Bromnakth Cairn, and with it the town's, and a shrine is a market that does not have to call itself one, and Bromnakth Cairn had one. The Temple took its share at Bromnakth Cairn and the share was not small. The Rise of Bromnakth Cairn is the year in the Temple's own count.
+**Year 1125.** The magnates pressed their claim on the crossing at Crackby; the fee at Crackby was set by whoever could set it. Gates are cheap to take and dear to be under, at Crackby as everywhere.
 
-**Year 1200.** The throne passed to Wornweld in 1200, exactly as the charter said it would: nothing in the 12 regions moved on account of it. The 12 regions kept paying through it, to Wornweld instead.
+**Year 1125.** The Crackby banks gave and the river took the difference: the count of what the water took at Crackby was never completed. The wharves at Crackby were public and the warehouses were not, and only one of them was rebuilt at public cost, so it is the Crackby Flood in the register and something shorter in Crackby.
 
-**Year 1200.** The streams that feed Krukgard ran to gravel. And the ground furthest from the channels went first, as it does everywhere around Krukgard. The grain price at Krukgard doubled and the wage did not. The Drought of 1200 is the entry, and it is a short one.
+**Year 1150.** The Peregrine States began taking an interest in Crackby Harbor, and a rich coast the Metropole has not yet claimed is a coast worth courting, and Crackby Harbor is rich. Nothing signed at Crackby Harbor is still a change in what Crackby Harbor is.
 
-**Year 1200.** Fortune turned at Dunbriar: a lode, a lost road, a relic worth the carrying; what was found at Dunbriar was worth more than everything built there. The road to Dunbriar was repaired in a year that fifty petitions had not moved. The clerks called it the Dunbriar Find without saying what it was.
+**Year 1150.** The magnates arrived at Crackby with a document and left with a gate; the magnates did not build the crossing at Crackby and the magnates collects at it. The 12 regions gained no road that year and lost a free crossing.
 
-**Year 1225.** Merelmere became the ground two powers met on. And the Crown and the Temple met at Merelmere, which had no part in the quarrel. Merelmere was poorer by a quarter and emptier by a third when it stopped; the scribes titled the page the Merelmere War.
+**Year 1150.** The rising at High Krath lasted a season; the hangings at High Krath came first and the constabulary came after. High Krath keeps the date as the High Krath Rising without asking.
 
-**Year 1225.** When the Hierarch died the question of the censer was open, and it stayed open, and nothing in the 12 regions was governed while it ran, and it ran for years. Neither the ledger nor the map at Brook records that Tessethe arrived.
+**Year 1175.** The Crown put a post on the Crackby road and called it a gate, so the crossing at Crackby was built by people who now pay to use it. Nobody who crosses at Crackby was asked, and nobody has a second road.
 
-**Year 1225.** The wells at Mallby were reading low by midsummer and dry by the next, so wells around Mallby that had been shared were closed off. What Mallby lost was the margin it had never been allowed to build: the year went into the register as the Drought of 1225.
+**Year 1175.** The god's fortune rose at Gnakby, and with it the town's; a shrine is a market that does not have to call itself one, and Gnakby had one. The Temple's share of what came to Gnakby was taken first; the Rise of Gnakby is what the faithful call the year.
 
-**Year 1225.** The wind held onto the Dunbriar shore and would not let go of it. And the exposure that makes Dunbriar a harbour is the exposure that emptied it. The tariff at Dunbriar was collected that year on nothing. It is entered as the Great Storm of 1225 and dated to the equinox.
+**Year 1200.** The fighting reached Crackby in 1200: the two powers fighting there were the Crown and the magnates, and Crackby was just where they met. The capital came out of it a third smaller and a quarter poorer, and the constabulary arrived after the blood and stayed; the War of 1200 is what the clerks agreed to call it.
 
-**Year 1225.** The ground at Dunbriar was suddenly worth the trouble: the money arrived before the assessors did, which is the only order that ever helps Dunbriar. The people who left Dunbriar before it came back did not come back, so the clerks file it as the Dunbriar Find.
+**Year 1200.** Wornweld succeeded the old Sovereign and nobody contested it: what changed at Crackby was a name at the head of the page. The 12 regions kept paying through it, to Wornweld instead.
 
-**Year 1225.** The god remembered Bromnakth Cairn, or the pilgrims did: the favour was not asked for and the tariff on it was collected all the same at Bromnakth Cairn. The coin came on foot, one pilgrim at a time, and Bromnakth Cairn counted every step of it. And the pilgrim roads know it as the Rise of Bromnakth Cairn.
+**Year 1200.** The crossing at Crackby belonged to the magnates by the end of the year, and the magnates collects at Crackby and maintains nothing. The crossing at Crackby cost nothing to build and pays forever.
 
-**Year 1250.** Brazzul succeeded the old First Magnate and nobody contested it; the ledgers at Brook carried on without a correction. The 12 regions were told afterwards that Brazzul held it.
+**Year 1200.** The wells at Dunbriar were reading low by midsummer and dry by the next, so wells around Dunbriar that had been shared were closed off. The grain price at Dunbriar doubled and the wage did not: the dry page is headed the Drought of 1200.
 
-**Year 1250.** The terms that ended it were written at Merelmere, so the paper says the Temple ceded nothing but its claim and kept its ledger, which held little, and the Crown chose the words. The ledgers had settled it before the table did, at Merelmere as elsewhere, so the clerks filed the fair copy as the Peace of Merelmere.
+**Year 1200.** The river rose over Crackby and took the low ground with it, so the ground that floods at Crackby is the only ground the poor could afford. The river will do it again, and the Crackby leases still run to the water. And the clerks filed it under the Crackby Flood and moved on.
 
-Drakby the Hollow, Vrakton the Hollow, Brokhold the Hollow, Brokford the Open, Umberthold the Hollow, Brook the Steadfast, Merelmere the Ashen, Krukgard the Hollow, Bromnakth Cairn the Hollow, Gordness the Hollow and Mallby the Kindled are what the years left on the map; the people kept all 11 names on their own, without permission and without a register.
+**Year 1200.** The ground at Umbereton was suddenly worth the trouble: the money arrived before the assessors did, which is the only order that ever helps Umbereton. The people who left Umbereton before it came back did not come back, so the clerks file it as the Umbereton Find.
+
+**Year 1225.** The death of the Hierarch opened a quarrel that ran for years; what settled it was not law, and Tessethe is who it settled on. The 12 regions were told afterwards that Tessethe held it.
+
+**Year 1225.** A claim was filed on the Crackby crossing and enforced the same season, so the notice went up at Crackby and the queue formed under it the same week. One more of the 12 regions now pays a stranger to leave itself.
+
+**Year 1225.** The war ended at a table in Crackby, and the terms are the magnates ceded a gate and paid 3 in tribute out of their ledger, in the wording the Crown chose. The losing side signed at Crackby because signing was cheaper than continuing; the clerks filed the fair copy as the Peace of Crackby.
+
+**Year 1225.** The water failed at Larnmook Weald and kept failing, so the country the water had barely reached went to dust first, as it always does around Larnmook Weald. Nothing at Larnmook Weald was rationed, which is a decision even unmade. The Drought of 1225 is the name and the whole of the explanation.
+
+**Year 1225.** The sea came at Crackby for three days without stopping. The wharves at Crackby were rebuilt within the year, and the houses behind them were not. The tariff at Crackby was collected that year on nothing, so it is entered as the Great Storm of 1225 and dated to the equinox.
+
+**Year 1225.** Umbereton turned up something the surveys had missed. The accounts differ on what it was, and the wagons all came the same way into Umbereton. For a generation Umbereton was somewhere to arrive at. The entry is the Umbereton Find, filed under fortune.
+
+**Year 1225.** The temple at Gnakby came back into favour in 1225, so coin walks into Gnakby one pilgrim at a time, and it walked. Favour is not a resource anyone at Gnakby can hold on to, and they knew it. And it stands in the Temple register as the Rise of Gnakby.
+
+**Year 1250.** The First Magnate died in 1250 and the succession went as written, to Brazzul: no gate changed hands over it, which the clerks at Crackby noted as unusual. What a First Magnate inherits is a ledger, and the ledger at Crackby did not change hands with Brazzul.
+
+**Year 1250.** The gate at Crackby changed hands in 1250, to the magnates. There was no fight worth recording, and the first tariff notice at Crackby went up before the ink on the claim was dry. Gates are the cheapest thing in the realm to take and the dearest to be under, at Crackby as anywhere.
+
+Crackby the Gilded, Umbereton the Hollow, Nether Mokth the Lofted, High Krath the Ashen, Thulgruk the Hollow, Merelmere the Open, Dunbriar the Hollow, Larnmook Weald the Hollow, Yarnholt Bight the Shadowed and Mallby the Shadowed are what the years left on the map; the people kept all 10 names on their own, without permission and without a register.
 
 ## The State of the Realm, Year 1250
 
-By the last epoch, of 4 settled regions, 4 ended where the founding left them: the roads to those 8 deadholds were never closed, they were simply stopped being taken.
+By the last epoch, of 8 settled regions, 5 ended where the founding left them, 2 went down and 1 failed: the roads to those 4 deadholds were never closed, they were simply stopped being taken.
 
-Of the ground that was settled at the founding, 8 holdings stand empty at the close.
+Of the ground that was settled at the founding, 4 holdings stand empty at the close.
 
-Dunbriar rose further than any other place in the record, so where Dunbriar stood mattered more than anything Dunbriar decided.
+Ground written off was taken up again at Umbereton. And it stands under a name in a different tongue than the one the Crackby charts carried before.
 
-Of the 12 regions, 7 answer to the Crown, 2 to the Temple and 1 to the magnates, so 1 answers to nobody and 1 answer to more than one, which are different problems.
+Gnakby has hollowed out further than anywhere else in the record.
 
-The count of gates is 4, divided 3 to 0 to 0. And not one of the 4 gates was chosen by the people who pay at it.
+Umbereton rose further than any other place in the record, so where Umbereton stood mattered more than anything Umbereton decided.
+
+Of the 12 regions, 7 answer to the Crown, 0 to the Temple and 0 to the magnates, so 3 answer to nobody and 2 answer to more than one, which are different problems.
+
+The count of gates is 5, divided 4 to 0 to 1. And not one of the 5 gates was chosen by the people who pay at it.
 
 What the gates collected went mostly to the Crown. More gates mean more coin, which buys more gates, and of the powers the Crown and the magnates stand nearest to blows.
 
-Counted by row rather than by town, 4.7 in every hundred hold 43.1 of every hundred coins, and the ratio is 15.5 to one, owner to labour, and at Brook it reaches 58 coins in the hundred.
+Counted by row rather than by town, 4 in every hundred hold 58.2 of every hundred coins, and the ratio is 33.3 to one, owner to labour, and at Crackby it reaches 92 coins in the hundred.
 
 Every settlement in the 12 regions is wired at the close. And that is written here plainly, across all 12 regions, so a later reader can check whether it lasted.
 
 ## What the Record Shows
 
-What 12 regions come to, in figures. The gap closed from 0.39 to 0.22, and it closed by lifting the floor rather than lowering the top, and the founding rolled 0.39 and 10 epochs of compounding did the rest. No reform came and no revolt came, so the loops ran unopposed for 10 epochs. Cut at the turns, the record gives the Quiet Years (1000–1000, gini 0.38 → 0.38), the Emptying (1025–1150, gini 0.36 → 0.29), the Age of Tariffs (1175–1250, gini 0.30 → 0.29); the 3 cut points are the series' own, not an editor's. Clustering is computed from this world's own map: Moran's I puts wealth at 0.213 and blight at 0.045, against -0.091 expected under no structure. Treat it as a property of the generated map: smoothing kernels put correlation into the terrain before the first town was placed (p 0.025 / 0.175). The last town on the water is Brook, and it carries 13 points of blight from upstream. Nobody in Brook chose to be last in the queue. 3 regions are charged at crossings they do not own, though the drag those tariffs put on trade across the realm reads 40.0. One side of the Zolzek gets 37 and the other 29: the wind over these 12 regions was set before the first settlement and has not been asked since. 1 coast is held by concession rather than by conquest; poorer than the median it sits in, 0 against 31, and still sending 50% of its yield to the Aurean League.
+What 12 regions come to, in figures. The gap closed from 0.49 to 0.28, and it closed by lifting the floor rather than lowering the top, and the founding rolled 0.49 and 10 epochs of compounding did the rest. It turned on the revolt of 1150, and the rising was put down. Cut at the turns, the record gives the Quiet Years (1000–1025, gini 0.52 → 0.45), the Gated Age (1050–1200, gini 0.46 → 0.45), the Emptying (1225–1250, gini 0.41 → 0.35); the 3 cut points are the series' own, not an editor's. Counted over inhabited towns only, the bottom fifth carries 0.9× the top fifth's blight: at 0.9× the burden is not sorted by wealth at all. Clustering is computed from this world's own map: Moran's I puts wealth at 0.396 and blight at -0.072, against -0.091 expected under no structure. Treat it as a property of the generated map: smoothing kernels put correlation into the terrain before the first town was placed (p 0.005 / 0.430). The last town on the water is Crackby, and it carries 4 points of blight from upstream. Nobody in Crackby chose to be last in the queue. 7 regions are charged at crossings they do not own, though at every one of the 4 crossings the holder was decided by where the rock narrowed. One side of the Zolzek gets 47 and the other 37: the wind over these 12 regions was set before the first settlement and has not been asked since. The size distribution is a rank-size hierarchy, fitted at α 1.03 overall and α 0.19 in the tail, though a size law is guaranteed here before any economy runs, which is why the claim is about steepness (α 0.19, fit 0.92) and not about shape.
 
-There is no villain in this record and it happened anyway; every one of the 21 figures recomputes from the exported columns.
+There is no villain in this record and it happened anyway; every one of the 23 figures recomputes from the exported columns.
 
-*What Brook closed it closed from below, and the bottom of the ledger moved with the middle. And the distance is twenty-two in the hundred, against thirty-nine when Brook was surveyed. The floor is counted on ground still standing, and eight of the founding settlements are not, though Brook gained thirteen parts in the hundred across the run. The arithmetic of Brook is not in dispute, and the reading of it is offered as a reading.*
+*What Crackby closed it closed from below, and the bottom of the ledger moved with the middle. And the distance is twenty-eight in the hundred, against forty-nine when Crackby was surveyed. The floor is counted on ground still standing, and four of the founding settlements are not, though the ledger of eight regions shrank by twelve parts in the hundred while it was being redistributed. The arithmetic of Crackby is not in dispute, and the reading of it is offered as a reading.*

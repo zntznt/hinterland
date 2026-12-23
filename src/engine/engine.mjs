@@ -8,7 +8,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
     // ---- Constants ----------------------------------------------------------
     const WX = 1600, WY = 1000;   // world is [0,WX] x [0,WY], planar, y-up (16:10)
     const WDIAG = Math.hypot(WX, WY); // characteristic length for distance normalization
-    const SCHEMA_VERSION = 59;   // v59: regions are claimed from the terrain, and the coast noise is coherent.
+    const SCHEMA_VERSION = 60;   // v60: the land comes first; water, towns, borders and roads all stand on it.
     // D2 (#138): v58 adds THE VOICES. `hinterland.voices` carries the street and the ledger on the same world with the facts trail behind every figure, and voices.csv puts them in a table. Additive, but NOT byte-neutral: every export gains the key, so this is a declared regen of all 30 fixtures rather than a silent one. PREVIOUSLY — E1 (#142): v57 adds the REIGN. `ch` in provenance when a governor played one, a `by` column on events.csv separating a decree from the seat's own measure, and three new event types only a reign can produce (decree, revolt_averted, dominion_repelled). Additive: a world with no reign exports exactly what v56 did, which is what the byte-pin proves.
     // v55 (#180) redefined blight_load as an ABSOLUTE load (100 = ruined) carried as a decaying stock, where v54 normalised it to each world's own worst cell.
     const TOLL_SEAT = 15;     // toll per held chokepoint on the path to the seat
@@ -97,7 +97,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
     // docs/grounding.md section 8: the negative mode was closest at the indefensible
     // exponent, and a target met by authoring its own answer is not met.
     const SITE_POV = 2;
-    const RIVER_CARRY = 0.3;  // share of a riverine region's blight shipped downstream
+    const RIVER_CARRY = 0.15; // share of a riverine region's blight shipped downstream (v60: half of 0.3, since half again as many regions now drink from a river)
     const RIVER_DECAY = 0.75; // per-step decay of the carried load
     // #178: THE DIFFERENTIAL EXIT. Post-siting sorting, "coming to the nuisance"
     // (Banzhaf & Walsh 2008; Banzhaf, Ma & Timmins 2019): once a nuisance is on the
@@ -706,6 +706,28 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
       return pts.filter((_, i) => marks[i]);
     }
 
+    // A min-heap of (key, id); equal keys leave in id order, so walks are repeatable.
+    function minHeap() {
+      const K = [], V = [], less = (k, v, i) => k < K[i] || (k === K[i] && v < V[i]);
+      return {
+        get size() { return K.length; },
+        push(k, v) {
+          let i = K.length; K.push(k); V.push(v);
+          while (i) { const p = (i - 1) >> 1; if (!less(k, v, p)) break; K[i] = K[p]; V[i] = V[p]; i = p; }
+          K[i] = k; V[i] = v;
+        },
+        pop() {
+          const top = [K[0], V[0]], k = K.pop(), v = V.pop(), n = K.length;
+          if (n) {
+            let i = 0;
+            for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && less(K[c + 1], V[c + 1], c)) c++; if (less(k, v, c)) break; K[i] = K[c]; V[i] = V[c]; i = c; }
+            K[i] = k; V[i] = v;
+          }
+          return top;
+        }
+      };
+    }
+
     // ---- Territory: regions are claimed from the ground, not ruled across it ---
     // The Voronoi cells of stage 1 only space the towns out. Once the land exists,
     // each town claims ground outward over a fine mesh, nearest first by what the
@@ -746,15 +768,12 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
       }));
 
       const claim = (ease) => { // every town walks outward at once; the first to arrive holds the cell
-        const owner = new Int32Array(pts.length).fill(-1), best = new Float64Array(pts.length).fill(Infinity), heap = [];
-        const less = (a, b) => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1]);
-        const push = (n) => { let i = heap.push(n) - 1; while (i) { const p = (i - 1) >> 1; if (!less(n, heap[p])) break; heap[i] = heap[p]; i = p; } heap[i] = n; };
-        const pop = () => { const top = heap[0], n = heap.pop(); if (heap.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && less(heap[c + 1], heap[c])) c++; if (!less(heap[c], n)) break; heap[i] = heap[c]; i = c; } heap[i] = n; } return top; };
-        for (let i = 0; i < towns; i++) { best[i] = 0; push([0, i, i]); }
-        while (heap.length) {
-          const [d, i, who] = pop(); if (owner[i] >= 0) continue;
+        const owner = new Int32Array(pts.length).fill(-1), best = new Float64Array(pts.length).fill(Infinity), heap = minHeap();
+        for (let i = 0; i < towns; i++) { best[i] = 0; heap.push(0, i * towns + i); }
+        while (heap.size) {
+          const [d, v] = heap.pop(), who = v % towns, i = (v - who) / towns; if (owner[i] >= 0) continue;
           owner[i] = who;
-          for (const st of steps[i]) { const c = d + st.d + ease * st.extra; if (owner[st.j] < 0 && c < best[st.j]) { best[st.j] = c; push([c, st.j, who]); } }
+          for (const st of steps[i]) { const c = d + st.d + ease * st.extra; if (owner[st.j] < 0 && c < best[st.j]) { best[st.j] = c; heap.push(c, st.j * towns + who); } }
         }
         return owner;
       };
@@ -816,8 +835,14 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
         amp: rng() * 2 - 1,
         radius: rLo + rng() * (rHi - rLo)
       }));
-      return (x, y) => bs.reduce((s, b) =>
-        s + b.amp * Math.exp(-(((x - b.x) ** 2 + (y - b.y) ** 2)) / (2 * b.radius * b.radius)), 0);
+      return (x, y) => {
+        let s = 0;
+        for (const b of bs) { // past four radii a bump is worth less than 0.04%: skip it
+          const dx = x - b.x, dy = y - b.y, q = (dx * dx + dy * dy) / (b.radius * b.radius);
+          if (q < 16) s += b.amp * Math.exp(-q / 2);
+        }
+        return s;
+      };
     }
     function buildGeology(regions, params) {
       const sg = streams(params.seed);
@@ -831,39 +856,12 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
         strength: 0.5 + rg() * 0.5,
         radius: 80 + rg() * 140
       }));
-      let maxRaw = 0;
-      const raw = regions.map(reg => {
-        let v = 0;
-        for (const L of lodes) {
-          const d = Math.hypot(reg.c[0] - L.x, reg.c[1] - L.y);
-          v += L.strength * Math.exp(-(d * d) / (2 * L.radius * L.radius));
-        }
-        if (v > maxRaw) maxRaw = v;
-        return v;
-      });
-
       // Exhausted lodes: ore fields mined out in the deep past. Blind geology
       // that feeds NO income today — the raw material of abandonment.
       const deadCount = 1 + Math.floor(rg() * 2); // 1–2 dead lodes
       const dead = Array.from({ length: deadCount }, () => ({
         x: rg() * WX, y: rg() * WY, radius: 80 + rg() * 120
       }));
-      regions.forEach(reg => {
-        let e = 0;
-        for (const L of dead) {
-          const d = Math.hypot(reg.c[0] - L.x, reg.c[1] - L.y);
-          e = Math.max(e, Math.exp(-(d * d) / (2 * L.radius * L.radius)));
-        }
-        reg.exhausted = e > 0.5;
-      });
-
-      // Ore is tectonic chance; everything else is DERIVED down the chain
-      // (tectonics -> elevation -> climate -> biome -> fertility).
-      regions.forEach((reg, i) => {
-        const t = maxRaw > 0 ? raw[i] / maxRaw : 0;
-        reg.endowment = Math.round(100 * Math.pow(t, 2)); // sparse: most ~0, few rich
-      });
-
       // G4: the ocean's direction and the prevailing wind come first —
       // the land tilts toward the water, and the rain rides the wind.
       const rsSea = sg("sea");
@@ -878,11 +876,15 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
       // One HIDDEN lode: ore that was always there, not yet found. Blind
       // geology, revealed (maybe) by an in-run strike.
       const hid = { x: rg() * WX, y: rg() * WY, strength: 0.6 + rg() * 0.4, radius: 90 + rg() * 110 };
-      regions.forEach(reg => {
-        const d = Math.hypot(reg.c[0] - hid.x, reg.c[1] - hid.y);
-        const v = hid.strength * Math.exp(-(d * d) / (2 * hid.radius * hid.radius));
-        reg.hiddenOre = Math.round(100 * Math.pow(Math.min(1, v / (maxRaw || 1)), 2));
-      });
+      const oreUnder = () => { // called once the towns stand
+        const near = (reg, L) => { const d = Math.hypot(reg.c[0] - L.x, reg.c[1] - L.y); return Math.exp(-(d * d) / (2 * L.radius * L.radius)); };
+        const raw = regions.map(reg => lodes.reduce((v, L) => v + L.strength * near(reg, L), 0)), maxRaw = Math.max(...raw);
+        regions.forEach((reg, i) => {
+          reg.exhausted = dead.some(L => near(reg, L) > 0.5);
+          reg.endowment = Math.round(100 * Math.pow(maxRaw > 0 ? raw[i] / maxRaw : 0, 2)); // sparse: most ~0, few rich
+          reg.hiddenOre = Math.round(100 * Math.pow(Math.min(1, hid.strength * near(reg, hid) / (maxRaw || 1)), 2));
+        });
+      };
 
       // G1: mountain ranges — geography with SHAPE. Each ridge is a connected
       // polyline drawn blind (seed only), clipped to the world box. It raises
@@ -973,10 +975,11 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
             ridges.push({ id: ridges.length, pts: spurClipped.map(p => [round2(p[0]), round2(p[1])]), seedK: sk2, profile: (t) => crestProfile(t, sk2), isSpur: true });
           }
         }
-        // passes: 1-2 low gaps, placed blind along the ridge's length
+        // passes: 1-2 per range, each at the lowest saddle of its stretch of crest
         const nPass = 1 + (rr() < 0.5 ? 1 : 0);
         const L = polyLen(rounded);
-        const ts = nPass === 1 ? [0.3 + rr() * 0.4] : [0.15 + rr() * 0.25, 0.6 + rr() * 0.25];
+        const lowest = (a, b) => { let t = a; for (let q = a; q <= b; q += 0.02) if (R.profile(q) < R.profile(t)) t = q; return t; };
+        const ts = nPass === 1 ? [lowest(0.25, 0.75)] : [lowest(0.15, 0.42), lowest(0.58, 0.85)];
         for (const t of ts) {
           const p = polyPointAt(rounded, t * L);
           passes.push({ ridgeId: R.id, x: round2(p[0]), y: round2(p[1]) });
@@ -1013,10 +1016,10 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
           if (d < best) {
             best = d;
             const arc = R.cum[k] + tt * (R.cum[k + 1] - R.cum[k]);
-            up = R.profile ? R.profile(arc / R.total) : 1;
+            up = [R, arc / R.total];
           }
         }
-        return { dist: best, uplift: up };
+        return { dist: best, uplift: up ? up[0].profile(up[1]) : 0 };
       };
       // DOMAIN WARP: the raw edge distance is axis-aligned, so its gradient
       // is a constant compass vector and the continental tilt descends in
@@ -1052,7 +1055,9 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
       const gulfNoise = bumpField(sg("gulfs"), 9, 150, 340);  // gulf / peninsula scale (silhouette)
       const coveNoise = bumpField(sg("coves"), 40, 18, 40);   // cove / small-bay scale
       const crenNoise = bumpField(sg("crenels"), 70, 9, 20);  // crenellation / rock scale
-      const elevAt = (x, y) => {
+      // hills and hollows at the scale of a day's walk: what the water finds its way through
+      const hills = bumpField(sg("hills"), 260, 20, 62);
+      const landAt = (x, y, ru) => {
         const t = clamp(distToSeaEdge(x, y) / Math.max(WX, WY), 0, 1);
         let e = 12 + 58 * Math.pow(t, 1.15);                       // the land tilts off the water
         // tectonic uplift, but MODULATED along the crest: a massif reaches
@@ -1060,12 +1065,13 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
         // peaks and gaps instead of one uniform wall. The Gaussian falloff
         // across the crest (width ~95) is unchanged, preserving the flanks
         // the rivers rise on and the cost-graph wall.
-        const ru = ridgeUpliftAt(x, y);
         // massif reaches ABOVE the old uniform wall (58), saddle dips to 34,
         // so the range still throws real peaks (the rain shadow needs the
         // height) while gaining a varied skyline instead of a flat top.
         e += (34 + 40 * ru.uplift) * Math.exp(-(ru.dist * ru.dist) / (2 * 95 * 95)); // 34..74 by massif/saddle
+        for (const p of passes) { const d2 = (x - p.x) ** 2 + (y - p.y) ** 2; if (d2 < 16900) e -= 0.42 * (e - 30) * Math.exp(-d2 / 3200); } // the gap a pass goes through
         e += 14 * elevNoise(x, y);                                 // texture
+        e += (3 + 0.09 * Math.max(0, e - 20)) * hills(x, y);
         // GULF OCTAVE reshapes the SILHOUETTE: it shifts the effective
         // distance-to-water by tens of units, so the low shore zone floods
         // deep inland where the field dips (a gulf/firth) and the land runs
@@ -1088,298 +1094,126 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
         }
         return clamp(e, 0, 100);
       };
-      // ruggedness is the SLOPE of the surface, plus surface grain
-      const rugNoise = sg("rugged");
-      regions.forEach(reg => {
-        const [ax, ay] = reg.c;
-        const e0 = elevAt(ax, ay);
-        reg.elevation = Math.round(e0);
-        const g4 = Math.max(
-          Math.abs(elevAt(ax + 30, ay) - e0), Math.abs(elevAt(ax - 30, ay) - e0),
-          Math.abs(elevAt(ax, ay + 30) - e0), Math.abs(elevAt(ax, ay - 30) - e0));
-        const crest = e0 > 60 ? (e0 - 60) * 0.7 : 0; // the high country is crag country
-        reg.ruggedness = clamp(Math.round(g4 * 4.6 + crest + rugNoise() * 26), 0, 100);
-      });
-
-      // M1: THE ANCHOR IS A TOWN SITE, NOT A CENTROID. Candidates fan from
-      // the centroid toward the outline, keeping only points inside the region.
-      // The sea level is capped so EVERY region keeps at least one dry
-      // candidate, and a wet founding site moves to its cell's driest
-      // ground: no town in the water, by construction.
-      const candsOf = (reg) => {
-        const cs = [reg.c.slice()];
-        const n = reg.ring.length - 1, by = Math.max(1, n / 8); // eight ways out is plenty
-        for (let k = 0; k < n; k += by) for (const tt of [0.25, 0.45, 0.62, 0.78, 0.9]) {
-          const v = reg.ring[Math.floor(k)], p = [reg.c[0] + (v[0] - reg.c[0]) * tt, reg.c[1] + (v[1] - reg.c[1]) * tt];
-          if (pointInRing(p[0], p[1], reg.ring)) cs.push(p);
-        }
-        return cs;
+      // ---- THE LAND, ON ONE GRID. Everything below stands on these heights: the
+      // water drains over them, the towns pick their ground on them, the borders and
+      // the roads are walked across them, and the preview shades them.
+      const CELL = 10, NX = WX / CELL, NY = WY / CELL, NW = NX + 1, NN = NW * (NY + 1);
+      const H = new Float64Array(NN), crest = new Float64Array(NN);
+      const at = (i) => [(i % NW) * CELL, Math.floor(i / NW) * CELL];
+      const onRim = (i) => i % NW === 0 || i % NW === NX || i < NW || i >= NN - NW;
+      // the eight neighbours of a node, orthogonal ones first
+      const around = (i) => {
+        const x = i % NW, y = (i - x) / NW, out = [];
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]])
+          if (x + dx >= 0 && x + dx <= NX && y + dy >= 0 && y + dy <= NY) out.push(i + dx + dy * NW);
+        return out;
       };
-      const maxDry = Math.min(...regions.map(reg => Math.max(...candsOf(reg).map(p => elevAt(p[0], p[1])))));
-      let seaLevel = Math.max(6, Math.min(16 + Math.round(rsSea() * 8), Math.floor(maxDry) - 1));
-      regions.forEach(reg => {
-        if (elevAt(reg.c[0], reg.c[1]) >= seaLevel + 1.5) return; // dry: the site stands
-        let best = reg.c, bestE = -Infinity;
-        for (const p of candsOf(reg)) {
-          const e2 = elevAt(p[0], p[1]);
-          if (e2 > bestE + 1e-9) { bestE = e2; best = p; }
-        }
-        reg.c = [best[0], best[1]];
-        // re-read the surface at the town site it actually stands on
-        const e0b = elevAt(reg.c[0], reg.c[1]);
-        reg.elevation = Math.round(e0b);
-        const g4b = Math.max(
-          Math.abs(elevAt(reg.c[0] + 30, reg.c[1]) - e0b), Math.abs(elevAt(reg.c[0] - 30, reg.c[1]) - e0b),
-          Math.abs(elevAt(reg.c[0], reg.c[1] + 30) - e0b), Math.abs(elevAt(reg.c[0], reg.c[1] - 30) - e0b));
-        reg.ruggedness = clamp(Math.round(g4b * 4.6 + (e0b > 60 ? (e0b - 60) * 0.7 : 0) + rugNoise() * 26), 0, 100);
-      });
-
-      // The towns stand; now they claim the land. Climbing and descending both cost,
-      // open country is uneven, and a crest is a wall everywhere but its passes.
-      {
-        const rough = bumpField(sg("goingunderfoot"), 60, 30, 90), seen = new Map();
-        const ground = (p) => { let g = seen.get(p); if (!g) seen.set(p, g = [elevAt(p[0], p[1]), rough(p[0], p[1]), distToRidge(p[0], p[1])]); return g; };
-        claimGround(regions, sg("territory"), (p, q, d) => {
-          const a = ground(p), b = ground(q), mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
-          let c = 5 * Math.abs(a[0] - b[0]) + d * clamp(0.5 + 0.4 * (a[1] + b[1]), 0, 1.4);
-          if (a[2] < d) for (const R of ridges) for (let k = 0; k + 1 < R.pts.length; k++)
-            if (segInt(p, q, R.pts[k], R.pts[k + 1])) c += passes.some(g => Math.hypot(mx - g.x, my - g.y) < PASS_R) ? 40 : 260;
-          return c;
-        });
-      }
-
-      // each pass belongs to the region whose anchor point sits closest
-      passes.forEach(p => {
-        let bi = 0, bd = Infinity;
-        regions.forEach((reg, i) => {
-          const d = Math.hypot(round2(reg.c[0]) - p.x, round2(reg.c[1]) - p.y);
-          if (d < bd) { bd = d; bi = i; }
-        });
-        p.regionIdx = bi;
-        p.elev = Math.round(elevAt(p.x, p.y)); // E6: the crossing's height names its kind
-      });
-      regions.forEach(reg => { reg.isPass = 0; });
-      passes.forEach(p => { regions[p.regionIdx].isPass = 1; });
-      // precompute the wall: for every adjacency edge, does the centroid
-      // segment cross a ridge — and if so, does it cross AT a pass?
-      regions.forEach(reg => { reg.ridgeMult = new Map(); });
-      regions.forEach((A, i) => {
-        for (const j of A.neighbors) {
-          if (j <= i) continue;
-          const B = regions[j];
-          let mult = 1;
-          for (const R of ridges) {
-            for (let k = 0; k + 1 < R.pts.length; k++) {
-              const X = segInt(A.c, B.c, R.pts[k], R.pts[k + 1]);
-              if (!X) continue;
-              const atPass = passes.some(p => Math.hypot(X[0] - p.x, X[1] - p.y) < PASS_R);
-              mult = Math.max(mult, atPass ? PASS_MULT : RIDGE_WALL);
-            }
-          }
-          A.ridgeMult.set(B.id, mult);
-          B.ridgeMult.set(A.id, mult);
-        }
-      });
-
-      // G2: rivers — the conductors. A strictly-downhill walk on the region
-      // adjacency graph from high ground toward the border. Runs AFTER the
-      // ridge boost, so rivers rise on the mountain flanks and flow away
-      // from the wall. The chain order IS the downstream order.
-      const rv2 = sg("rivers");
-      const isBorder = regions.map(reg =>
-        reg.ring.some(([x, y]) => x <= 0.01 || x >= WX - 0.01 || y <= 0.01 || y >= WY - 0.01));
-      const rivers = [];
-      regions.forEach(reg => { reg.onRiver = 0; reg.riverId = -1; reg.riverPos = -1; });
-      // a few rivers, more on bigger maps, kept sparse so beds do not crowd
-      // (they now branch via confluences rather than avoiding each other)
-      const NRIV = Math.max(1, Math.min(3, 1 + Math.floor(params.regions / 22)));
-      // sources: high INTERIOR ground (a source on the border is a one-step
-      // river); descent is GENTLEST-first — water meanders, it does not dive
-      const interior = regions.map((_, i) => i).filter(i => !isBorder[i]);
-      const srcPool = (interior.length ? interior : regions.map((_, i) => i)).sort((a, b) =>
-        regions[b].elevation - regions[a].elevation || a - b);
-      for (let vi = 0; vi < NRIV; vi++) {
-        let bestChain = null;
-        for (let attempt = 0; attempt < 8; attempt++) {
-          const src = srcPool[Math.floor(rv2() * Math.min(8, srcPool.length))];
-          if (regions[src].onRiver) continue;
-          const chain = [src];
-          let cur = src, joinRegion = -1;
-          // the river's current heading in map space: the direction from the
-          // previous chain anchor to this one. Descent must not fold back on
-          // it, or the chain hairpins and the traced bed loops over itself.
-          // SEED the heading at the source from the mean direction of its
-          // downhill neighbors (where the water actually wants to go), so even
-          // the FIRST step prefers the natural flow line instead of picking a
-          // neighbor that sets up a hairpin with the second step.
-          let hdx = 0, hdy = 0;
-          {
-            const sc0 = regions[src].c;
-            for (const j of regions[src].neighbors) {
-              if (regions[j].elevation >= regions[src].elevation) continue;
-              const dvx = regions[j].c[0] - sc0[0], dvy = regions[j].c[1] - sc0[1];
-              const dl = Math.hypot(dvx, dvy) || 1;
-              const w = regions[src].elevation - regions[j].elevation; // steeper pulls more
-              hdx += (dvx / dl) * w; hdy += (dvy / dl) * w;
-            }
-            const hl = Math.hypot(hdx, hdy);
-            if (hl > 1e-6) { hdx /= hl; hdy /= hl; } else { hdx = 0; hdy = 0; }
-          }
-          while (!isBorder[cur]) {
-            let joinCand = -1; // an already-river neighbor lower than us (a confluence)
-            // score every FREE strictly-lower neighbor: gentlest descent
-            // (highest lower ground) is the drinking-order rule, but among
-            // comparably-low neighbors we prefer the one that CONTINUES the
-            // river's direction over one that doubles back. Elevation still
-            // strictly decreases, so the chain stays a valid drinking order;
-            // it just stops choosing a downhill hairpin over a downhill run.
-            const curC = regions[cur].c, curE = regions[cur].elevation;
-            // gather every FREE strictly-lower neighbor with its heading
-            // alignment, so we can VETO the hairpins (a downhill step that
-            // folds back on the river's course) unless one is the only way
-            // down. A veto, not a soft score: a big elevation drop toward a
-            // fold otherwise still wins and the chain doubles back.
-            const cands = [];
-            for (const j of regions[cur].neighbors) {
-              if (chain.includes(j)) continue;
-              if (regions[j].elevation >= curE) continue;
-              if (regions[j].onRiver) { // a lower neighbor already a river: a place to join
-                if (joinCand === -1 || regions[j].elevation > regions[joinCand].elevation) joinCand = j;
-                continue;
-              }
-              const jc = regions[j].c;
-              const vx = jc[0] - curC[0], vy = jc[1] - curC[1], vL = Math.hypot(vx, vy) || 1;
-              const align = (hdx || hdy) ? (vx * hdx + vy * hdy) / vL : 1; // no heading yet: neutral
-              cands.push({ j, drop: curE - regions[j].elevation, align });
-            }
-            // onward candidates (align >= 0.1, i.e. turning less than ~84deg)
-            // are preferred wholesale; only if none exists do we accept a
-            // sharper turn, and then the gentlest descent among them, so the
-            // river still goes down. A river bends; it does not switchback.
-            let pool = cands.filter(c => c.align >= 0.1);
-            if (!pool.length) pool = cands;
-            // within the pool: gentlest descent (drinking order), and among
-            // near-equal drops the most onward-pointing wins
-            let nxt = -1, bestScore = -Infinity;
-            for (const c of pool) {
-              const score = -c.drop + 6 * c.align;
-              if (score > bestScore) { bestScore = score; nxt = c.j; }
-            }
-            if (nxt === -1) { // no free downhill: join a river if one is adjacent and lower
-              if (joinCand !== -1) joinRegion = joinCand;
-              break; // otherwise an inland basin (the marsh terminus, until lakes land)
-            }
-            const pc = regions[cur].c, ncC = regions[nxt].c;
-            hdx = ncC[0] - pc[0]; hdy = ncC[1] - pc[1];
-            const hL = Math.hypot(hdx, hdy) || 1; hdx /= hL; hdy /= hL; // unit heading
-            chain.push(nxt);
-            cur = nxt;
-          }
-          if (!bestChain || chain.length > bestChain.length) { bestChain = chain; bestChain.joinRegion = joinRegion; }
-          if (bestChain.length >= 5) break;
-        }
-        if (!bestChain || bestChain.length < 2) continue;
-        const R = { id: rivers.length, chain: bestChain };
-        // a tributary records where it meets its trunk (the trunk region it feeds)
-        if (bestChain.joinRegion !== undefined && bestChain.joinRegion >= 0) {
-          R.confluenceInto = regions[bestChain.joinRegion].riverId;
-          R.confluenceRegion = bestChain.joinRegion;
-        }
-        rivers.push(R);
-        bestChain.forEach((ri, k) => {
-          const reg = regions[ri];
-          reg.onRiver = 1; reg.riverId = R.id; reg.riverPos = k;
-        });
-        // (barge-edge relaxation moved below the bed walk: a chain can be
-        // truncated at a confluence, and only the served reach is barge water)
-      }
-      // (discharge accumulation moved below the bed walk: beds can now MERGE
-      // into an earlier bed mid-walk, and that merge is what sets the trunk)
-
-      // G4/M1: THE SEA IS A SHAPE — and it NEGOTIATES. Flood the low
-      // ground connected to the ocean side, trace the coastline (marching
-      // squares, padded so every ring closes, rings nested so islands are
-      // holes), then CHECK: if any region lost every candidate point to
-      // the traced water, the sea level drops and the trace re-runs. The
-      // exported level is the negotiated one — no town in the water is a
-      // property of the shape itself, not of a hopeful estimate.
-      // GN was 64 (cells ~15.6 wide), coarser than the cove/crenel shore
-      // detail, so the coast could not resolve below one cell and read blocky.
-      // 96 (cells ~10.4) captures the fractal shore octaves while keeping the
-      // transient grid arrays (flood mask, label, marching squares) and the
-      // retained coastline vertex count from ballooning the way 128 did (the
-      // suite generates hundreds of worlds; 128 exhausted memory).
-      const GN = 96, CSX = WX / GN, CSY = WY / GN;
-      const nodeElev = [];
-      for (let gy = 0; gy <= GN; gy++) {
-        const row = [];
-        for (let gx = 0; gx <= GN; gx++) row.push(elevAt(gx * CSX, gy * CSY));
-        nodeElev.push(row);
-      }
-      // The preview's relief shades the CLEAN surface, so keep a copy from before
-      // the coast noise lands on it. Render-only: nothing exports this.
-      const reliefGrid = { n: GN, v: Float32Array.from(nodeElev.flat()) };
-      // G4b: three octaves of waves on the elevation grid before the sea flood-fill,
-      // from coves down to a couple of cells, so the shore has headlands and bays.
-      // Each wave is drawn ONCE per world. (Drawing its phase per node, as this did
-      // until schema 59, is white noise: the coast came out as static and crumbs.)
-      const rCoast = streams(params.seed)("coastNoise");
+      const near8 = Array.from({ length: NN }, (_, i) => around(i)), near4 = near8.map((n, i) => n.filter(j => Math.abs(i - j) === 1 || Math.abs(i - j) === NW));
+      // Three octaves of waves roughen the shore, so it has headlands and bays. Each
+      // is drawn ONCE per world (drawn per node, it would be static).
+      const rCoast = sg("coastNoise");
       const waves = [[3.5, 0.03], [2.4, 0.063], [1.6, 0.132]].map(([amp, f]) => {
         const t = rCoast() * 2 * Math.PI;
         return { amp, f, c: Math.cos(t), s: Math.sin(t), a: rCoast() * 2 * Math.PI, b: rCoast() * 2 * Math.PI };
       });
-      for (let gy = 0; gy <= GN; gy++) for (let gx = 0; gx <= GN; gx++) {
-        const x = gx * CSX, y = gy * CSY;
-        for (const w of waves) nodeElev[gy][gx] += w.amp * Math.sin((x * w.c + y * w.s) * w.f + w.a) * Math.cos((y * w.c - x * w.s) * w.f * 1.3 + w.b);
+      for (let i = 0; i < NN; i++) {
+        const [x, y] = at(i);
+        const ru = ridgeUpliftAt(x, y); H[i] = landAt(x, y, ru); crest[i] = ru.dist;
+        for (const w of waves) H[i] += w.amp * Math.sin((x * w.c + y * w.s) * w.f + w.a) * Math.cos((y * w.c - x * w.s) * w.f * 1.3 + w.b);
       }
-      const raisedHolm = new Set(); // grid nodes lifted for a town with no dry ground
-      // opts.seed(floodSeed) chooses the flood origins (default: the sea sides);
-      // opts.block is a Set of "gx:gy" nodes the flood may not enter (used to
-      // keep lakes out of the already-flooded sea). Returns the flooded mask via
-      // opts.floodedOut if requested, so a second pass can subtract it.
-      const traceSea = (level, opts) => {
-        opts = opts || {};
-        const flooded = nodeElev.map(row => row.map(() => false));
-        const fq = [];
-        const floodSeed = (gx, gy) => {
-          if (gx < 0 || gy < 0 || gx > GN || gy > GN) return;
-          if (raisedHolm.has(gx + ":" + gy)) return;
-          if (opts.block && opts.block.has(gx + ":" + gy)) return;
-          if (flooded[gy][gx] || nodeElev[gy][gx] >= level) return;
-          flooded[gy][gx] = true;
-          fq.push([gx, gy]);
-        };
-        if (opts.seed) opts.seed(floodSeed);
-        else for (let k = 0; k <= GN; k++) {
-          if (seaSides.includes("west")) floodSeed(0, k);
-          if (seaSides.includes("east")) floodSeed(GN, k);
-          if (seaSides.includes("south")) floodSeed(k, 0);
-          if (seaSides.includes("north")) floodSeed(k, GN);
+      // THE SEA: all the low ground the ocean side can reach, a quarter of the map at most.
+      const flood = (level) => {
+        const wet = new Uint8Array(NN), st = [];
+        const enter = (i) => { if (!wet[i] && H[i] < level) { wet[i] = 1; st.push(i); } };
+        for (let i = 0; i < NN; i++) {
+          const x = i % NW;
+          if ((x === 0 && seaSides.includes("west")) || (x === NX && seaSides.includes("east")) ||
+              (i < NW && seaSides.includes("south")) || (i >= NN - NW && seaSides.includes("north"))) enter(i);
         }
-        while (fq.length) {
-          const [gx, gy] = fq.pop();
-          floodSeed(gx + 1, gy); floodSeed(gx - 1, gy); floodSeed(gx, gy + 1); floodSeed(gx, gy - 1);
+        while (st.length) near4[st.pop()].forEach(enter);
+        return wet;
+      };
+      let seaLevel = 16 + Math.round(rsSea() * 8), sea = flood(seaLevel);
+      const share = () => sea.reduce((n, v) => n + v, 0) / NN;
+      while (seaLevel > 4 && share() > 0.24) sea = flood(--seaLevel);
+      while (seaLevel < 34 && share() < 0.03) sea = flood(++seaLevel);
+
+      // THE WATER RUNS DOWNHILL. `drain` finds where each node's water goes: outward
+      // from the sea and the frame, always through the lowest way in (priority flood),
+      // so every drop has a course and no two courses cross. A hollow with no way out
+      // silts up to its lip.
+      const down = new Int32Array(NN), order = new Int32Array(NN), area = new Float64Array(NN);
+      const drain = () => {
+        const seen = new Uint8Array(NN), heap = minHeap(); let n = 0;
+        down.fill(-1);
+        for (let i = 0; i < NN; i++) if (sea[i] || onRim(i)) { seen[i] = 1; heap.push(H[i] + (sea[i] ? 0 : 6), i); } // the land beyond the frame lies a little higher
+        while (heap.size) {
+          const i = heap.pop()[1], x = i % NW; order[n++] = i;
+          for (const j of near8[i]) {
+            if (seen[j]) continue;
+            const jx = j % NW, a = i - x + jx, b = j - jx + x;
+            if (jx !== x && a !== j && b !== j && (down[a] === b || down[b] === a)) continue; // would cross a course already laid
+            seen[j] = 1; down[j] = i;
+            if (H[j] <= H[i]) H[j] = H[i] + 0.002;
+            heap.push(H[j], j);
+          }
         }
-        if (opts.floodedOut) opts.floodedOut.mask = flooded;
-        const F4 = (gx, gy) => (gx >= 0 && gy >= 0 && gx <= GN && gy <= GN && flooded[gy][gx]) ? 1 : 0;
+        for (let i = 0; i < NN; i++) area[i] = sea[i] ? 0 : 1;
+        for (let k = NN - 1; k >= 0; k--) { const i = order[k]; if (down[i] >= 0) area[down[i]] += area[i]; }
+      };
+      const wasLow = H.slice();
+      for (let i = 0; i < NN; i++) if (!sea[i]) H[i] = Math.max(H[i], seaLevel + 0.4);
+      const rock = H.slice();
+      // Rivers cut their own valleys: each round, ground wears toward the ground it
+      // drains to, faster the more water crosses it, while the rock pushes back.
+      for (let round = 0; round < 9; round++) {
+        drain();
+        for (let k = 0; k < NN; k++) {
+          const i = order[k], j = down[i]; if (j < 0) continue;
+          const cut = 0.045 * Math.sqrt(area[i]) / (Math.abs(i - j) === 1 || Math.abs(i - j) === NW ? 1 : 1.414);
+          H[i] = Math.max(H[j] + 0.002, (H[i] + 0.12 * rock[i] + cut * H[j]) / (1.12 + cut));
+        }
+        for (let k = 0; k < NN; k++) { // slopes ease a little; the beds do not
+          const i = order[k]; if (down[i] < 0 || area[i] > 25 || onRim(i)) continue;
+          H[i] += 0.1 * ((H[i + 1] + H[i - 1] + H[i + NW] + H[i - NW]) / 4 - H[i]);
+        }
+      }
+      drain();
+      // LAKES: the one or two broadest hollows the rock had, still holding water.
+      const lake = new Uint8Array(NN), lakes = [];
+      {
+        const seen = new Uint8Array(NN), pits = [];
+        for (let i = 0; i < NN; i++) {
+          if (seen[i] || sea[i] || H[i] - wasLow[i] < 5) continue;
+          const pit = [i]; seen[i] = 1;
+          for (let q = 0; q < pit.length; q++) for (const j of near4[pit[q]]) if (!seen[j] && !sea[j] && H[j] - wasLow[j] >= 5) { seen[j] = 1; pit.push(j); }
+          if (pit.length >= 14 && pit.length <= 160 && !pit.some(j => onRim(j) || passes.some(p => Math.hypot(p.x - at(j)[0], p.y - at(j)[1]) < 45) || near8[j].some(q => sea[q]))) pits.push(pit);
+        }
+        pits.sort((a, b) => b.length - a.length || a[0] - b[0]).slice(0, 2).forEach(pit => {
+          const level = Math.min(...pit.map(i => H[i]));
+          pit.forEach(i => { lake[i] = 1; H[i] = level; }); lakes.push({ pit, level });
+        });
+      }
+      const elevAt = (x, y) => {
+        const u = clamp(x / CELL, 0, NX), v = clamp(y / CELL, 0, NY), gx = Math.min(NX - 1, Math.floor(u)), gy = Math.min(NY - 1, Math.floor(v));
+        const i = gy * NW + gx, a = u - gx, b = v - gy;
+        return clamp((H[i] * (1 - a) + H[i + 1] * a) * (1 - b) + (H[i + NW] * (1 - a) + H[i + NW + 1] * a) * b, 0, 100);
+      };
+      passes.forEach(p => { p.elev = Math.round(elevAt(p.x, p.y)); }); // E6: the crossing's height names its kind
+
+      // Water's edge as polygons: marching squares over a mask of wet nodes, padded so
+      // every ring closes, each crossing placed where the ground reaches `level`.
+      const shoresOf = (mask, level) => {
         const segs4 = [];
-        // SUB-CELL INTERPOLATION: the crossing on a cell edge is placed where
-        // the elevation actually reaches sea level between the two corners,
-        // not at the geometric midpoint. Midpoints lock every coast vertex to
-        // the grid lattice and every segment to a 0/45/90-degree angle, which
-        // is what made the coastline read blocky and square. Interpolating on
-        // the real corner elevations lets the shore follow the true contour,
-        // curving at any angle. A flooded corner may sit above `level` (it was
-        // reached by connectivity, not depth), so the fraction is clamped and
-        // falls back to the midpoint when the two corners are on the same side.
-        const eAt = (gx, gy) => (gx >= 0 && gy >= 0 && gx <= GN && gy <= GN) ? nodeElev[gy][gx] : 200; // off-grid = dry wall
+        const F4 = (gx, gy) => (gx >= 0 && gy >= 0 && gx <= NX && gy <= NY && mask[gy * NW + gx]) ? 1 : 0;
+        const eAt = (gx, gy) => (gx >= 0 && gy >= 0 && gx <= NX && gy <= NY) ? H[gy * NW + gx] : 200; // off-grid = dry wall
         const crossX = (gxa, gya, gxb, gyb) => {
           const ea = eAt(gxa, gya), eb = eAt(gxb, gyb);
           let t = 0.5;
           if ((ea < level) !== (eb < level) && ea !== eb) t = clamp((level - ea) / (eb - ea), 0.02, 0.98);
-          return [ (gxa + (gxb - gxa) * t) * CSX, (gya + (gyb - gya) * t) * CSY ];
+          return [ (gxa + (gxb - gxa) * t) * CELL, (gya + (gyb - gya) * t) * CELL ];
         };
-        for (let gy = -1; gy <= GN; gy++) for (let gx = -1; gx <= GN; gx++) {
+        for (let gy = -1; gy <= NY; gy++) for (let gx = -1; gx <= NX; gx++) {
           const tl = F4(gx, gy), tr = F4(gx + 1, gy), br = F4(gx + 1, gy + 1), bl = F4(gx, gy + 1);
           const code = tl * 8 + tr * 4 + br * 2 + bl;
           if (code === 0 || code === 15) continue;
@@ -1446,757 +1280,198 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
         });
         return shapes;
       };
-      let seaShapes = traceSea(seaLevel);
-      {
-        const inShapes = (shapes, x, y) => shapes.some(S =>
-          pointInRing(x, y, S.outer) && !S.holes.some(h => pointInRing(x, y, h)));
-        let guard = 24; // enough to walk any seeded level down to the floor
-        while (guard-- > 0 && seaLevel > 3) {
-          const wholly = regions.some(reg => candsOf(reg).every(p => inShapes(seaShapes, p[0], p[1])));
-          if (!wholly) break;
-          seaLevel -= 1;
-          seaShapes = traceSea(seaLevel);
-        }
-        // M1: the last resort. A cell sunk in a noise pit can be wet at
-        // ANY level that still leaves a sea. Such a town raises a HOLM:
-        // the grid nodes around its best point become land and the trace
-        // re-runs — the lagoon town stands on its mound above the tide,
-        // drawn and exported as a small island.
-        const sunk = regions.filter(reg => candsOf(reg).every(p => inShapes(seaShapes, p[0], p[1])));
-        if (sunk.length) {
-          for (const reg of sunk) {
-            let best = reg.c, bestE = -Infinity;
-            for (const p of candsOf(reg)) {
-              const e2 = elevAt(p[0], p[1]);
-              if (e2 > bestE + 1e-9) { bestE = e2; best = p; }
-            }
-            const cgx = Math.round(best[0] / CSX), cgy = Math.round(best[1] / CSY);
-            for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
-              if (Math.hypot(dx, dy) > 2.2) continue;
-              raisedHolm.add((cgx + dx) + ":" + (cgy + dy));
-            }
-          }
-          seaShapes = traceSea(seaLevel);
-        }
-      }
-      // LAKES: an ENCLOSED low basin the sea never reached. A basin is a lake
-      // only if its water body touches NEITHER the map edge NOR the sea. We
-      // label connected low components at the sea level, and keep only the ones
-      // that are fully interior (the sea itself, and coastal shelves reaching
-      // the border, are excluded).
-      let lakeShapes = [];
-      {
-        const seaHold = {};
-        traceSea(seaLevel, { floodedOut: seaHold }); // the sea's flooded mask
-        const seaMask = seaHold.mask;
-        // label connected components of "wet but not sea" nodes (below seaLevel)
-        // town anchors on the grid, so a lake never drowns a settlement
-        const townNodes = new Set();
-        regions.forEach(reg => {
-          const gx = Math.round(reg.c[0] / CSX), gy = Math.round(reg.c[1] / CSY);
-          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) townNodes.add((gx + dx) + ":" + (gy + dy));
-        });
-        // a lake is a DEEP pit: nodes well below sea level (not a broad low
-        // plain), so use a stricter threshold than the coastline.
-        const lakeThresh = seaLevel - 8;
-        const label = nodeElev.map(row => row.map(() => 0));
-        let nextLabel = 0;
-        const compTouchesEdge = new Map(), compTouchesSea = new Map(), compTouchesTown = new Map(), compNodes = new Map();
-        for (let gy = 0; gy <= GN; gy++) for (let gx = 0; gx <= GN; gx++) {
-          if (label[gy][gx] || seaMask[gy][gx] || nodeElev[gy][gx] >= lakeThresh) continue;
-          const id = ++nextLabel; const st = [[gx, gy]]; label[gy][gx] = id;
-          let edge = false, nearSea = false, hasTown = false, count = 0;
-          while (st.length) {
-            const [x, y] = st.pop(); count++;
-            if (x === 0 || y === 0 || x === GN || y === GN) edge = true;
-            if (townNodes.has(x + ":" + y)) hasTown = true;
-            for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-              const nx = x + dx, ny = y + dy;
-              if (nx < 0 || ny < 0 || nx > GN || ny > GN) continue;
-              if (seaMask[ny][nx]) { nearSea = true; continue; }
-              if (label[ny][nx] || nodeElev[ny][nx] >= lakeThresh) continue;
-              label[ny][nx] = id; st.push([nx, ny]);
-            }
-          }
-          compTouchesEdge.set(id, edge); compTouchesSea.set(id, nearSea); compTouchesTown.set(id, hasTown); compNodes.set(id, count);
-        }
-        // a lake: interior (no edge), not sea-adjacent, no town in it, and a
-        // sensible SIZE (big enough to matter, small enough to be a lake and not
-        // a drowned plain): a few nodes up to a small fraction of the grid.
-        const maxNodes = Math.round((GN + 1) * (GN + 1) * 0.05);
-        const lakeIds = new Set();
-        for (const [id, count] of compNodes)
-          if (!compTouchesEdge.get(id) && !compTouchesSea.get(id) && !compTouchesTown.get(id) && count >= 3 && count <= maxNodes) lakeIds.add(id);
-        if (lakeIds.size) {
-          // trace exactly those components (flood seeded from their nodes, and
-          // everything else blocked) with the same marching squares as the sea
-          const block = new Set();
-          for (let gy = 0; gy <= GN; gy++) for (let gx = 0; gx <= GN; gx++)
-            if (!lakeIds.has(label[gy][gx])) block.add(gx + ":" + gy);
-          const seed = (floodSeed) => {
-            for (let gy = 0; gy <= GN; gy++) for (let gx = 0; gx <= GN; gx++)
-              if (lakeIds.has(label[gy][gx])) floodSeed(gx, gy);
-          };
-          const raw = traceSea(lakeThresh, { seed, block }); // trace at the deep pit level
-          const areaOf = (rg) => { let s2 = 0; for (let i2 = 0; i2 + 1 < rg.length; i2++) s2 += rg[i2][0] * rg[i2 + 1][1] - rg[i2 + 1][0] * rg[i2][1]; return Math.abs(s2) / 2; };
-          lakeShapes = raw.filter(S => areaOf(S.outer) >= 250);
-          lakeShapes.forEach((S, i) => { S.lake_id = i; });
-        }
-      }
-      const inLakePoly = (x, y) => lakeShapes.some(S =>
-        pointInRing(x, y, S.outer) && !S.holes.some(h => pointInRing(x, y, h)));
-      regions.forEach(reg => { reg.onLake = inLakePoly(reg.c[0], reg.c[1]) ? 1 : 0; });
-      // M1: the marching-squares polygon is the AUTHORITATIVE water — a
-      // grid-resolution coastline can swing past a point that is above
-      // sea level in the continuous field. Second relocation pass: any
-      // anchor inside the traced sea moves to its cell's best candidate
-      // OUTSIDE it. Same for the wild sites below. No town in the water,
-      // now against the very shape the map draws and the file exports.
-      const inSeaPoly = (x, y) => seaShapes.some(S =>
-        pointInRing(x, y, S.outer) && !S.holes.some(h => pointInRing(x, y, h)));
-      regions.forEach(reg => {
-        if (!inSeaPoly(reg.c[0], reg.c[1])) return;
-        const dryC = candsOf(reg)
-          .map(p => ({ p, e: elevAt(p[0], p[1]) }))
-          .filter(o => !inSeaPoly(o.p[0], o.p[1]))
-          .sort((a2, b2) => b2.e - a2.e || a2.p[0] - b2.p[0]);
-        if (!dryC.length) return; // a cell wholly under the sea: keep (never seen; guarded by the cap)
-        reg.c = [dryC[0].p[0], dryC[0].p[1]];
-        const e0c = elevAt(reg.c[0], reg.c[1]);
-        reg.elevation = Math.round(e0c);
-        const g4c = Math.max(
-          Math.abs(elevAt(reg.c[0] + 30, reg.c[1]) - e0c), Math.abs(elevAt(reg.c[0] - 30, reg.c[1]) - e0c),
-          Math.abs(elevAt(reg.c[0], reg.c[1] + 30) - e0c), Math.abs(elevAt(reg.c[0], reg.c[1] - 30) - e0c));
-        reg.ruggedness = clamp(Math.round(g4c * 4.6 + (e0c > 60 ? (e0c - 60) * 0.7 : 0) + rugNoise() * 26), 0, 100);
-      });
+      const seaShapes = shoresOf(sea, seaLevel);
+      const lakeShapes = lakes.flatMap(L => { const m = new Uint8Array(NN); L.pit.forEach(i => { m[i] = 1; }); return shoresOf(m, L.level + 0.8); });
+      lakeShapes.forEach((S, i) => { S.lake_id = i; });
+      const inShapes = (shapes, x, y) => shapes.some(S => pointInRing(x, y, S.outer) && !S.holes.some(h => pointInRing(x, y, h)));
+      const inSeaPoly = (x, y) => inShapes(seaShapes, x, y);
 
-      // R1: the river finds its bed. The chain above stays the DRINKING
-      // ORDER society reads — untouched. The BED is additive geology: a
-      // fine polyline walked downhill over the continuous elevAt field,
-      // bent through the chain regions in order, ending only in the water
-      // or off the box. Walked HERE, not at chain time, because the bed
-      // must read the negotiated sea and the relocated anchors.
-      // (segCross + cutSelfLoops are hoisted to this scope so the final
-      // cross-river repair pass below can re-simplify beds it splices.)
-      const segCross = (a, b, c, d) => {
-        const rX = b[0] - a[0], rY = b[1] - a[1], sX = d[0] - c[0], sY = d[1] - c[1];
-        const den = rX * sY - rY * sX;
-        if (!den) return null;
-        const t = ((c[0] - a[0]) * sY - (c[1] - a[1]) * sX) / den;
-        const u = ((c[0] - a[0]) * rY - (c[1] - a[1]) * rX) / den;
-        if (t > 1e-6 && t < 1 - 1e-6 && u > 1e-6 && u < 1 - 1e-6)
-          return [round2(a[0] + rX * t), round2(a[1] + rY * t)];
-        return null;
-      };
-      const cutSelfLoops = (T, protectRings) => {
-        const rings = protectRings || [];
-        for (let guard = 0; guard < 60; guard++) {
-          let cut = false;
-          for (let i = 0; i < T.length && !cut; i++)
-            for (let k = i + 2; k < T.length; k++)
-              if (Math.hypot(T[k][0] - T[i][0], T[k][1] - T[i][1]) < 7) {
-                T = T.slice(0, i + 1).concat(T.slice(k + 1)); cut = true; break;
-              }
-          if (!cut) break;
+      // THE COURSES: main stems picked off the drainage, biggest water first. A stem
+      // runs from its headwater to the sea, the frame, or the stem it joins.
+      const stemOf = new Int32Array(NN).fill(-1), stems = [];
+      const HEAD = 45; // a brook is a brook once this many cells drain through it
+      const climb = (i) => { // from an outlet up its strongest feeder, to where the brook begins
+        const path = [i];
+        for (;;) {
+          let up = -1;
+          for (const j of near8[path[path.length - 1]]) if (down[j] === path[path.length - 1] && stemOf[j] < 0 && area[j] >= HEAD && (up < 0 || area[j] > area[up])) up = j;
+          if (up < 0) return path.reverse();
+          path.push(up);
         }
-        for (let guard = 0; guard < 60; guard++) {
-          let done = true;
-          outer:
-          for (let i = 0; i + 1 < T.length; i++)
-            for (let k = i + 2; k + 1 < T.length; k++) {
-              if (i === 0 && k + 1 === T.length - 1) continue;
-              const p = segCross(T[i], T[i + 1], T[k], T[k + 1]);
-              if (!p) continue;
-              const head = T.slice(0, i + 1), tail = T.slice(k + 1);
-              const span = T.slice(i + 1, k + 1);
-              const rescue = [];
-              const wouldCross = (pt) =>
-                segCross(head[head.length - 1], p, pt, tail[0] || pt);
-              for (const ring of rings) {
-                const stillIn = q => pointInRing(q[0], q[1], ring);
-                if (head.some(stillIn) || tail.some(stillIn)) continue;
-                const keepPt = span.find(stillIn);
-                if (keepPt && !wouldCross(keepPt)) rescue.push(keepPt);
-              }
-              T = head.concat([p], rescue, tail);
-              done = false; break outer;
-            }
-          if (done) break;
-        }
-        return T;
       };
+      const nextStem = (minLen) => {
+        let best = -1, bs = 0;
+        for (let i = 0; i < NN; i++) {
+          const j = down[i]; if (j < 0 || sea[i] || stemOf[i] >= 0 || area[i] < HEAD) continue;
+          if (stemOf[j] < 0 && down[j] >= 0) continue; // not an ending
+          const v = area[i] * (stemOf[j] < 0 && !sea[j] ? 0.6 : 1); // rather the sea than over the frame
+          if (v > bs) { bs = v; best = i; }
+        }
+        if (best < 0) return false;
+        const path = climb(best), end = down[best], S = { path, end, into: stemOf[end], long: path.length >= minLen };
+        path.forEach(i => { stemOf[i] = stems.length; });
+        stems.push(S);
+        return true;
+      };
+      for (let n = 0; n < 60 && nextStem(14); n++);
+      // A bed running aslant passes between two bank nodes; open the banks there, or the
+      // valley pinches shut between every pair of nodes and the water climbs out and in.
+      stems.forEach(S => S.path.forEach((i, k) => {
+        const j = k + 1 < S.path.length ? S.path[k + 1] : S.end, xi = i % NW, xj = j % NW;
+        if (xi !== xj && Math.abs(i - j) !== 1) for (const b of [i - xi + xj, j - xj + xi])
+          if (!sea[b] && !lake[b] && stemOf[b] < 0) H[b] = Math.min(H[b], Math.max(H[i], H[j]) + 0.3);
+      }));
+      const reliefGrid = { nx: NX, ny: NY, v: Float32Array.from(H) };
+
+      // THE TOWNS PICK THEIR GROUND. Stage 1 only says how many and how evenly spread.
+      // Its sites are drawn toward country people can live in, then each town takes the
+      // best spot around: beside water, low and level, at a harbour or a meeting of rivers.
+      const steep = new Float64Array(NN); // height gained per unit walked, steepest way
+      for (let i = 0; i < NN; i++) for (const j of near4[i]) steep[i] = Math.max(steep[i], Math.abs(H[i] - H[j]) / CELL);
+      const home = new Uint8Array(NN); // the mainland: no town needs a road across the sea
       {
-        const rt = sg("rivertrace");
-        // cross-track wander: a pure function of place, no stream consumed
-        const wob = (x, y, k) => {
-          const s2 = Math.sin(x * 12.9898 + y * 78.233 + k * 37.719) * 43758.5453;
-          return (s2 - Math.floor(s2)) * 2 - 1;
-        };
-        // excise self-intersections from a polyline: the earliest later
-        // segment that cuts an earlier one closes an oxbow; splice both to
-        // the crossing point and drop the loop between. Repeat until simple.
-        // CAP is the meandering budget: a sinuous bed is LONGER than a
-        // straight one (sinuosity up to ~2), so the walk needs headroom to
-        // reach the sea before "forced" trips and rules a straight line.
-        // 700 covers a 2x-sinuous crossing of the whole map at 9-unit steps.
-        const STEP = 9, CAP = 700, PULL = 6.5;
-        // the mouth aims at the SHORE the map actually draws, and takes the
-        // LOW road to it: shore vertices score by distance plus midpoint
-        // elevation, so the run-out rounds a coastal rise into the next bay
-        // instead of climbing straight over it
-        const seaVerts = [];
-        seaShapes.forEach(S => S.outer.forEach(v => seaVerts.push(v)));
-        const seaTarget = (x, y, banned) => {
-          let best = null, bsc = Infinity;
-          for (let i = 0; i < seaVerts.length; i += 3) {
-            const v = seaVerts[i];
-            if (banned && banned.has(v[0] + ":" + v[1])) continue; // proved a dry corner
-            const d = Math.hypot(v[0] - x, v[1] - y);
-            if (d >= bsc) continue; // sc >= d: cannot win
-            const sc = d + 3 * elevAt((x + v[0]) / 2, (y + v[1]) / 2);
-            if (sc < bsc) { bsc = sc; best = v; }
-          }
-          if (best) return best;
-          let bd = Infinity;
-          best = [x, 0];
-          for (const side of seaSides) { // no traced sea at all: the border ends it
-            const p = side === "west" ? [0, y] : side === "east" ? [WX, y] : side === "south" ? [x, 0] : [x, WY];
-            const d = Math.hypot(p[0] - x, p[1] - y);
-            if (d < bd) { bd = d; best = p; }
-          }
-          return best;
-        };
-        // beds already walked: a later river that touches one MERGES into it
-        // (rivers join and share the downstream course; they never cross)
-        const tracedBeds = [];
-        for (const RV of rivers) {
-          const chain = RV.chain;
-          const head = regions[chain[0]];
-          // source: ~12 candidates fanned over the head cell; the highest
-          // dry ground above the anchor wins, else the anchor stands
-          let sx2 = head.c[0], sy2 = head.c[1], se2 = elevAt(sx2, sy2);
-          for (let s2 = 0; s2 < 12; s2++) {
-            const v = head.ring[Math.floor(rt() * (head.ring.length - 1))];
-            const tt = 0.2 + rt() * 0.7;
-            const px = head.c[0] + (v[0] - head.c[0]) * tt, py = head.c[1] + (v[1] - head.c[1]) * tt;
-            const pe = elevAt(px, py);
-            if (!inSeaPoly(px, py) && pe > se2 && pointInRing(px, py, head.ring)) { se2 = pe; sx2 = px; sy2 = py; }
-          }
-          // the walker starts pointed DOWNHILL, not east: th0 seeds every
-          // turn-continuity rule below, so its first value must be physical
-          const g0x = elevAt(sx2 + 6, sy2) - elevAt(sx2 - 6, sy2);
-          const g0y = elevAt(sx2, sy2 + 6) - elevAt(sx2, sy2 - 6);
-          let x = sx2, y = sy2, ci = 0, th0 = Math.atan2(-g0y, -g0x);
-          // MEANDER STATE (sine-generated curve, Langbein & Leopold 1966):
-          // a river's direction swings sinusoidally with distance along the
-          // bed; that oscillation, not noise, is what a meander IS. The
-          // wavelength scales with the river's size (bigger rivers swing
-          // wider, not faster) and the amplitude is gated by local slope
-          // below: steep reaches run straight, floodplains swing hard.
-          let meaPhase = rt() * 2 * Math.PI;
-          // wavelength ~11x channel width (Leopold & Wolman)
-          const meaLambda = 55 + chain.length * 4 + rt() * 30; // wavelength, map units
-          const pts = [[x, y]];
-          const intoWater = (dx2, dy2) => { // 2 extra steps: the mouth visibly enters the sea
-            for (let e2 = 0; e2 < 2; e2++) {
-              const nx2 = clamp(x + dx2 * STEP, 0, WX), ny2 = clamp(y + dy2 * STEP, 0, WY);
-              if (!inSeaPoly(nx2, ny2)) break; // never back OUT onto an island bank
-              x = nx2; y = ny2;
-              pts.push([x, y]);
-            }
-          };
-          let forced = false; // fallback mode: straight for the sea, never die mid-land
-          let sinceAdv = 0;   // steps since the walker last made real progress
-          let finalSteps = 0; // steps spent past the last chain cell
-          let burst = 0;      // terrain-blind steps: punch through a stalemate wall
-          let shoreTgt = null, shoreAge = 0; // the scored shore pick, re-scored every 10 steps
-          let banned = null;  // shore vertices that turned out to be dry corners
-          // a chain-level tributary runs at its trunk's bed, not at the sea
-          const trunkBed = (RV.confluenceInto !== undefined && RV.confluenceInto >= 0)
-            ? ((rivers.find(t => t.id === RV.confluenceInto) || {}).trace || null) : null;
-          const nearestBedPt = (bed) => {
-            let bp = bed[0], bd = Infinity;
-            for (const p of bed) { const d = Math.hypot(p[0] - x, p[1] - y); if (d < bd) { bd = d; bp = p; } }
-            return bp;
-          };
-          // the tributary's confluence AIM is fixed once, at the trunk point
-          // nearest its LAST chain anchor (the point it is already heading
-          // toward), not the perpetually-nearest trunk point. Re-picking the
-          // nearest each step lets the run-out turn BACK upstream and cross
-          // its own bed; a fixed forward aim keeps the join ahead of it.
-          let trunkAim = null;
-          if (trunkBed && trunkBed.length) {
-            const lastAnchor = regions[chain[chain.length - 1]].c;
-            let bd = Infinity;
-            for (const p of trunkBed) {
-              const d = Math.hypot(p[0] - lastAnchor[0], p[1] - lastAnchor[1]);
-              if (d < bd) { bd = d; trunkAim = p; }
-            }
-          }
-          let merged = false; // ended by joining an earlier bed, not by reaching water
-          // an earlier bed repels the walker at close range: skirting inside
-          // the simplifier's tolerance would let the straightened line cross
-          const nearBed = (qx, qy, r) => {
-            for (const TB of tracedBeds)
-              for (let si = 0; si + 1 < TB.pts.length; si++) {
-                const a = TB.pts[si], b = TB.pts[si + 1];
-                const abx = b[0] - a[0], aby = b[1] - a[1];
-                const t = Math.max(0, Math.min(1, ((qx - a[0]) * abx + (qy - a[1]) * aby) / (abx * abx + aby * aby || 1)));
-                const ddx = a[0] + abx * t - qx, ddy = a[1] + aby * t - qy;
-                if (ddx * ddx + ddy * ddy < r * r) return true;
-              }
-            return false;
-          };
-          for (let step = 1; step <= CAP + 220; step++) {
-            const corridorLive = !forced && ci + 1 < chain.length;
-            if (!corridorLive) finalSteps++;
-            let tgt;
-            if (corridorLive) tgt = regions[chain[ci + 1]].c;
-            else if (trunkAim) tgt = trunkAim;               // fixed forward aim at the trunk join
-            else if (trunkBed) tgt = nearestBedPt(trunkBed); // (fallback) seek the trunk
-            else {
-              if (!shoreTgt || shoreAge >= 10) { shoreTgt = seaTarget(x, y, banned); shoreAge = 0; }
-              shoreAge++;
-              tgt = shoreTgt;
-            }
-            meaPhase += (2 * Math.PI * STEP) / meaLambda; // one advance per step
-            // THE PULL FOLLOWS A SINUOUS AIM, not a straight one. Offsetting
-            // the target point sideways by the meander phase means the very
-            // force that guarantees cell service now traces the meander
-            // itself, instead of the meander having to fight a straight pull
-            // (which the DP simplifier then flattens back into a ruled line).
-            // Amplitude is slope-gated and scaled to how far the target is,
-            // so a long corridor leg bows in proportion and a short in-cell
-            // hop stays tame. Off steep ground the gate closes and the aim
-            // is straight down the valley, as a real channel runs.
-            let tgtX = tgt[0], tgtY = tgt[1];
-            {
-              const rawL = Math.hypot(tgt[0] - x, tgt[1] - y) || 1;
-              const gxa = elevAt(x + 6, y) - elevAt(x - 6, y);
-              const gya = elevAt(x, y + 6) - elevAt(x, y - 6);
-              const flata = 1 / (1 + (Math.hypot(gxa, gya) / 12) * 18);
-              // STABILITY BOUND: a sine curve A*sin(2*pi*s/lambda) never folds
-              // back on itself (never crosses its own bed) only while its peak
-              // offset A stays under lambda/pi. Past that the loop closes and
-              // the trace self-intersects, which was the over-wiggle defect.
-              // Cap the offset there (with margin), so the meander is as wide
-              // as it can be while staying a simple, non-crossing curve.
-              const ampCap = meaLambda / Math.PI * 0.85;
-              const amp = Math.min(0.32 * flata * Math.min(rawL, 140), ampCap);
-              const nxa = -(tgt[1] - y) / rawL, nya = (tgt[0] - x) / rawL;
-              const off = amp * Math.sin(meaPhase);
-              tgtX = tgt[0] + nxa * off; tgtY = tgt[1] + nya * off;
-            }
-            const tdx = tgtX - x, tdy = tgtY - y, tL = Math.hypot(tdx, tdy) || 1;
-            let bth;
-            if (forced || burst > 0) {
-              // march at the target: gravity lost the argument. But a bare
-              // atan2 rules a dead-straight line to the shore, the single
-              // ugliest artifact on the map. Keep the meander phase swinging
-              // the heading so even a forced run-out arrives with the same
-              // curve as a free one; the target bias still guarantees it
-              // reaches water. (burst, a short wall-punch, stays straight.)
-              if (forced) {
-                const fgx = elevAt(x + 6, y) - elevAt(x - 6, y), fgy = elevAt(x, y + 6) - elevAt(x, y - 6);
-                const fflat = 1 / (1 + (Math.hypot(fgx, fgy) / 12) * 18);
-                bth = Math.atan2(tdy, tdx) + 0.9 * fflat * Math.sin(meaPhase);
-              } else bth = Math.atan2(tdy, tdx);
-              if (burst > 0) burst--;
-              if (forced && tL < STEP * 1.2) {
-                // arrived at the vertex still dry (a marching-squares land
-                // corner): step onto the wet side, or ban it and re-score
-                let wetTh = null;
-                for (let k = 0; k < 16 && wetTh === null; k++) {
-                  const th = (k / 16) * 2 * Math.PI;
-                  if (inSeaPoly(x + Math.cos(th) * STEP, y + Math.sin(th) * STEP)) wetTh = th;
-                }
-                if (wetTh !== null) bth = wetTh;
-                else { (banned = banned || new Set()).add(tgt[0] + ":" + tgt[1]); shoreTgt = null; }
-              }
-            } else {
-              // THE PULL is a rescue force, not a steering wheel. At full
-              // strength it beelines the walker at a fixed target point, and
-              // that straight aim (not the gradient, not a weak meander) is
-              // what pinned run-out beds into ruler lines. So: while the
-              // corridor is live the pull must still visit each chain cell,
-              // but on the free run to the sea it drops to a whisper and
-              // only swells back when the walker actually STALLS (sinceAdv
-              // climbs against a basin lip). A flowing river is left to the
-              // terrain and its own meander; a stuck one gets hauled out.
-              // even in the corridor the pull only needs to make the walker
-              // ENTER the next cell (a whole region wide), not aim at its
-              // centroid: a gentler steady pull lets the bed bow between
-              // cells instead of ruling a line from anchor to anchor. On the
-              // free run to the sea it drops to a whisper. The stall ramp
-              // still hauls hard out of a true basin.
-              const basePull = corridorLive ? 3.5 : 1.2;
-              const pull = Math.min(30, basePull + 0.6 * sinceAdv);
-              // MEANDER TERM: advance the phase with arc length and gate the
-              // amplitude by local slope. Real channels hold their bend
-              // radius near 2-3 widths, so a hard turn cap rides along: a
-              // river leans, it never jinks. On steep ground the gradient
-              // term dwarfs the (near-zero) meander weight and the bed runs
-              // straight down its valley, which is also what real ones do.
-              const gx3 = elevAt(x + 6, y) - elevAt(x - 6, y);
-              const gy3 = elevAt(x, y + 6) - elevAt(x, y - 6);
-              const slope3 = Math.hypot(gx3, gy3);       // elevation units per ~12
-              const flat3 = 1 / (1 + (slope3 / 12) * 18); // 1 on plains, ~0 on walls
-              // the aim (tdx,tdy) already points at the sinuous offset
-              // target, so it carries most of the meander; this reinforces
-              // it in the same phase. The two together are tuned as a pair
-              // (measured: 18% of rivers keep a >200u straight, worst 387u,
-              // max sinuosity in band) and are sensitive, so change them
-              // together against the straightsweep + sinmax harnesses.
-              const thPref = Math.atan2(tdy, tdx) + 1.15 * flat3 * Math.sin(meaPhase);
-              // meander weight, gated by slope (straight in gorges, free on
-              // plains). With the shore-pull no longer beelining the run-out,
-              // this is now the dominant lateral force on gentle ground.
-              const meaW = 11 * flat3;
-              // 16 compass probes at step radius: steepest descent, bent
-              // toward the corridor target, swung by the meander phase.
-              // A second probe at 2.5x radius gives the walker foresight:
-              // it aims at saddles instead of climbing the nearest crest.
-              let bs = Infinity;
-              bth = th0;
-              for (let k = 0; k < 16; k++) {
-                const th = (k / 16) * 2 * Math.PI;
-                const dx2 = Math.cos(th), dy2 = Math.sin(th);
-                const px = x + dx2 * STEP, py = y + dy2 * STEP;
-                let sc = 0.6 * elevAt(px, py) + 0.4 * elevAt(x + dx2 * STEP * 2.5, y + dy2 * STEP * 2.5)
-                  - pull * (dx2 * tdx + dy2 * tdy) / tL
-                  + meaW * (1 - Math.cos(th - thPref)) + 0.3 * wob(px, py, k);
-                // curvature bound: more than ~67 degrees in one 9-unit step
-                // is a bend radius no channel holds; soft wall, the stall
-                // and burst machinery still handle a true dead end
-                const dth = Math.abs(Math.atan2(Math.sin(th - th0), Math.cos(th - th0)));
-                if (dth > 3 * Math.PI / 8) sc += 500;
-                // the corridor outranks the water: while chain cells remain
-                // the sea is a wall too — the bed skirts the bay to reach
-                // every region that drinks from it
-                if (corridorLive && inSeaPoly(px, py)) sc += 1000;
-                // another river's bed is a wall while the corridor is live;
-                // meeting it is a decision (the merge below), not a drift
-                if (corridorLive && tracedBeds.length && nearBed(px, py, 6)) sc += 400;
-                if (px < 0 || px > WX || py < 0 || py > WY) {
-                  // dry borders are walls; only a sea side lets the river
-                  // out, and never before the corridor is complete
-                  const wetExit = (px < 0 && seaSides.includes("west")) || (px > WX && seaSides.includes("east")) ||
-                    (py < 0 && seaSides.includes("south")) || (py > WY && seaSides.includes("north"));
-                  if (corridorLive || !wetExit) sc += 1000;
-                }
-                if (sc < bs) { bs = sc; bth = th; }
-              }
-            }
-            th0 = bth;
-            const dxs = Math.cos(bth), dys = Math.sin(bth);
-            const px2 = x, py2 = y;
-            x += dxs * STEP; y += dys * STEP;
-            // NEVER CROSS an earlier bed: two rivers meeting become one.
-            // If this step would cut another river, end HERE, at the cut
-            // (a confluence), and release any chain cells left unserved.
-            {
-              let cut = null;
-              for (const TB of tracedBeds) {
-                for (let si = 0; si + 1 < TB.pts.length && !cut; si++) {
-                  const c = TB.pts[si], d = TB.pts[si + 1];
-                  const rX = x - px2, rY = y - py2, sX = d[0] - c[0], sY = d[1] - c[1];
-                  const den = rX * sY - rY * sX;
-                  if (!den) continue;
-                  const t = ((c[0] - px2) * sY - (c[1] - py2) * sX) / den;
-                  const u = ((c[0] - px2) * rY - (c[1] - py2) * rX) / den;
-                  if (t >= 0 && t <= 1 && u >= 0 && u <= 1)
-                    cut = { id: TB.id, p: [round2(px2 + rX * t), round2(py2 + rY * t)] };
-                }
-                if (cut) break;
-              }
-              if (cut) {
-                pts.push(cut.p);
-                RV.confluenceInto = cut.id;
-                merged = true;
-                if (ci + 1 < chain.length) { // the tail past the junction is not this river's water
-                  for (let k = ci + 1; k < chain.length; k++) {
-                    const r2 = regions[chain[k]];
-                    r2.onRiver = 0; r2.riverId = -1; r2.riverPos = -1;
-                  }
-                  chain.length = ci + 1;
-                }
-                break;
-              }
-            }
-            pts.push([x, y]);
-            if (ci + 1 < chain.length && pointInRing(x, y, regions[chain[ci + 1]].ring)) { ci++; sinceAdv = 0; }
-            else sinceAdv++;
-            // CONFLUENCE: past its corridor, a bed that touches an earlier bed
-            // joins it and ends there. Two rivers meeting become one river;
-            // they do not braid, cross, or race each other to the same bay
-            if (!corridorLive && pts.length > 3) {
-              // distance to the bed's SEGMENTS: a simplified straight reach
-              // has sparse points, and a crossing must not slip between them
-              let met = null;
-              for (const TB of tracedBeds) {
-                for (let si = 0; si + 1 < TB.pts.length && !met; si++) {
-                  const a = TB.pts[si], b = TB.pts[si + 1];
-                  const abx = b[0] - a[0], aby = b[1] - a[1];
-                  const t = Math.max(0, Math.min(1, ((x - a[0]) * abx + (y - a[1]) * aby) / (abx * abx + aby * aby || 1)));
-                  const qx = a[0] + abx * t, qy = a[1] + aby * t;
-                  if (Math.hypot(qx - x, qy - y) < STEP * 1.4) met = { id: TB.id, p: [round2(qx), round2(qy)] };
-                }
-                if (met) break;
-              }
-              if (met) {
-                pts.push(met.p); // land exactly on the trunk's centerline
-                RV.confluenceInto = met.id;
-                merged = true;
-                break;
-              }
-            }
-            // only a served corridor (or the forced fallback) may end wet —
-            // a burst can hop a submerged strait mid-corridor and walk on
-            if ((forced || ci + 1 >= chain.length) && inSeaPoly(x, y)) { intoWater(dxs, dys); break; }
-            if (x < 0 || x > WX || y < 0 || y > WY) { pts[pts.length - 1] = [clamp(x, 0, WX), clamp(y, 0, WY)]; break; }
-            // tight loop OR a lap around a wide basin: both are stuck
-            const orbit = (pts.length > 12 && Math.hypot(x - pts[pts.length - 13][0], y - pts[pts.length - 13][1]) < STEP) ||
-              (pts.length > 40 && Math.hypot(x - pts[pts.length - 41][0], y - pts[pts.length - 41][1]) < 3 * STEP);
-            if (!forced && (step >= CAP || finalSteps > 320 || (orbit && ci + 1 >= chain.length))) forced = true;
-            else if (orbit && corridorLive && burst === 0) burst = 8; // wall stalemate: punch through
-          }
-          // absolute fallback (never observed in measurement, kept for the
-          // guarantee): if even the forced walk ran out, end ON the border —
-          // a river may leave the map, it may not die mid-land
-          if (!merged && !trunkBed && !inSeaPoly(x, y) && x > 0 && x < WX && y > 0 && y < WY) {
-            const dW = Math.min(x, WX - x), dH = Math.min(y, WY - y);
-            pts.push(dW <= dH ? [x < WX - x ? 0 : WX, y] : [x, y < WY - y ? 0 : WY]);
-          }
-          let rpts = pts.map(p => [round2(clamp(p[0], 0, WX)), round2(clamp(p[1], 0, WY))]);
-          // SELF-CROSSING GUARANTEE, applied to the RAW walk before anything
-          // else reads it: a river never crosses its own bed. Where a later
-          // segment cuts an earlier one it closes an oxbow; splice both to
-          // the crossing and drop the loop between (exactly how a real river
-          // cuts an oxbow off). Done here, before the chain-service points
-          // are chosen, so a de-looped path is what gets sampled and every
-          // chain region is still served by a surviving visit (the chain
-          // rings are protected: a loop-cut keeps a point in any cell it
-          // would otherwise orphan).
-          const chainRings = chain.map(ri => regions[ri].ring);
-          rpts = cutSelfLoops(rpts, chainRings);
-          // per chain cell, keep the walk point nearest its anchor: the
-          // simplified bed still testably visits every region it waters
-          const keep = [];
-          for (const ri of chain) {
-            let bi = -1, bd2 = Infinity;
-            for (let i = 0; i < rpts.length; i++) {
-              if (!pointInRing(rpts[i][0], rpts[i][1], regions[ri].ring)) continue;
-              const d = Math.hypot(rpts[i][0] - regions[ri].c[0], rpts[i][1] - regions[ri].c[1]);
-              if (d < bd2) { bd2 = d; bi = i; }
-            }
-            if (bi >= 0) keep.push(bi);
-          }
-          RV.trace = dpSimplify(rpts, 2.5, keep);
-          // a chain-level tributary that somehow ran out of steps still ends
-          // ON its trunk, never hanging mid-land (the merge above is the
-          // normal ending; this is the guarantee)
-          if (trunkBed && !merged && RV.trace.length) {
-            RV.trace.push(nearestBedPt(trunkBed).slice());
-            RV.trace = cutSelfLoops(RV.trace, chainRings); // the join step must not re-cross
-          }
-          // CHAIN / BED CONSISTENCY: excising a fold can drop the only visit
-          // to a chain region, because serving that region REQUIRED the
-          // doubled-back excursion the excision removed. Such a region was a
-          // geographic hairpin that never belonged on a sound course, so it
-          // leaves the chain: prune it (and its society bookkeeping) so the
-          // drinking order and the drawn bed always agree. The source (k=0)
-          // and any region still visited stay; only genuinely orphaned
-          // interior/tail cells are cut.
-          {
-            // Excision can drop the only visit to a chain region (serving it
-            // needed the doubled-back excursion that was cut). Prune such an
-            // orphaned region and its bookkeeping so the drinking order and
-            // the drawn bed agree. But NEVER prune the mouth region (the last
-            // chain cell): the river's ending is anchored there, and dropping
-            // it would leave the bed dying inland. If the mouth is the orphan,
-            // leave the chain intact and trust the ending the walk already
-            // built (sea / border / confluence) rather than cut the terminus.
-            const visits = (k) => RV.trace.some(([px, py]) => pointInRing(px, py, regions[chain[k]].ring));
-            // prune EVERY chain region the drawn bed never enters, mouth
-            // included: when the terrain sends the bed to a different exit than
-            // the chain's last cell (the mountain field can reroute a river),
-            // that last cell is a stranded orphan, not a real mouth, and must
-            // leave the chain or the drinking order and the bed disagree.
-            for (let k = chain.length - 1; k >= 1; k--) {
-              if (visits(k)) continue;
-              const dropped = regions[chain[k]];
-              dropped.onRiver = 0; dropped.riverId = -1; dropped.riverPos = -1;
-              chain.splice(k, 1);
-            }
-            chain.forEach((ri, k) => { regions[ri].riverPos = k; });
-            // if that left a trunk below two regions, adopt the regions the
-            // bed ACTUALLY crosses as the chain (in bed order), so a river is
-            // always the places its water truly touches, never fewer.
-            if (chain.length < 2 && (RV.confluenceInto === undefined || RV.confluenceInto < 0)) {
-              const crossed = [];
-              for (const p of RV.trace) {
-                const hit = regions.findIndex(rg => pointInRing(p[0], p[1], rg.ring));
-                if (hit >= 0 && !crossed.includes(hit)) crossed.push(hit);
-              }
-              if (crossed.length >= 2) {
-                chain.forEach(ri => { const r = regions[ri]; if (!crossed.includes(ri)) { r.onRiver = 0; r.riverId = -1; r.riverPos = -1; } });
-                chain.length = 0; crossed.forEach((ri, k) => { chain.push(ri); const r = regions[ri]; r.onRiver = 1; r.riverId = RV.id; r.riverPos = k; });
-              }
-            }
-          }
-          // ABSOLUTE GUARANTEE: one final unprotected excision. Chain service
-          // is already secured above, so this can only remove a residual loop
-          // the junction approach or a protected rescue left behind. After
-          // this the bed is a simple, non-self-crossing polyline, always.
-          RV.trace = cutSelfLoops(RV.trace);
-          tracedBeds.push({ id: RV.id, pts: RV.trace });
+        const seen = new Uint8Array(NN); let best = [];
+        for (let i = 0; i < NN; i++) {
+          if (seen[i] || sea[i]) continue;
+          const part = [i]; seen[i] = 1;
+          for (let q = 0; q < part.length; q++) for (const j of near4[part[q]]) if (!seen[j] && !sea[j]) { seen[j] = 1; part.push(j); }
+          if (part.length > best.length) best = part;
         }
+        best.forEach(i => { home[i] = lake[i] ? 0 : 1; });
       }
-      // THE INVARIANT: no bed crosses an earlier bed, ever. The walk already
-      // refuses to (it merges instead), but the simplifier can straighten an
-      // approach across a trunk elbow right at the junction. So the final
-      // traces are checked once more, and a crossing is cut AT the crossing:
-      // that point on the trunk becomes the junction.
-      for (let ri2 = 1; ri2 < rivers.length; ri2++) {
-        const T2 = rivers[ri2].trace || [];
-        let cutAt = -1, cutP = null, cutInto = -1;
-        for (let a2 = 0; a2 + 1 < T2.length && cutAt < 0; a2++) {
-          let bestT = Infinity;
-          for (let rj = 0; rj < ri2; rj++) {
-            const U2 = rivers[rj].trace || [];
-            for (let b2 = 0; b2 + 1 < U2.length; b2++) {
-              const rX = T2[a2 + 1][0] - T2[a2][0], rY = T2[a2 + 1][1] - T2[a2][1];
-              const sX = U2[b2 + 1][0] - U2[b2][0], sY = U2[b2 + 1][1] - U2[b2][1];
-              const den = rX * sY - rY * sX;
-              if (!den) continue;
-              const t = ((U2[b2][0] - T2[a2][0]) * sY - (U2[b2][1] - T2[a2][1]) * sX) / den;
-              const u = ((U2[b2][0] - T2[a2][0]) * rY - (U2[b2][1] - T2[a2][1]) * rX) / den;
-              // the junction endpoint itself sits ON the trunk: t just below 1
-              // there is the meeting we built, not a crossing to repair
-              if (t > 0.001 && t < 0.999 && u >= 0 && u <= 1 && t < bestT) {
-                bestT = t;
-                cutAt = a2; cutInto = rivers[rj].id;
-                cutP = [round2(T2[a2][0] + rX * t), round2(T2[a2][1] + rY * t)];
-              }
-            }
-          }
-        }
-        if (cutAt >= 0) {
-          rivers[ri2].trace = T2.slice(0, cutAt + 1).concat([cutP]);
-          rivers[ri2].confluenceInto = cutInto;
-        }
+      const shoreBy = (i) => near8[i].some(j => sea[j]);
+      const bankOf = (i) => near8[i].reduce((m, j) => Math.max(m, stemOf[j] >= 0 && stems[stemOf[j]].long ? area[j] : 0), 0);
+      const lives = new Float64Array(NN), land = [];
+      for (let i = 0; i < NN; i++) if (home[i]) {
+        land.push(i);
+        lives[i] = (1 / (1 + 8 * steep[i])) * clamp(1.6 - H[i] / 60, 0.12, 1) * (stemOf[i] >= 0 || shoreBy(i) ? 1.8 : 1);
       }
-      // FINAL self-simplification: the cross-river repair above can leave a
-      // tiny spur or a fold where it spliced in the junction point. One last
-      // spur-collapse + self-loop excision on every bed makes the guarantee
-      // absolute: no bed self-crosses and none doubles back on a point.
-      rivers.forEach(RV => { if (RV.trace && RV.trace.length > 3) RV.trace = cutSelfLoops(RV.trace); });
-      // CHAIN IS THE SINGLE SOURCE OF TRUTH: pruning and re-derivation above
-      // mutate both the chain arrays and each region's on_river bookkeeping,
-      // and a mismatch (a region left in a chain but flagged off-river, or
-      // vice versa) breaks downstream invariants (blight rides the chain,
-      // stress checks on_river against the river fields). Reconcile once, at
-      // the end: a region is on-river IFF it sits in exactly one final chain.
-      // A region belongs to EXACTLY ONE chain, and each chain must stay a
-      // strictly-descending drinking order. A confluence can leave the same
-      // region in two rivers' chains (the trunk cell a tributary fed). Simply
-      // deleting the shared cell from the later chain would splice two
-      // non-adjacent cells together and can read as flowing uphill. Instead:
-      // where a chain first hits a cell an earlier river already claimed, that
-      // is its CONFLUENCE, so TRUNCATE the chain just before it (the shared
-      // cell belongs to the trunk) and record the join. Contiguous river_pos
-      // and monotone descent both survive, and chain_regions length matches
-      // the on-river count.
+      const sites = regions.map(reg => reg.c.slice()), holder = new Int32Array(NN);
+      const settle = () => { for (const i of land) { const [x, y] = at(i); let b = 0, bd = Infinity; for (let k = 0; k < sites.length; k++) { const d = (sites[k][0] - x) ** 2 + (sites[k][1] - y) ** 2; if (d < bd) { bd = d; b = k; } } holder[i] = b; } };
+      for (let round = 0; round < 3; round++) {
+        settle();
+        const sum = sites.map(() => [0, 0, 0]);
+        for (const i of land) { const s = sum[holder[i]], [x, y] = at(i); s[0] += x * lives[i]; s[1] += y * lives[i]; s[2] += lives[i]; }
+        sum.forEach((s, k) => {
+          if (s[2] > 0) { sites[k] = [s[0] / s[2], s[1] / s[2]]; return; }
+          let far = land[0], fd = -1; // a site lost at sea starts again in the emptiest country
+          for (const i of land) { const [x, y] = at(i), d = Math.min(...sites.map((q, m) => m === k ? Infinity : (q[0] - x) ** 2 + (q[1] - y) ** 2)); if (d > fd) { fd = d; far = i; } }
+          sites[k] = at(far);
+        });
+      }
+      settle();
+      const jig = (i, k) => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return ((v - Math.floor(v)) - 0.5) * 6; };
+      // where a node is drawn: nudged off the lattice, so no line shows the grid (but
+      // never at the water's edge, where a nudge is a drowning)
+      const spot = (i) => { const p = at(i); return onRim(i) || sea[i] || lake[i] || near8[i].some(j => sea[j] || lake[j]) ? p : [round2(p[0] + jig(i, 1)), round2(p[1] + jig(i, 2))]; };
+      {
+        const reach = 0.62 * Math.sqrt(land.length * CELL * CELL / (regions.length * Math.PI)), taken = [];
+        const cells = sites.map(() => []); land.forEach(i => cells[holder[i]].push(i));
+        regions.forEach((reg, k) => {
+          let best = -1, bs = -Infinity;
+          for (const strict of [true, false]) {
+            for (const i of cells[k].length ? cells[k] : land) {
+              const p = at(i), d = Math.hypot(p[0] - sites[k][0], p[1] - sites[k][1]) / reach;
+              if ((strict && d > 1) || stemOf[i] >= 0 || onRim(i) || taken.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < (strict ? 0.8 : 0.35) * reach)) continue;
+              const bank = bankOf(i), x = i % NW; let low = 0, n = 0; // how it lies against the country around
+              for (const [dx, dy] of [[4, 0], [-4, 0], [0, 4], [0, -4], [3, 3], [-3, 3], [3, -3], [-3, -3]]) {
+                const j = i + dx + dy * NW; if (x + dx < 0 || x + dx > NX || j < 0 || j >= NN) continue; low += H[j] - H[i]; n++;
+              }
+              const v = (bank ? 16 + 4 * Math.log2(bank / HEAD) : 0) + (shoreBy(i) ? 12 : 0) + (bank && new Set(near8[i].map(j => stemOf[j]).filter(q => q >= 0 && stems[q].long)).size > 1 ? 10 : 0)
+                + clamp(1.5 * low / n, -14, 14) - 45 * steep[i] - 0.9 * Math.max(0, H[i] - 42) - 12 * d * d;
+              if (v > bs) { bs = v; best = i; }
+            }
+            if (best >= 0) break;
+          }
+          if (best < 0) best = land.reduce((b, i) => stemOf[i] < 0 && !taken.some(q => q[0] === at(i)[0] && q[1] === at(i)[1]) ? i : b, land[0]);
+          taken.push(at(best)); reg.c = spot(best);
+        });
+      }
+      oreUnder();
+
+      // The towns stand; now they claim the land. Climbing and descending both cost,
+      // open country is uneven, and a crest is a wall everywhere but its passes.
+      {
+        const rough = bumpField(sg("goingunderfoot"), 60, 30, 90), seen = new Map();
+        const ground = (p) => { let g = seen.get(p); if (!g) seen.set(p, g = [elevAt(p[0], p[1]), rough(p[0], p[1]), distToRidge(p[0], p[1])]); return g; };
+        claimGround(regions, sg("territory"), (p, q, d) => {
+          const a = ground(p), b = ground(q), mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
+          let c = 5 * Math.abs(a[0] - b[0]) + d * clamp(0.5 + 0.4 * (a[1] + b[1]), 0, 1.4);
+          if (a[2] < d) for (const R of ridges) for (let k = 0; k + 1 < R.pts.length; k++)
+            if (segInt(p, q, R.pts[k], R.pts[k + 1])) c += passes.some(g => Math.hypot(mx - g.x, my - g.y) < PASS_R) ? 40 : 260;
+          return c;
+        });
+      }
+      // which region each node lies in, and what that land is like: its mean height,
+      // and its ruggedness from the slopes that are really there
+      const inRegion = new Int32Array(NN).fill(-1);
+      regions.forEach((reg, k) => {
+        const xs = reg.ring.map(p => p[0]), ys = reg.ring.map(p => p[1]);
+        let sum = 0, slope = 0, n = 0;
+        for (let gy = Math.ceil(Math.min(...ys) / CELL); gy <= Math.max(...ys) / CELL; gy++) for (let gx = Math.ceil(Math.min(...xs) / CELL); gx <= Math.max(...xs) / CELL; gx++) {
+          const i = gy * NW + gx; if (inRegion[i] >= 0 || !pointInRing(gx * CELL, gy * CELL, reg.ring)) continue;
+          inRegion[i] = k; if (sea[i]) continue;
+          sum += H[i]; slope += steep[i]; n++;
+        }
+        reg.elevation = clamp(Math.round(n ? sum / n : elevAt(reg.c[0], reg.c[1])), 0, 100);
+        reg.ruggedness = clamp(Math.round(n ? 170 * slope / n - 10 : 0), 0, 100);
+        reg.onLake = 0;
+      });
+      for (let i = 0; i < NN; i++) if (lake[i]) regions.forEach(reg => { const p = at(i); if (Math.hypot(p[0] - reg.c[0], p[1] - reg.c[1]) < 25) reg.onLake = 1; });
+      // places on the land for the wild sites: dry, away from the town
+      const candsOf = (reg) => {
+        const cs = [reg.c.slice()];
+        const n = reg.ring.length - 1, by = Math.max(1, n / 8); // eight ways out is plenty
+        for (let k = 0; k < n; k += by) for (const tt of [0.25, 0.45, 0.62, 0.78, 0.9]) {
+          const v = reg.ring[Math.floor(k)], p = [reg.c[0] + (v[0] - reg.c[0]) * tt, reg.c[1] + (v[1] - reg.c[1]) * tt];
+          if (pointInRing(p[0], p[1], reg.ring)) cs.push(p);
+        }
+        return cs;
+      };
+
+      // each pass belongs to the region whose anchor point sits closest
+      passes.forEach(p => {
+        let bi = 0, bd = Infinity;
+        regions.forEach((reg, i) => {
+          const d = Math.hypot(round2(reg.c[0]) - p.x, round2(reg.c[1]) - p.y);
+          if (d < bd) { bd = d; bi = i; }
+        });
+        p.regionIdx = bi;
+      });
+      regions.forEach(reg => { reg.isPass = 0; });
+      passes.forEach(p => { regions[p.regionIdx].isPass = 1; });
+
+      // G2: rivers — the conductors. The biggest stems get names; the regions one runs
+      // through, in the order it reaches them, are its drinking order (`chain`), and
+      // `bed` is the height of the water as it enters each. A region drinks from ONE
+      // river: the greater, where two pass through. The rest are brooks.
+      const rivers = [], brooks = [], named = new Int32Array(NN).fill(-1), asRiver = new Map();
       regions.forEach(reg => { reg.onRiver = 0; reg.riverId = -1; reg.riverPos = -1; });
-      // MONOTONE DESCENT against the FINAL elevation: chains were built on the
-      // pre-relocation field, but a wet cell gets moved to its driest dry
-      // ground (sea negotiation), which can lift it above its upstream cell.
-      // A river cannot climb to a relocated hilltop, so truncate each chain at
-      // the first cell that is not strictly lower than the one before it.
-      rivers.forEach(RV => {
-        for (let k = 1; k < RV.chain.length; k++) {
-          if (regions[RV.chain[k]].elevation >= regions[RV.chain[k - 1]].elevation) { RV.chain = RV.chain.slice(0, k); break; }
-        }
-      });
-      const claimed = new Set();
-      rivers.forEach(RV => {
-        let cut = RV.chain.length;
-        for (let k = 0; k < RV.chain.length; k++) if (claimed.has(RV.chain[k])) { cut = k; break; }
-        if (cut < RV.chain.length) {
-          // meets an elder river here: the join is that trunk cell's river
-          const trunkRi = RV.chain[cut];
-          if (regions[trunkRi].riverId >= 0 && (RV.confluenceInto === undefined || RV.confluenceInto < 0))
-            RV.confluenceInto = regions[trunkRi].riverId;
-          RV.chain = RV.chain.slice(0, cut);
-        }
-        RV.chain.forEach((ri, k) => {
-          claimed.add(ri);
-          const reg = regions[ri];
-          reg.onRiver = 1; reg.riverId = RV.id; reg.riverPos = k;
+      const NRIV = clamp(1 + Math.floor(params.regions / 22), 1, 3);
+      const eased = (P) => P.map((p, i) => i && i < P.length - 1 ? [(P[i - 1][0] + 2 * p[0] + P[i + 1][0]) / 4, (P[i - 1][1] + 2 * p[1] + P[i + 1][1]) / 4] : p);
+      stems.forEach((S, si) => {
+        const trunk = S.into >= 0 ? asRiver.get(S.into) : undefined, chain = [], bed = [], first = [], stay = new Map();
+        S.path.forEach(i => { if (inRegion[i] >= 0) stay.set(inRegion[i], (stay.get(inRegion[i]) || 0) + 1); });
+        S.path.forEach((i, k) => {
+          const ri = inRegion[i]; if (ri < 0 || stay.get(ri) < 3 || chain.includes(ri) || regions[ri].onRiver) return;
+          chain.push(ri); bed.push(round2(H[i])); first.push(k);
         });
-      });
-      // a river truncated below two cells is no longer a river; drop it so
-      // the stress "chain >= 2 for a trunk" and "no 1-cell river" hold. Its
-      // tributaries (if any) re-home to the sea via their own bed ending.
-      for (let i = rivers.length - 1; i >= 0; i--) {
-        const RV = rivers[i];
-        const isTrib = RV.confluenceInto !== undefined && RV.confluenceInto >= 0;
-        if (RV.chain.length < (isTrib ? 1 : 2)) {
-          RV.chain.forEach(ri => { const r = regions[ri]; r.onRiver = 0; r.riverId = -1; r.riverPos = -1; });
-          rivers.forEach(t => { if (t.confluenceInto === RV.id) t.confluenceInto = -1; });
-          rivers.splice(i, 1);
+        let P = eased(eased([...S.path, S.end].map(spot)));
+        const isRiver = S.long && rivers.length < NRIV && (S.into < 0 || trunk !== undefined) && chain.length >= (trunk === undefined ? 2 : 1);
+        if (!isRiver) { brooks.push({ pts: P, area: area[S.path[S.path.length - 1]] }); return; }
+        // keep a point well inside every region it waters
+        const keep = chain.map((ri, c) => { let b = first[c], bd = Infinity; P.forEach((p, k) => { if (!pointInRing(p[0], p[1], regions[ri].ring)) return; const d = Math.hypot(p[0] - regions[ri].c[0], p[1] - regions[ri].c[1]); if (d < bd) { bd = d; b = k; } }); return b; });
+        P = dpSimplify(P, 0.9, keep);
+        if (trunk !== undefined) { // it ends ON the river it joins, and never runs across it
+          const T = rivers[trunk].trace; let end = P.length;
+          for (let k = 0; k + 1 < P.length && end === P.length; k++) for (let m = 0; m + 1 < T.length; m++) { const X = segInt(P[k], P[k + 1], T[m], T[m + 1]); if (X) { P = P.slice(0, k + 1).concat([[X[0], X[1]]]); end = k; break; } }
+          if (end === P.length) { const e = P[P.length - 1]; P[P.length - 1] = T.reduce((b, p) => Math.hypot(p[0] - e[0], p[1] - e[1]) < Math.hypot(b[0] - e[0], b[1] - e[1]) ? p : b).slice(); }
         }
-      }
-      // REINDEX after any splice: several readers use rivers[id] as a direct
-      // array index (name composition, trace lookups), which the splice would
-      // break. Reassign each surviving river's id to its array position and
-      // remap every region's river_id and every confluence_into to match, so
-      // rivers[id] === that river holds again everywhere downstream.
-      {
-        const oldToNew = new Map();
-        rivers.forEach((RV, newId) => oldToNew.set(RV.id, newId));
-        rivers.forEach((RV, newId) => {
-          RV.id = newId;
-          if (RV.confluenceInto !== undefined && RV.confluenceInto >= 0)
-            RV.confluenceInto = oldToNew.has(RV.confluenceInto) ? oldToNew.get(RV.confluenceInto) : -1;
-        });
-        regions.forEach(reg => { if (reg.riverId >= 0) reg.riverId = oldToNew.has(reg.riverId) ? oldToNew.get(reg.riverId) : -1; });
-      }
-      // barge transport: consecutive river edges are cheap. Where the river
-      // crosses a ridge it cuts a GORGE (passable, but pass-grade, not
-      // barge-grade): the wall multiplier relaxes to the pass rate. Applied
-      // AFTER the bed walk, on the chains a confluence may have shortened.
-      rivers.forEach(RV => {
-        for (let k = 0; k + 1 < RV.chain.length; k++) {
-          const A = regions[RV.chain[k]], B = regions[RV.chain[k + 1]];
-          const prev = A.ridgeMult.get(B.id) || 1;
-          const m = prev > 1 ? PASS_MULT : RIVER_EDGE;
-          A.ridgeMult.set(B.id, m);
-          B.ridgeMult.set(A.id, m);
-        }
-      });
-      // Discharge: accumulated rainfall along each river chain (headwater→mouth),
-      // plus tributary contributions. Replaces the old chain-length-based flow
-      // with actual water volume from the climate model.
-      const FLUX_NAV = 40; // flux threshold for navigability
-      regions.forEach(reg => { reg.riverFlux = 0; reg.riverNavigable = 0; });
-      rivers.forEach(RV => {
-        let acc = 0;
-        for (const ridx of RV.chain) {
-          const reg = regions[ridx]; if (!reg) continue;
-          acc += reg.rainfall;
-          reg.riverFlux = Math.max(reg.riverFlux, Math.round(acc / 5));
-        }
-        RV.flow = Math.round(acc / 5);
-      });
-      rivers.forEach(RV => {
-        if (RV.confluenceInto === undefined || RV.confluenceInto < 0) return;
-        const trunk = rivers.find(t => t.id === RV.confluenceInto);
-        if (trunk) trunk.flow += RV.flow; // tributaries feed trunks
-      });
-      // Navigability: regions on a river whose accumulated flux clears the threshold
-      regions.forEach(reg => {
-        if (reg.riverFlux >= FLUX_NAV) reg.riverNavigable = 1;
+        const R = { id: rivers.length, chain, bed, trace: P.map(p => [round2(clamp(p[0], 0, WX)), round2(clamp(p[1], 0, WY))]) };
+        if (trunk !== undefined) R.confluenceInto = trunk;
+        asRiver.set(si, R.id); rivers.push(R);
+        S.path.forEach(i => { named[i] = R.id; });
+        chain.forEach((ri, k) => { regions[ri].onRiver = 1; regions[ri].riverId = R.id; regions[ri].riverPos = k; });
       });
 
       // M1: every cell gets real PLACES. The waterfront: its lowest
@@ -2214,9 +1489,12 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
           }
         }
         reg.shorePt = [low[0] + (reg.c[0] - low[0]) * 0.06, low[1] + (reg.c[1] - low[1]) * 0.06];
+        // on the coast, the harbour is the water nearest the town
+        const quay = land.filter(i => inRegion[i] === regions.indexOf(reg) && shoreBy(i)).map(i => ({ i, d: Math.hypot(at(i)[0] - reg.c[0], at(i)[1] - reg.c[1]) })).sort((a, b) => a.d - b.d || a.i - b.i)[0];
+        if (quay) reg.shorePt = at(quay.i);
         const dry = candsOf(reg)
           .map(p => ({ p, e: elevAt(p[0], p[1]), d: Math.hypot(p[0] - reg.c[0], p[1] - reg.c[1]) }))
-          .filter(o => !inSeaPoly(o.p[0], o.p[1]))
+          .filter(o => home[Math.round(o.p[1] / CELL) * NW + Math.round(o.p[0] / CELL)] && !inSeaPoly(o.p[0], o.p[1])) // on the mainland, dry
           .sort((a2, b2) => b2.d - a2.d || a2.p[0] - b2.p[0]);
         reg.wildPt = dry.length > 0 ? dry[0].p : reg.c.slice();
         reg.towerPt = dry.length > 1 ? dry[1].p : reg.wildPt.slice();
@@ -2257,7 +1535,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
         }
         // Contour proximity: a near-miss on the smooth contour still counts
         const prox = Math.min(...ring.map(v => distToContour(v[0], v[1])));
-        return prox < CSX * 1.5;
+        return prox < 25;
       };
       regions.forEach(reg => { reg.onCoast = coastTouch(rRing4(reg.ring)) ? 1 : 0; });
 
@@ -2280,6 +1558,18 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
         const shadow = 0.5 * Math.max(0, peak - reg.elevation - 8);
         reg.rainfall = clamp(Math.round((fromSea ? 92 : 50) - 0.028 * dist - shadow + (rc4() - 0.5) * 10), 2, 100);
       });
+
+      // Discharge: rain gathered along each river (headwater to mouth), plus what its
+      // tributaries bring. Reads the climate, so it runs after it.
+      const FLUX_NAV = 40; // flux threshold for navigability
+      regions.forEach(reg => { reg.riverFlux = 0; reg.riverNavigable = 0; });
+      rivers.forEach(RV => {
+        let acc = 0;
+        for (const ri of RV.chain) { acc += regions[ri].rainfall; regions[ri].riverFlux = Math.round(acc / 5); }
+        RV.flow = Math.round(acc / 5);
+      });
+      for (let k = rivers.length - 1; k > 0; k--) if (rivers[k].confluenceInto >= 0) rivers[rivers[k].confluenceInto].flow += rivers[k].flow;
+      regions.forEach(reg => { if (reg.riverFlux >= FLUX_NAV) reg.riverNavigable = 1; });
 
       // WATER ACCESS: a region's water is not the binary "does a river cross
       // it". It is a GRADIENT from every source (river, lake, and the hidden
@@ -2359,16 +1649,15 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
 
       // G4: contour lines for the map and the export (interpolated marching
       // squares on the elevation surface)
-      const contours = [];
-      for (const level of [seaLevel, 35, 50, 65, 80]) {
+      const contourAt = (level) => {
         const csegs = [];
         const lerp2 = (a, b, va, vb) => {
           const t = (level - va) / (vb - va || 1e-9);
           return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
         };
-        for (let gy = 0; gy < GN; gy++) for (let gx = 0; gx < GN; gx++) {
-          const x0 = gx * CSX, y0 = gy * CSY, x1 = (gx + 1) * CSX, y1 = (gy + 1) * CSY;
-          const vtl = nodeElev[gy][gx], vtr = nodeElev[gy][gx + 1], vbr = nodeElev[gy + 1][gx + 1], vbl = nodeElev[gy + 1][gx];
+        for (let gy = 0; gy < NY; gy++) for (let gx = 0; gx < NX; gx++) {
+          const x0 = gx * CELL, y0 = gy * CELL, x1 = x0 + CELL, y1 = y0 + CELL, i = gy * NW + gx;
+          const vtl = H[i], vtr = H[i + 1], vbr = H[i + NW + 1], vbl = H[i + NW];
           const code = (vtl >= level ? 8 : 0) + (vtr >= level ? 4 : 0) + (vbr >= level ? 2 : 0) + (vbl >= level ? 1 : 0);
           if (code === 0 || code === 15) continue;
           const T = lerp2([x0, y0], [x1, y0], vtl, vtr), R3 = lerp2([x1, y0], [x1, y1], vtr, vbr),
@@ -2382,37 +1671,18 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
           else if (code === 6 || code === 9) add(T, B);
           else if (code === 7 || code === 8) add(L3, T);
         }
-        if (csegs.length) contours.push({ level: Math.round(level), segs: csegs });
+        return csegs;
+      };
+      const contours = [];
+      for (const level of [seaLevel, 35, 50, 65, 80]) {
+        const segs = contourAt(level); if (segs.length) contours.push({ level: Math.round(level), segs });
       }
 
       // M1: MOUNTAINS ARE MASS, not a line — hachure strokes down both
       // flanks of the uplift, ▲ peaks at the crests, and a finer set of
       // display-only contour lines (the exported set is unchanged).
       const contoursFine = [];
-      for (const level of [28, 42, 58, 72, 88]) {
-        const csegs = [];
-        const lerp2 = (a, b, va, vb) => {
-          const t = (level - va) / (vb - va || 1e-9);
-          return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-        };
-        for (let gy = 0; gy < GN; gy++) for (let gx = 0; gx < GN; gx++) {
-          const x0 = gx * CSX, y0 = gy * CSY, x1 = (gx + 1) * CSX, y1 = (gy + 1) * CSY;
-          const vtl = nodeElev[gy][gx], vtr = nodeElev[gy][gx + 1], vbr = nodeElev[gy + 1][gx + 1], vbl = nodeElev[gy + 1][gx];
-          const code = (vtl >= level ? 8 : 0) + (vtr >= level ? 4 : 0) + (vbr >= level ? 2 : 0) + (vbl >= level ? 1 : 0);
-          if (code === 0 || code === 15) continue;
-          const T = lerp2([x0, y0], [x1, y0], vtl, vtr), R3 = lerp2([x1, y0], [x1, y1], vtr, vbr),
-                B = lerp2([x0, y1], [x1, y1], vbl, vbr), L3 = lerp2([x0, y0], [x0, y1], vtl, vbl);
-          const add = (a, b) => csegs.push([[round2(a[0]), round2(a[1])], [round2(b[0]), round2(b[1])]]);
-          if (code === 1 || code === 14) add(L3, B);
-          else if (code === 2 || code === 13) add(B, R3);
-          else if (code === 3 || code === 12) add(L3, R3);
-          else if (code === 4 || code === 11) add(T, R3);
-          else if (code === 5 || code === 10) { add(L3, T); add(B, R3); }
-          else if (code === 6 || code === 9) add(T, B);
-          else if (code === 7 || code === 8) add(L3, T);
-        }
-        if (csegs.length) contoursFine.push({ level, segs: csegs });
-      }
+      for (const level of [28, 42, 58, 72, 88]) { const segs = contourAt(level); if (segs.length) contoursFine.push({ level, segs }); }
       const hachures = [], peaks = [];
       for (const R of ridges) {
         const top = [];
@@ -2440,41 +1710,92 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
         }
       }
 
-      // P1: bridges & fords — the river as a barrier ACROSS. At region
-      // granularity all bank-to-bank travel passes THROUGH a river town, so
-      // the crossing lives there: reaching a riverine region from dry land
-      // means marsh, levee, and water — a ford (x2.2) — unless the town
-      // carries a bridge (1-2 per river, sited blind at the flattest chain
-      // towns; mid-chain preferred). Along the water the barge rules hold.
+      // P1: bridges. One or two to a river, where a town comes close to the water on
+      // level ground (mid-river preferred), standing on the bed where it passes that town.
       const rb = sg("bridges");
+      const bridgeAt = (RV, reg) => RV.trace.slice(1, -1).reduce((b, p) => Math.hypot(p[0] - reg.c[0], p[1] - reg.c[1]) < Math.hypot(b[0] - reg.c[0], b[1] - reg.c[1]) ? p : b, RV.trace[1] || RV.trace[0]);
       const bridges = [];
-      const allChain = new Set();
-      rivers.forEach(RV => RV.chain.forEach(ri => allChain.add(ri)));
       regions.forEach(reg => { reg.hasBridge = 0; });
       rivers.forEach(RV => {
         const nB = Math.min(RV.chain.length, 1 + (rb() < 0.4 ? 1 : 0));
         const scored = RV.chain.map((ri, k) => ({
-          ri, s: 100 - regions[ri].ruggedness +
+          ri, s: 100 - regions[ri].ruggedness - 0.4 * Math.hypot(bridgeAt(RV, regions[ri])[0] - regions[ri].c[0], bridgeAt(RV, regions[ri])[1] - regions[ri].c[1]) +
             (k > 0 && k < RV.chain.length - 1 ? 10 : 0) + (rb() - 0.5) * 10
         })).sort((x, y) => y.s - x.s || x.ri - y.ri);
         const bridgeSet = new Set(scored.slice(0, nB).map(o => o.ri));
         bridgeSet.forEach(ri => {
           regions[ri].hasBridge = 1;
           bridges.push({ id: bridges.length, riverId: RV.id, regionIdx: ri,
-            x: round2(regions[ri].c[0]), y: round2(regions[ri].c[1]) });
-        });
-        RV.chain.forEach(ri => {
-          if (bridgeSet.has(ri)) return;
-          const A = regions[ri];
-          for (const j of A.neighbors) {
-            if (allChain.has(j)) continue; // along the water: barge rules
-            const B = regions[j];
-            const m = Math.max(A.ridgeMult.get(B.id) || 1, FORD_MULT);
-            A.ridgeMult.set(B.id, m);
-            B.ridgeMult.set(A.id, m);
-          }
+            x: round2(bridgeAt(RV, regions[ri])[0]), y: round2(bridgeAt(RV, regions[ri])[1]) });
         });
       });
+
+      // THE WAYS: for every pair of neighbouring towns, the easiest walk between them
+      // over the land. Climbing costs, a crest is climbed at its pass, a river is
+      // crossed at its bridge if one is near, nobody wades the sea, and ground already
+      // walked is easier, so ways share valleys. A road IS its way.
+      const ways = new Map();
+      regions.forEach(reg => { reg.ridgeMult = new Map(); reg.going = new Map(); });
+      {
+        const toll = new Float64Array(NN), worn = new Uint8Array(NN);
+        for (let i = 0; i < NN; i++) {
+          const p = at(i), close = (q, r) => Math.hypot(q.x - p[0], q.y - p[1]) < r;
+          toll[i] = sea[i] || lake[i] ? 60 : (named[i] >= 0 ? (bridges.some(b => close(b, 13)) ? 0.5 : 9) : stemOf[i] >= 0 ? 1.5 : 0) + (near8[i].some(j => sea[j] || lake[j]) ? 0.5 : 0)
+            + (crest[i] < 9 && !passes.some(q => close(q, 34)) ? 14 : 0) + 0.08 * Math.abs(jig(i, 3));
+        }
+        const HOPS = [[1, 0], [0, 1], [1, 1], [1, -1], [2, 1], [1, 2], [2, -1], [1, -2]].flatMap(([a, b]) => [[a, b], [-a, -b]]).map(([dx, dy]) => {
+          // a slanting step passes between two nodes, and pays for the water it would skip over
+          const sx = Math.sign(dx), sy = Math.sign(dy), ax = Math.abs(dx) > Math.abs(dy) ? sx : 0, ay = Math.abs(dy) > Math.abs(dx) ? sy : 0;
+          const mid = !dx || !dy ? null : ax || ay ? [ax + ay * NW, sx + sy * NW] : [sx, sy * NW];
+          return { dx, dy, L: Math.hypot(dx, dy), mid };
+        });
+        const best = new Float64Array(NN), from = new Int32Array(NN);
+        const nodeOf = (c) => Math.round(clamp(c[1], 0, WY) / CELL) * NW + Math.round(clamp(c[0], 0, WX) / CELL);
+        const walk = (s, t) => {
+          best.fill(Infinity); from.fill(-1); best[s] = 0;
+          const tx = t % NW, ty = (t - tx) / NW, heap = minHeap(); heap.push(0, s);
+          const left = (x, y) => 0.7 * Math.hypot(x - tx, y - ty), done = new Uint8Array(NN);
+          while (heap.size) {
+            const i = heap.pop()[1]; if (i === t) break; if (done[i]) continue; done[i] = 1;
+            const x = i % NW, y = (i - x) / NW;
+            for (const { dx, dy, L, mid } of HOPS) {
+              const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx > NX || ny > NY) continue;
+              const j = i + dx + dy * NW, slope = Math.abs(H[j] - H[i]) / (L * CELL);
+              const c = best[i] + (L * (1 + 14 * slope + 40 * slope * slope) + toll[j] + (mid ? 0.5 * (toll[i + mid[0]] + toll[i + mid[1]]) : 0)) * (worn[j] ? 0.7 : 1);
+              if (c < best[j]) { best[j] = c; from[j] = i; heap.push(c + left(nx, ny), j); }
+            }
+          }
+          const path = []; for (let i = t; i >= 0; i = from[i]) path.push(i);
+          return path.reverse();
+        };
+        const pairs = []; regions.forEach((A, i) => A.neighbors.forEach(j => { if (j > i) pairs.push([i, j, Math.hypot(A.c[0] - regions[j].c[0], A.c[1] - regions[j].c[1])]); }));
+        pairs.sort((a, b) => a[2] - b[2] || a[0] - b[0] || a[1] - b[1]);
+        for (const [i, j, d] of pairs) {
+          const A = regions[i], B = regions[j], path = walk(nodeOf(A.c), nodeOf(B.c));
+          let effort = 0; // the walk itself: length and climb, leaving walls and water to the multipliers
+          for (let k = 1; k < path.length; k++) { const p = at(path[k - 1]), q = at(path[k]); effort += Math.hypot(p[0] - q[0], p[1] - q[1]) + 9 * Math.abs(H[path[k]] - H[path[k - 1]]); }
+          path.forEach(n => { worn[n] = 1; });
+          const pts = [A.c, ...path.slice(1, -1).map(spot), B.c].map(p => [round2(p[0]), round2(p[1])]);
+          let wall = 1, ford = false;
+          for (let k = 0; k + 1 < pts.length; k++) {
+            for (const R of ridges) for (let m = 0; m + 1 < R.pts.length; m++) {
+              const X = segInt(pts[k], pts[k + 1], R.pts[m], R.pts[m + 1]);
+              if (X) wall = Math.max(wall, passes.some(q => Math.hypot(X[0] - q.x, X[1] - q.y) < PASS_R) ? PASS_MULT : RIDGE_WALL);
+            }
+            for (const RV of rivers) for (let m = 0; m + 1 < RV.trace.length; m++) {
+              const X = segInt(pts[k], pts[k + 1], RV.trace[m], RV.trace[m + 1]);
+              if (X && !bridges.some(b => Math.hypot(X[0] - b.x, X[1] - b.y) < 30)) ford = true;
+            }
+          }
+          // along the water barges carry it; where the river cuts a crest that is a gorge
+          const barge = A.riverId >= 0 && A.riverId === B.riverId && Math.abs(A.riverPos - B.riverPos) === 1;
+          const mult = barge ? (wall > 1 ? PASS_MULT : RIVER_EDGE) : wall > 1 ? wall : ford ? FORD_MULT : 1;
+          const going = clamp(1 + 0.6 * (effort / Math.max(d, 1) - 1), 1, 2.5);
+          A.ridgeMult.set(B.id, mult); B.ridgeMult.set(A.id, mult);
+          A.going.set(B.id, going); B.going.set(A.id, going);
+          ways.set(i + ":" + j, pts);
+        }
+      }
 
       // P1: relic ruins — the old world's structures, drawn in the deep
       // past. A DELVE in the old workings (dead lodes, ore country), a TOMB
@@ -2518,16 +1839,18 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
           y: side === "south" ? 0 : side === "north" ? WY : t };
       }
 
-      return { windDeg, ridges, passes, rivers, seaSides, bridges, ruins, maelstrom, seaShapes, lakeShapes, seaLevel, contours, contoursFine, hachures, peaks, reliefGrid };
+      return { windDeg, ridges, passes, rivers, seaSides, bridges, ruins, maelstrom, seaShapes, lakeShapes, seaLevel, contours, contoursFine, hachures, peaks, reliefGrid, ways, brooks, heightAt: elevAt };
     }
 
+    // the walked line between two neighbouring towns (indices), a to b
+    const wayOf = (m, { a, b }) => a < b ? m.ways.get(a + ":" + b) : m.ways.get(b + ":" + a).slice().reverse();
+
     // ---- Cost-distance over the adjacency graph (Dijkstra, O(n^2)) ----------
-    // Edge cost = centroid distance x (1 + FRICTION x mean ruggedness). This is
-    // the friction surface at region granularity: rugged country is "farther".
+    // Edge cost = distance x how hard the way between the two towns is to walk
+    // (1 to 2.5, read off the route itself) x whatever wall that route meets.
     function edgeCost(a, b) {
       const d = Math.hypot(a.c[0] - b.c[0], a.c[1] - b.c[1]);
-      const wall = a.ridgeMult ? (a.ridgeMult.get(b.id) || 1) : 1; // G1: the mountains are in the graph
-      return d * (1 + FRICTION * ((a.ruggedness + b.ruggedness) / 200)) * wall;
+      return d * a.going.get(b.id) * (a.ridgeMult.get(b.id) || 1);
     }
     // Multi-source: every index in fromIdxs starts at 0. Returns parents too,
     // so least-cost paths (the conduit trunk) can be reconstructed.
@@ -5425,9 +4748,10 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
       geo.rivers.forEach(RV => {
         RV.name = markovName("lowland", sx("river#" + RV.id), usedNames);
         // kind by discharge (flow), so a trunk swollen by tributaries is a River
-        // even if its own chain is short; recomputable from the exported flow.
-        const fl = RV.flow || RV.chain.length;
-        RV.kind = fl <= 2 ? "Rill" : fl <= 3 ? "Beck" : fl <= 5 ? "Brook" : fl <= 8 ? "River" : "Water";
+        // even if its own chain is short; recomputable from the exported flow. A
+        // region adds about ten to the flow it passes on.
+        const fl = RV.flow;
+        RV.kind = fl <= 12 ? "Rill" : fl <= 22 ? "Beck" : fl <= 40 ? "Brook" : fl <= 70 ? "River" : "Water";
       });
       const mouthSet = new Set(geo.rivers.map(RV => RV.chain[RV.chain.length - 1]));
       const capWord = (w) => w[0].toUpperCase() + w.slice(1);
@@ -5691,7 +5015,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
       // a bridge on an abandoned river town is gone with it (no one keeps the
       // span); keep only bridges whose host cell is still settled
       const liveBridges = geo.bridges.filter(b => regions[b.regionIdx] && regions[b.regionIdx].settled);
-      return { decisions: reign.log, dominionRepelled, seed: String(params.seed), regions, settlements, facilities, structures, sanctionedSites, garrisons, conduitEdges, roadEdges, epochSnaps, events, capital: cap, capPoint, capitalName, windDeg: geo.windDeg, ridges: geo.ridges, passes: geo.passes, rivers: geo.rivers, seaSides: geo.seaSides, bridges: liveBridges, ruins: geo.ruins, maelstrom: geo.maelstrom, holdings, treasuries, tensions, dynasties, seaShapes: geo.seaShapes, lakeShapes: geo.lakeShapes, seaLevel: geo.seaLevel, contours: geo.contours, contoursFine: geo.contoursFine, hachures: geo.hachures, peaks: geo.peaks, skywayName, freeport, sanctuary, camps, stillName,
+      return { decisions: reign.log, dominionRepelled, seed: String(params.seed), regions, settlements, facilities, structures, sanctionedSites, garrisons, conduitEdges, roadEdges, epochSnaps, events, capital: cap, capPoint, capitalName, windDeg: geo.windDeg, ways: geo.ways, brooks: geo.brooks, ridges: geo.ridges, passes: geo.passes, rivers: geo.rivers, seaSides: geo.seaSides, bridges: liveBridges, ruins: geo.ruins, maelstrom: geo.maelstrom, holdings, treasuries, tensions, dynasties, seaShapes: geo.seaShapes, lakeShapes: geo.lakeShapes, seaLevel: geo.seaLevel, contours: geo.contours, contoursFine: geo.contoursFine, hachures: geo.hachures, peaks: geo.peaks, skywayName, freeport, sanctuary, camps, stillName,
         dominion: dominionAt !== -1 ? { arrived: dominionAt, foothold: footholdIdx } : null,
         // B11 (#133): the off-map powers — the Metropole that courts this realm
         // (concessions/attention) and the Rival it is courted against (rivalry/
@@ -5865,9 +5189,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
         features.push({
           type: "Feature",
           properties: { kind: "grid", edge_class: e.cls, from_region: A.id, to_region: B.id },
-          geometry: { type: "LineString", coordinates: [
-            [round2(A.c[0]), round2(A.c[1])], [round2(B.c[0]), round2(B.c[1])]
-          ] }
+          geometry: { type: "LineString", coordinates: wayOf(model, e) }
         });
       });
       model.roadEdges.forEach(e => {
@@ -5875,9 +5197,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
         features.push({
           type: "Feature",
           properties: { kind: "road", road_class: e.cls, road_name: e.name || null, traffic: e.traffic, from_region: A.id, to_region: B.id },
-          geometry: { type: "LineString", coordinates: [
-            [round2(A.c[0]), round2(A.c[1])], [round2(B.c[0]), round2(B.c[1])]
-          ] }
+          geometry: { type: "LineString", coordinates: wayOf(model, e) }
         });
       });
       // #55: the routable graph itself — one line per adjacency edge the
@@ -5974,10 +5294,10 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
           // v39: the geometry is the traced bed; chain_regions carries the
           // downstream order that river_kind and the columns recompute from
           properties: { kind: "river", river_id: RV.id, river_name: RV.name, river_kind: RV.kind,
-            chain_regions: RV.chain.map(ri => model.regions[ri].id),
+            chain_regions: RV.chain.map(ri => model.regions[ri].id), bed_elev: RV.bed, // v60: the water's height entering each
             // v40: tributaries record the trunk they join and their accumulated flow
             confluence_into: (RV.confluenceInto !== undefined && RV.confluenceInto >= 0) ? RV.confluenceInto : null,
-            flow: RV.flow || RV.chain.length },
+            flow: RV.flow },
           geometry: { type: "LineString", coordinates: RV.trace }
         });
       });
@@ -6269,7 +5589,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
         features.push({
           type: "Feature",
           properties: { kind: "grid", edge_class: e2.cls, epoch: edgeEpoch[idx], epoch_date: epochDate(edgeEpoch[idx]), from_region: A.id, to_region: B.id },
-          geometry: { type: "LineString", coordinates: [[round2(A.c[0]), round2(A.c[1])], [round2(B.c[0]), round2(B.c[1])]] }
+          geometry: { type: "LineString", coordinates: wayOf(model, e2) }
         });
       });
       model.roadEdges.forEach(e2 => {
@@ -6277,7 +5597,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
         features.push({
           type: "Feature",
           properties: { kind: "road", road_class: e2.cls, epoch: 0, epoch_date: epochDate(0), from_region: A.id, to_region: B.id },
-          geometry: { type: "LineString", coordinates: [[round2(A.c[0]), round2(A.c[1])], [round2(B.c[0]), round2(B.c[1])]] }
+          geometry: { type: "LineString", coordinates: wayOf(model, e2) }
         });
       });
       model.ridges.forEach(R => {
@@ -8677,7 +7997,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
 
       // -- the terms ----------------------------------------------------------
       treaty: [
-        { t: "in the winter after the fighting, terms were set at {name:ev_town}", req: () => true },
+        { t: "terms were set at {name:ev_town}, in the winter after the fighting", req: () => true },
         { t: "the war ended at a table in {name:ev_town}", req: () => true },
         { t: "terms were written at {name:ev_town} in {num:ev_year}", req: () => true },
         { t: "the fighting stopped when {term:ev_winner} got the paper it wanted at {name:ev_town}", req: () => true },

@@ -7,6 +7,14 @@
     const ctHash = (a, b, c) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return (s - Math.floor(s)) * 2 - 1; };
     const ctD = (pts, closed) => pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + "," + p[1].toFixed(1)).join("") + (closed ? "Z" : "");
 
+    // the same lines drawn as curves through the midpoints of their segments: smooth
+    // at any zoom for no extra points. Each line keeps its two ends; a ring is its edges.
+    const ctCurve = (lines, closed) => lines.map((p, k) => (k && closed ? "L" : "M") + p[0][0].toFixed(1) + "," + p[0][1].toFixed(1) +
+      (p.length < 3 ? "L" + p[p.length - 1].map(v => v.toFixed(1)) : p.slice(1, -1).map((c, i) => {
+        const n = p[i + 2], e = i === p.length - 3 ? n : [(c[0] + n[0]) / 2, (c[1] + n[1]) / 2];
+        return "Q" + c[0].toFixed(1) + "," + c[1].toFixed(1) + " " + e[0].toFixed(1) + "," + e[1].toFixed(1);
+      }).join(""))).join("") + (closed ? "Z" : "");
+
     // Chaikin corner cutting; open lines keep their endpoints
     function ctSmooth(pts, rounds, closed) {
       let P = pts;
@@ -44,11 +52,10 @@
           if (!E) {
             const p = fwd ? a : b, q = fwd ? b : a, pts = [p];
             if (rim(p, q)) pts.push(q); else split(p, q, 5, 0.085, pts);
-            E = { pts: ctSmooth(pts, 2, false), regions: [], rim: rim(p, q) }; edges.set(k, E);
+            E = { pts: pts, regions: [], rim: rim(p, q) }; edges.set(k, E);
           }
           E.regions.push(id);
-          const seg = fwd ? E.pts : E.pts.slice().reverse();
-          for (let j = 0; j + 1 < seg.length; j++) line.push(seg[j]);
+          line.push(fwd ? E.pts : E.pts.slice().reverse());
         }
         return line;
       });
@@ -212,4 +219,4 @@
     }
 
 // ---- Carto API -------------------------------------------------------------
-export { ctHash, ctD, ctSmooth, ctBorders, ctRouter, ctRivers, ctStretch, ctLen, ctPlacer, ctSymbol, CT_SYM, ctInk };
+export { ctCurve, ctHash, ctD, ctSmooth, ctBorders, ctRouter, ctRivers, ctStretch, ctLen, ctPlacer, ctSymbol, CT_SYM, ctInk };

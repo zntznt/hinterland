@@ -13,6 +13,8 @@
   Zoomed in, the view is shaded again at screen resolution, with gullies and crags
   finer than the terrain grid, in short strips so the map never stalls; names keep
   inside the frame.
+  The map opens at once in flat colour and the relief follows, worked between frames:
+  opening a world, rolling a new one or changing epoch no longer freezes the page.
 - **the voices ship: the street and the ledger disagree on the record** (issue #138,
   D2; **schema 57 → 58, additive but NOT byte-neutral** — every export gains
   `hinterland.voices`, so all 30 fixtures are a declared regen; verified field by

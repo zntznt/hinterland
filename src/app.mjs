@@ -425,11 +425,15 @@ const d3 = globalThis.d3;
     function* shadeTile(C, T, kind, OW, OH) {
       const px = T.w / OW, rows = Math.max(8, Math.ceil(3e4 / OW)), shade = rasterOf(OW, OH), sea = T.sea && kind === "grey" ? null : rasterOf(OW, OH);
       const U = kind === "land" && px < 0.78 ? yield* growBuilt(C.R, C.R.fields, C.sites, T.x - 0.5 * px, T.y - 0.5 * px, OW + 2, OH + 2, px) : null; // the town once for the tile, not once a strip
+      // close up, the bare ground and open water of a view outlast the year: kept on this cart
+      // for the last view only, strip by strip, so a dragged slider keeps what it finished
+      const view = [T.x, T.y, T.w, OW, OH].join(), K = px >= 0.78 ? null : C.keep && C.keep.view === view ? C.keep : (C.keep = { view, strips: {} });
       for (let at = 0; at < OH; at += rows) {
         const n = Math.min(rows, OH - at), V = { x: T.x, y: T.y + at * px, w: T.w, h: n * px };
+        const keep = K && (K.strips[at] = K.strips[at] || {});
         if (U) U.row = at;
-        shadeInto(shade, at, n, shadeRelief(C.R, C.sites, OW, n, kind === "grey", V, U));
-        if (sea) shadeInto(sea, at, n, shadeSea(C.R, C.sites, OW, n, V, U));
+        shadeInto(shade, at, n, shadeRelief(C.R, C.sites, OW, n, kind === "grey", V, U, keep));
+        if (sea) shadeInto(sea, at, n, shadeSea(C.R, C.sites, OW, n, V, U, keep));
         yield;
       }
       T[kind] = shade; if (sea) T.sea = sea;
@@ -475,7 +479,7 @@ const d3 = globalThis.d3;
       const x = Math.max(0, cam.x), y = Math.max(0, cam.y), w = Math.min(WX, cam.x + cam.w) - x, h = Math.min(WY, cam.y + cam.h) - y;
       let k = box.width * (window.devicePixelRatio || 1) / cam.w;
       // the whole map keeps its plain drawing, however fine the screen
-      if (k < 1.04 * RELIEF_W / WX || cam.w > 0.9 * WX) { C.tile = null; cv.style.display = "none"; return; }
+      if (k < 1.04 * RELIEF_W / WX || cam.w > 0.9 * WX) { C.tile = C.keep = null; cv.style.display = "none"; return; }
       k *= Math.min(1, Math.sqrt(2.4e6 / (w * h * k * k))); // ponytail: 2.4 Mpx a view; move to a worker if 4K screens want more
       const OW = Math.round(w * k), OH = Math.round(h * OW / w);
       const T = C.tile && ["x", "y", "w"].every((q, i) => Math.abs(C.tile[q] - [x, y, w][i]) < 1e-6) && C.tile.sea.width === OW ? C.tile : null;

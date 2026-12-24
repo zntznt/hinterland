@@ -13,7 +13,7 @@ import * as d3d from "d3-delaunay";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildRelief, growRelief, shadeRelief } from '../src/relief.mjs';
+import { buildRelief, growRelief, shadeRelief, shadeSea } from '../src/relief.mjs';
 import { ctBorders, ctCurve, ctPlacer } from '../src/carto.mjs';
 
 const pool = createPool();
@@ -770,6 +770,14 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
     let rip = 0, roofs = 0, walls = 0, glow = 0, ember = 0; const lit = (o, k) => o[k + 1] > o[k] + 45 && o[k + 2] > o[k] + 35; for (let k = 0; k < plain.length; k += 4) { for (let c = 0; c < 3; c++) rip = Math.max(rip, Math.abs(full2[k + c] - strips[k + c])); roofs += Math.abs(full2[k] - plain[k]) > 12; walls += Math.abs(dead[k] - plain[k]) > 12; glow += lit(full2, k); ember += lit(dead, k); }
     if (rip <= 1 && roofs > 4000 && walls > 400 && walls < 0.75 * roofs && glow > 100 && ember === 0 && farCity.every((v, k) => v === farPlain[k])) ok(`close up a town is built, its aetherworks lit (${glow} pixels of lumen), and a dead one leaves its walls and no light; no seams, and the whole map stays plain`);
     else fail(`close-up towns: ${rip} levels apart at the joins, ${roofs} built, ${walls} ruined, ${glow} lit (${ember} in the ruin), plain from afar ${farCity.every((v, k) => v === farPlain[k])}`);
+    // the bare ground and open water kept from one year must not change the next: same pixels as from nothing
+    const shore = buildRelief({ seed: 7, WX: 1600, WY: 1000, seaLevel: 10, grid: { nx: 96, ny: 96, v: g }, seas: [[[[0, 0], [1600, 0], [1600, 128], [0, 128]]]], lakes: [], rivers: [], dry: [] });
+    const keep = {}, years = [{ town: 24, peak: 24, works: true, aerie: true, port: true }, { town: 0, stood: 24, peak: 24 }, { town: 9, peak: 24, mine: true, till: 0.5 }], VK = { x: 240, y: 110, w: 120, h: 40 };
+    const kept = (o, neutral, k) => { const s = [built(o)]; return [shadeRelief(shore, s, 360, 120, neutral, VK, null, k), shadeSea(shore, s, 360, 120, VK, null, k)]; };
+    let stale = 0; for (const o of [...years, years[0]]) for (const grey of [false, true]) { const p = kept(o, grey, keep), q = kept(o, grey); p.forEach((a, i) => a.forEach((v, k) => { stale += v !== q[i][k]; })); }
+    const wet = keep.water ? keep.water.filter((v, k) => k % 4 === 3 && v).length : 0;
+    if (!stale && keep.ground && wet > 1000 && wet < 42000) ok("a view's ground and water outlast the year: kept or worked out afresh, four years on a coast come out the same to the pixel");
+    else fail(`the kept ground goes stale: ${stale} values differ, ${wet} of 43200 pixels wet`);
     // a town that died stands in the years it lived, and is a ruin only after
     const past = await gen("#seed=p5&regions=24&ep=10&mode=atlas", true), alive = (e) => { const c = past.doc.getElementById("scrub"); c.value = e; c.dispatchEvent(new past.window.Event("input", { bubbles: true })); const q = (k) => past.doc.querySelectorAll("#stage svg " + k).length; return [q(".settle"), q(".deadhold"), q(".refinery")]; };
     const then = alive(0), now = alive(10), all = regionsOf(past.gj).length, moved = (t) => past.gj.hinterland.events.filter(e => e.type === t).length; past.window.close();

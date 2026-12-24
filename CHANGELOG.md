@@ -1,6 +1,20 @@
 # Hinterland: the design history (newest first)
 
 **Schema history:**
+- **a works needs hands** (**schema 60 → 61, NOT byte-neutral**: over 200 worlds, 24 come
+  out differently and 176 are the same but for the version number).
+  *Why.* 19 of 396 aetherworks stood in towns that had died, and ran on there for about a
+  century: spreading blight, and holding the country round them for the magnates. 3 of the
+  19 had opened in a town that was already dead.
+  *The rule.* When a town empties its works shuts with it, as a `refinery_collapse` in the
+  same year. It counts as the industry's collapse, so the magnates may rebuild two epochs
+  on, and now only where people live. The closure is
+  logged just before the town's death, which stays that cell's `event_type`.
+  *What it moves.* Realm averages hold: wealth, inequality, wars and plagues are within 2%
+  over those 200 worlds. A world can now see more than one collapse (13 of 200), or end
+  with no works at all (3 of 200; none did before).
+  *The chronicle.* A works that shut because its town emptied no longer says the ore ran
+  out. The Atlas loses its grey works, since there are none left to draw.
 - **the works stand in their own years** (render only: no schema change, every fixture
   byte-identical). Aetherworks open and collapse during a run, but the map drew the last
   set in every year. It now draws the ones standing in the year on the slider, and greys

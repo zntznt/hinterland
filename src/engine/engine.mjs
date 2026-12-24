@@ -8,7 +8,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
     // ---- Constants ----------------------------------------------------------
     const WX = 1600, WY = 1000;   // world is [0,WX] x [0,WY], planar, y-up (16:10)
     const WDIAG = Math.hypot(WX, WY); // characteristic length for distance normalization
-    const SCHEMA_VERSION = 60;   // v60: the land comes first; water, towns, borders and roads all stand on it.
+    const SCHEMA_VERSION = 61;   // v61: a works needs hands; one whose town empties shuts with it.
     // D2 (#138): v58 adds THE VOICES. `hinterland.voices` carries the street and the ledger on the same world with the facts trail behind every figure, and voices.csv puts them in a table. Additive, but NOT byte-neutral: every export gains the key, so this is a declared regen of all 30 fixtures rather than a silent one. PREVIOUSLY — E1 (#142): v57 adds the REIGN. `ch` in provenance when a governor played one, a `by` column on events.csv separating a decree from the seat's own measure, and three new event types only a reign can produce (decree, revolt_averted, dominion_repelled). Additive: a world with no reign exports exactly what v56 did, which is what the byte-pin proves.
     // v55 (#180) redefined blight_load as an ABSOLUTE load (100 = ruined) carried as a decaying stock, where v54 normalised it to each world's own worst cell.
     const TOLL_SEAT = 15;     // toll per held chokepoint on the path to the seat
@@ -3409,6 +3409,22 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
         expandConduit();   // the grid chases the winners (ratchet: once built, kept)
 
         // D3 events — lived history, epoch-stamped
+        const shutWorks = (victim) => {
+          victim.refining = 0; victim.A = Math.round(victim.A * 0.55); collapsed = true; collapseEpoch = e + 1; // B1: the works go dark — artifice crashes with the industry
+          { const _es0 = victim.eliteShare; victim.eliteShare = Math.max(8, victim.eliteShare - 10); victim.eliteCatDelta += victim.eliteShare - _es0; } // the owners' row leaves with the company (B5: charged to the catastrophe ledger, not ordinary erosion)
+          if (victim.settled) { // where the town itself is gone, that stays the cell's headline
+            victim.eventType = "refinery_collapse"; victim.eventEpoch = e + 1;
+            victim.eventSeverity = 70 + Math.round(rEv() * 20);
+          }
+          // the columns carry a cell's LAST event, so the town's death goes after its works'
+          const at = victim.settled ? events.length : events.findLastIndex(x => x.region_id === victim.id);
+          events.splice(at, 0, { epoch: e + 1, type: "refinery_collapse", region_id: victim.id });
+          computeBlocs(); // the magnates' reach recedes; the map re-contests
+        };
+        // v61: a works needs hands. One whose town has emptied shuts with it, and the
+        // magnates may rebuild where there are people. Before, it ran on with nobody
+        // in it, spreading blight and holding the country round it for the magnates.
+        regions.filter(r => r.refining > 0 && !r.settled).forEach(r => { shutWorks(r); refounded = false; });
         if (!collapsed && E0sum > 0) { // industry consolidates as the fields tire
           const Esum = regions.reduce((s, r) => s + r.E, 0);
           if (Esum / E0sum < collapseThresh) {
@@ -3417,14 +3433,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
               if (r.refining > 0 && (!victim || r.refining < victim.refining ||
                   (r.refining === victim.refining && r.id < victim.id))) victim = r;
             });
-            if (victim) {
-              victim.refining = 0; victim.A = Math.round(victim.A * 0.55); collapsed = true; collapseEpoch = e + 1; // B1: the works go dark — artifice crashes with the industry
-              { const _es0 = victim.eliteShare; victim.eliteShare = Math.max(8, victim.eliteShare - 10); victim.eliteCatDelta += victim.eliteShare - _es0; } // the owners' row leaves with the company (B5: charged to the catastrophe ledger, not ordinary erosion)
-              victim.eventType = "refinery_collapse"; victim.eventEpoch = e + 1;
-              victim.eventSeverity = 70 + Math.round(rEv() * 20);
-              events.push({ epoch: e + 1, type: "refinery_collapse", region_id: victim.id });
-              computeBlocs(); // the magnates' reach recedes; the map re-contests
-            }
+            if (victim) shutWorks(victim);
           }
         }
         // D4: capital doesn't die, it moves. Two epochs after a collapse, the
@@ -3432,7 +3441,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
         if (collapsed && !refounded && e + 1 >= collapseEpoch + 2) {
           let site = null, bestS = -Infinity;
           regions.forEach(reg => {
-            if (reg.refining > 0 || reg.eventType === "refinery_collapse") return;
+            if (!reg.settled || reg.refining > 0 || reg.eventType === "refinery_collapse") return;
             const s2 = 0.5 * reg.wealth + 0.3 * reg.centrality + 0.2 * (100 - reg.ruggedness);
             if (s2 > bestS || (s2 === bestS && site && reg.id < site.id)) { bestS = s2; site = reg; }
           });
@@ -7175,7 +7184,8 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
       const compass = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"][Math.round(model.windDeg / 45) % 8];
       const crownLine = model.dynasties.crown;
       const foundedIds = new Set(model.events.filter(ev => ev.type === "refinery_founded").map(ev => ev.region_id));
-      const collapsedIds = model.events.filter(ev => ev.type === "refinery_collapse").map(ev => ev.region_id);
+      // the ones that shut, less any that had only opened during the run
+      const collapsedIds = model.events.filter(ev => ev.type === "refinery_collapse" && !model.events.some(f => f.type === "refinery_founded" && f.region_id === ev.region_id && f.epoch < ev.epoch)).map(ev => ev.region_id);
       const works0 = model.regions.filter(r => (r.refining > 0 && !foundedIds.has(r.id))).map(r => r.id).concat(collapsedIds);
       const consIds = new Set(model.events.filter(ev => ev.type === "consecration").map(ev => ev.region_id));
       const shrines0 = model.sanctionedSites.filter(s => !consIds.has(s.regionId));
@@ -7445,34 +7455,39 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
       ],
       // -- the aetherworks ----------------------------------------------------
       refinery_collapse: [
-        { t: "the aetherworks at {name:ev_town} shut down, the fields that fed them worked out", req: () => true },
+        { t: "the aetherworks at {name:ev_town} shut down, the fields that fed them worked out", req: c => !c.ev_emptied },
         { t: "the aetherworks at {name:ev_town} closed its yards for good", req: () => true },
         { t: "the last shift at the {name:ev_town} aetherworks clocked out and did not come back", req: () => true },
-        { t: "the magnates pulled their money out of {name:ev_town} when the ore stopped paying", req: () => true },
+        { t: "the magnates pulled their money out of {name:ev_town} when the ore stopped paying", req: c => !c.ev_emptied },
         { t: "the aetherworks at {name:ev_town} failed in {num:ev_year}", req: () => true },
-        { t: "the lode under {name:ev_town} was mined to nothing, and the aetherworks stopped with it", req: () => true },
-        { t: "the yards at {name:ev_town} stopped, and the ore they were built on was gone", req: () => true },
+        { t: "the lode under {name:ev_town} was mined to nothing, and the aetherworks stopped with it", req: c => !c.ev_emptied },
+        { t: "the yards at {name:ev_town} stopped, and the ore they were built on was gone", req: c => !c.ev_emptied },
         { t: "{name:ev_town} lost its aetherworks in {num:ev_year}", req: () => true },
-        { t: "the seam under {name:ev_town} ran out and took the yards with it", req: () => true },
-        { t: "the lode under {name:ev_town} was finished, and so was {name:ev_town}", req: () => true },
+        { t: "the seam under {name:ev_town} ran out and took the yards with it", req: c => !c.ev_emptied },
+        { t: "the lode under {name:ev_town} was finished, and so was {name:ev_town}", req: c => !c.ev_emptied },
         { t: "the aetherworks at {name:ev_town} went cold in {num:ev_year}", req: () => true },
-        { t: "the money that had built {name:ev_town} was withdrawn from it", req: () => true },
-        { t: "the yards at {name:ev_town} shut, and the town shut behind them", req: () => true },
+        { t: "the money that had built {name:ev_town} was withdrawn from it", req: c => !c.ev_emptied },
+        { t: "the yards at {name:ev_town} shut, and the town shut behind them", req: c => !c.ev_emptied },
+        { t: "the aetherworks at {name:ev_town} stopped when there was nobody left in {name:ev_town} to run it", req: c => c.ev_emptied },
+        { t: "{name:ev_town} emptied, and the aetherworks went dark with it", req: c => c.ev_emptied },
+        { t: "the yards at {name:ev_town} shut for want of hands", req: c => c.ev_emptied },
       ],
       refinery_collapse_gloss: [
-        { t: "the magnates left as soon as the ore did, and the trunk lines into {name:ev_town} still stand there carrying nothing", req: () => true },
-        { t: "{name:ev_town} kept its wires and lost its wages", req: () => true },
+        { t: "the magnates left as soon as the ore did, and the trunk lines into {name:ev_town} still stand there carrying nothing", req: c => !c.ev_emptied },
+        { t: "{name:ev_town} kept its wires and lost its wages", req: c => !c.ev_emptied },
         { t: "the lumen tanks at {name:ev_town} went cold within the month", req: () => true },
-        { t: "the town the yards had grown around emptied behind them, and the survey still lists {name:ev_town} at its old size", req: () => true },
-        { t: "the wages at {name:ev_town} stopped a season before the wires did", req: () => true },
+        { t: "the town the yards had grown around emptied behind them, and the survey still lists {name:ev_town} at its old size", req: c => !c.ev_emptied },
+        { t: "the wages at {name:ev_town} stopped a season before the wires did", req: c => !c.ev_emptied },
         { t: "what the ledgers built at {name:ev_town} in a generation they unbuilt in a year, and nobody took the copper up", req: () => true },
         { t: "the wire to {name:ev_town} was never taken up, and nothing was ever sent along it again", req: () => true },
-        { t: "everyone at {name:ev_town} who could leave left, in the order their savings allowed", req: () => true },
+        { t: "everyone at {name:ev_town} who could leave left, in the order their savings allowed", req: c => !c.ev_emptied },
         { t: "the charter for {name:ev_town} is still on file at {name:capital} and refers to nothing", req: () => true },
         { t: "the wire into {name:ev_town} remained and had nothing to carry", req: () => true },
         { t: "the machinery left {name:ev_town} and the housing stayed", req: () => true },
-        { t: "the wage at {name:ev_town} stopped before the lease did", req: () => true },
-        { t: "what {name:ev_town} had instead of a future was a seam", req: () => true },
+        { t: "the wage at {name:ev_town} stopped before the lease did", req: c => !c.ev_emptied },
+        { t: "what {name:ev_town} had instead of a future was a seam", req: c => !c.ev_emptied },
+        { t: "there was still a wage at {name:ev_town} and nobody left to draw it", req: c => c.ev_emptied },
+        { t: "the magnates had counted the seam at {name:ev_town} and had not counted the town", req: c => c.ev_emptied },
       ],
       refinery_founded: [
         { t: "the magnates built new aetherworks at {name:ev_town}, where the money had gone", req: () => true },
@@ -8576,11 +8591,13 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
         { t: "the charter for {name:ev_town} is still on file and refers to nothing standing", req: () => true },
         { t: "the wire into {name:ev_town} was never taken up and never used again", req: () => true },
         { t: "the magnates who left {name:ev_town} took the machinery and left the housing", req: () => true },
-        { t: "what {name:ev_town} was built for lasted one lode", req: () => true },
+        { t: "what {name:ev_town} was built for lasted one lode", req: c => !c.ev_emptied },
         { t: "nobody at {name:ev_town} was paid to plan for this, and so nobody did", req: () => true },
         { t: "the census still carries {name:ev_town} at the size it never returned to", req: () => true },
         { t: "the census still carries {name:ev_town} at a size it never came back to", req: () => true },
         { t: "nobody at {name:ev_town} was paid to think about the seam ending, so nobody thought about it", req: () => true },
+        { t: "the magnates left {name:ev_town} last, and were the only ones the entry names", req: c => c.ev_emptied },
+        { t: "the blight the yards made at {name:ev_town} stayed after everyone it was made for", req: c => c.ev_emptied },
       ],
 
       refinery_founded_coda: [
@@ -8672,6 +8689,8 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
       e.ev_title = TITLE[ev.faction] || "Sovereign";
       e.ev_place = PLACE[ev.faction] || "the capital";
       e.evContested = !!ev.contested;
+      // v61: this works shut because its town had just emptied, not because the ore gave out
+      e.ev_emptied = ev.type === "refinery_collapse" && model.events.some(a => a.region_id === ev.region_id && a.epoch === ev.epoch && (a.type === "settlement_abandoned" || a.type === "site_unviable"));
       e.evMeasure = ev.measure || null;
       e.evBy = ev.by || null;   // E1: whose hand -- the seat's or the governor's
       e.ev_measure = MEASURE[ev.measure] || "a measure the clerks did not title";

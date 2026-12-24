@@ -778,6 +778,11 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
     const wet = keep.water ? keep.water.filter((v, k) => k % 4 === 3 && v).length : 0;
     if (!stale && keep.ground && wet > 1000 && wet < 42000) ok("a view's ground and water outlast the year: kept or worked out afresh, four years on a coast come out the same to the pixel");
     else fail(`the kept ground goes stale: ${stale} values differ, ${wet} of 43200 pixels wet`);
+    // a longer history can raise a town's peak on the same ground: its works must move out as if it had always been so
+    const grown = built({ town: 14, peak: 14, works: true, aerie: true, mine: true }), view = () => { R.fields = null; return shadeRelief(R, [grown], 360, 270, false, VC); };
+    view(); Object.assign(grown, { town: 24, peak: 24 }); const moved2 = view(), fresh2 = shot({ town: 24, peak: 24, works: true, aerie: true, mine: true }); R.fields = null;
+    if (moved2.every((v, k) => v === fresh2[k])) ok("a town that grows past its old peak has its works where a fresh map puts them");
+    else fail("the works stay where a smaller town had put them");
     // a town that died stands in the years it lived, and is a ruin only after
     const past = await gen("#seed=p5&regions=24&ep=10&mode=atlas", true), alive = (e) => { const c = past.doc.getElementById("scrub"); c.value = e; c.dispatchEvent(new past.window.Event("input", { bubbles: true })); const q = (k) => past.doc.querySelectorAll("#stage svg " + k).length; return [q(".settle"), q(".deadhold"), q(".refinery")]; };
     const then = alive(0), now = alive(10), all = regionsOf(past.gj).length, moved = (t) => past.gj.hinterland.events.filter(e => e.type === t).length; past.window.close();

@@ -458,7 +458,7 @@
       return null;
     }
     // the big things a town keeps at its edge stay where they are for the whole run
-    const rlPut = (R, S, name, turn, D, rad) => { S.spots = S.spots || {}; if (!(name in S.spots)) S.spots[name] = rlGround(R, S, Math.atan2(R.wind[1], R.wind[0]) + turn, D, rad) || rlGround(R, S, Math.atan2(R.wind[1], R.wind[0]) + turn, D + 14, rad); return S.spots[name]; };
+    const rlPut = (R, S, what, turn, D, rad) => { const name = what + S.peak; S.spots = S.spots || {}; /* a longer history can raise the peak, and moves them out */ if (!(name in S.spots)) S.spots[name] = rlGround(R, S, Math.atan2(R.wind[1], R.wind[0]) + turn, D, rad) || rlGround(R, S, Math.atan2(R.wind[1], R.wind[0]) + turn, D + 14, rad); return S.spots[name]; };
     const rlPlant = (R, S) => rlPut(R, S, "plant", 0, 0.72 * S.peak + 14, 11); // downwind of the houses
     const rlAerie = (R, S) => rlPut(R, S, "aerie", Math.PI, 0.72 * S.peak + 9, 7);
     const rlMine = (R, S) => rlPut(R, S, "mine", 1.9, 0.8 * S.peak + 20, 9);

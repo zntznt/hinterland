@@ -12714,7 +12714,7 @@
       return null;
     }
     // the big things a town keeps at its edge stay where they are for the whole run
-    const rlPut = (R, S, name, turn, D, rad) => { S.spots = S.spots || {}; if (!(name in S.spots)) S.spots[name] = rlGround(R, S, Math.atan2(R.wind[1], R.wind[0]) + turn, D, rad) || rlGround(R, S, Math.atan2(R.wind[1], R.wind[0]) + turn, D + 14, rad); return S.spots[name]; };
+    const rlPut = (R, S, what, turn, D, rad) => { const name = what + S.peak; S.spots = S.spots || {}; /* a longer history can raise the peak, and moves them out */ if (!(name in S.spots)) S.spots[name] = rlGround(R, S, Math.atan2(R.wind[1], R.wind[0]) + turn, D, rad) || rlGround(R, S, Math.atan2(R.wind[1], R.wind[0]) + turn, D + 14, rad); return S.spots[name]; };
     const rlPlant = (R, S) => rlPut(R, S, "plant", 0, 0.72 * S.peak + 14, 11); // downwind of the houses
     const rlAerie = (R, S) => rlPut(R, S, "aerie", Math.PI, 0.72 * S.peak + 9, 7);
     const rlMine = (R, S) => rlPut(R, S, "mine", 1.9, 0.8 * S.peak + 20, 9);
@@ -13563,7 +13563,7 @@
       }
       if (cart.waterD) {
         g.save(); world(); g.clip(new Path2D(cart.waterD), "evenodd"); pixels();
-        g.drawImage(T.sea, 0, 0); g.restore();
+        g.drawImage(!atlas && T.calm || T.sea, 0, 0); g.restore();
       }
     }
     function paintBase(atlas, fillOf) {
@@ -13581,7 +13581,7 @@
     }
     // Shade one kind of raster for the ground `T` covers, strip by strip.
     function* shadeTile(C, T, kind, OW, OH) {
-      const px = T.w / OW, rows = Math.max(8, Math.ceil(3e4 / OW)), shade = rasterOf(OW, OH), sea = T.sea && kind === "grey" ? null : rasterOf(OW, OH);
+      const px = T.w / OW, rows = Math.max(8, Math.ceil(3e4 / OW)), shade = rasterOf(OW, OH), wet = kind === "grey" && px < 0.78 ? "calm" : "sea", sea = T[wet] && kind === "grey" ? null : rasterOf(OW, OH); // close up the atlas has ships on its sea, and data has not
       const U = kind === "land" && px < 0.78 ? yield* growBuilt(C.R, C.R.fields, C.sites, T.x - 0.5 * px, T.y - 0.5 * px, OW + 2, OH + 2, px) : null; // the town once for the tile, not once a strip
       // close up, the bare ground and open water of a view outlast the year: kept on this cart
       // for the last view only, strip by strip, so a dragged slider keeps what it finished
@@ -13594,7 +13594,7 @@
         if (sea) shadeInto(sea, at, n, shadeSea(C.R, C.sites, OW, n, V, U, keep));
         yield;
       }
-      T[kind] = shade; if (sea) T.sea = sea;
+      T[kind] = shade; if (sea) T[wet] = sea;
       return T;
     }
     // Zoomed past what the whole-map raster can carry, shade just the view at screen
@@ -13619,7 +13619,9 @@
         const cap = !!model.regions[i].isCapital, size = (q) => townReach(q.pop[id], cap); s.spires = cap; s.town = size(snaps[e]); s.peak = Math.max(...snaps.map(size));
         s.stood = Math.max(...snaps.slice(s.town ? Math.max(0, e - 3) : 0, e).map(size), 0); // stone outlasts the plough: a dead town keeps its walls
         s.works = works.has(id) && s.town > 0; s.aerie = model.regions[i].isSkyport === 1; s.port = model.regions[i].isPort === 1; s.mine = s.town > 0 && snaps[e].E[id] >= 55;
-        return s.x > x - 130 && s.x < x + w + 130 && s.y > y - 130 && s.y < y + h + 130 ? [s.till, Math.max(s.till, s.was), s.town, Math.max(s.town, s.stood), +s.works, +s.mine].join("/") : "";
+        const m = 135 + 0.72 * s.peak; // as far as growBuilt lets a town's smoke reach
+        return s.x > x - m && s.x < x + w + m && s.y > y - m && s.y < y + h + m ? [s.till, Math.max(s.till, s.was), s.town, Math.max(s.town, s.stood), s.peak, +s.works, +s.mine].join("/")
+          : s.aerie && s.town ? "sky" : ""; // and a far landing ground still sends ships over
       }).join();
     }
     // From afar a city is its outline: where it reaches this year.
@@ -13640,7 +13642,7 @@
       if (k < 1.04 * RELIEF_W / WX || cam.w > 0.9 * WX) { C.tile = C.keep = null; cv.style.display = "none"; return; }
       k *= Math.min(1, Math.sqrt(2.4e6 / (w * h * k * k))); // ponytail: 2.4 Mpx a view; move to a worker if 4K screens want more
       const OW = Math.round(w * k), OH = Math.round(h * OW / w);
-      const T = C.tile && ["x", "y", "w"].every((q, i) => Math.abs(C.tile[q] - [x, y, w][i]) < 1e-6) && C.tile.sea.width === OW ? C.tile : null;
+      const T = C.tile && ["x", "y", "w"].every((q, i) => Math.abs(C.tile[q] - [x, y, w][i]) < 1e-6) && (C.tile.sea || C.tile.calm).width === OW ? C.tile : null;
       const sown = tillFields(C, x, y, w, h);
       if (T && T[kind] && (kind === "grey" || T.sown === sown)) return;
       inTurns(shadeTile(C, { x, y, w, h: OH * w / OW, ...T, ...(kind === "land" && { sown }) }, kind, OW, OH), () => job === _sharpen && C === cart, (t) => { C.tile = t; show(); });

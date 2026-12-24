@@ -363,19 +363,22 @@
 
     // how much of the good ground near a town is under the plough
     const RL_TILTH = { grassland: 1, forest: 0.8, steppe: 0.75, marsh: 0.6, moor: 0.45, badland: 0.35, alpine: 0.25 };
-    const RL_CROP = [[214, 204, 132], [226, 208, 146], [150, 184, 104], [178, 200, 126], [194, 168, 124], [166, 192, 128]];
+    const RL_CROP = [[214, 204, 132], [226, 208, 146], [150, 184, 104], [178, 200, 126], [194, 168, 124], [166, 192, 128]], RL_FALLOW = [184, 182, 134];
     const rlHash = (a, b, c) => { let q = Math.imul(a, 374761393) + Math.imul(b, 668265263) + Math.imul(c, 1440662683) | 0; q = Math.imul(q ^ (q >>> 13), 1274126177); return ((q ^ (q >>> 16)) >>> 0) / 4294967296; };
 
     // The field a point lies in, or null: strips laid along the slope from the town's
-    // own corner, each strip cut into closes of uneven length.
+    // own corner, each strip cut into closes of uneven length. A site's `till` (0..1, by
+    // its people) says how far out they are worked, `was` how far in living memory:
+    // between the two the land is `wild`, let go and growing over.
     function rlField(F, sites, WX0, noise, x, y) {
       const at = (x, y) => Math.max(0, Math.min(F.ch - 1, y * F.cw / WX0 | 0)) * F.cw + Math.max(0, Math.min(F.cw - 1, x * F.cw / WX0 | 0));
-      const c0 = at(x, y), j = F.lord[c0]; if (j < 0 || F.farm[c0] < 0.04) return null;
+      const c0 = at(x, y), j = F.lord[c0]; if (j < 0 || !(sites[j].till || sites[j].was)) return null;
       const S = sites[j], a = F.lay[j], ca = Math.cos(a), sa = Math.sin(a), bx = x + 5 * noise(x * 0.025, y * 0.025) - S.x, by = y + 5 * noise(x * 0.025 + 20, y * 0.025) - S.y;
       const u = bx * ca + by * sa, v = by * ca - bx * sa, D = 11, row = Math.floor(v / D), L = 13 + 15 * rlHash(row, j, 1), uu = u / L + rlHash(row, j, 2), col = Math.floor(uu);
       const fv = v / D - row, fu = uu - col, mu = (col + 0.5 - rlHash(row, j, 2)) * L, mv = (row + 0.5) * D; // asked of the field's middle, so a field is whole or not there
-      const h = rlHash(row, col, j + 3); if (F.farm[at(S.x + mu * ca - mv * sa, S.y + mu * sa + mv * ca)] < 0.12 + 0.6 * h) return null;
-      return { crop: rlHash(col, row, j + 9), edge: Math.min(Math.min(fv, 1 - fv) * D, Math.min(fu, 1 - fu) * L), furrow: h < 0.5 ? u : v };
+      const h = rlHash(row, col, j + 3), good = F.farm[at(S.x + mu * ca - mv * sa, S.y + mu * sa + mv * ca)] - 0.12 - 0.6 * h, worked = (t) => t > 0 && good >= 0.6 * (1 - t);
+      const wild = !worked(S.till); if (wild && !worked(S.was)) return null;
+      return { wild, crop: rlHash(col, row, j + 9), edge: Math.min(Math.min(fv, 1 - fv) * D, Math.min(fu, 1 - fu) * L), furrow: h < 0.5 ? u : v };
     }
 
     // Trees, close enough to count: each crown is a small dome added to the ground, so
@@ -394,7 +397,7 @@
         // outside the woods: copses, thicker where the ground is hollow and holds water
         const copse = 0.55 * rlSmooth(0.25, 0.6, noise(x * 0.035 + 70, y * 0.035)) + 0.6 * rlSmooth(0.012, 0.05, F.wide[c] - e);
         let p = high * Math.max(0.97 * wood, 0.03 + copse * (0.35 + 0.65 * co(F.bio[3], x, y)));
-        const q = rlField(F, sites, WX0, noise, x, y); if (q) p = q.edge < 1.1 ? 0.3 : 0; // hedgerow trees
+        const q = rlField(F, sites, WX0, noise, x, y); if (q) p = q.edge < 1.1 ? 0.3 : q.wild ? 0.1 + 0.3 * p : 0; // hedgerow trees, and saplings where the plough has gone
         if (rlHash(i, j, 23) >= p) continue;
         const rad = g * (0.42 + 0.3 * rlHash(i, j, 24)), cx = (x - x0) / px, cy = (y - y0) / px, tone = 0.35 + 0.65 * rlHash(i, j, 25);
         disc(cx + 0.55 * rad / px, cy + 0.55 * rad / px, rad / px, (k) => { shade[k] = 1; });
@@ -431,8 +434,8 @@
       const farm = new Float32Array(cw * ch), lord = new Int16Array(cw * ch).fill(-1), k = WX0 / cw;
       for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
         const wx = (x + 0.5) * k, wy = (y + 0.5) * k, i = y * cw + x, c = Math.min(H - 1, wy / R.cell | 0) * W + (wx / R.cell | 0); let bd = 110, next = 1e9;
-        sites.forEach((s, j) => { if (!s.town) return; const d = Math.hypot(s.x - wx, s.y - wy); if (d < bd) { next = bd; bd = d; lord[i] = j; } else if (d < next) next = d; });
-        if (lord[i] >= 0 && !R.water[c]) farm[i] = rlSmooth(8, 44, next - bd) * (1 - rlSmooth(28, 95, bd + 26 * noise(wx * 0.03, wy * 0.03 + 60))) * (1 - rlSmooth(0.22, 0.42, R.h[c])) * (1 - rlSmooth(0.25, 0.6, Math.hypot(gx[c], gy[c]))) * (RL_TILTH[sites[lord[i]].biome] || 0.5);
+        sites.forEach((s, j) => { const d = Math.hypot(s.x - wx, s.y - wy); if (d < bd) { next = bd; bd = d; lord[i] = j; } else if (d < next) next = d; });
+        if (lord[i] >= 0 && !R.water[c]) farm[i] = rlSmooth(8, 44, next - bd) * (1 - rlSmooth(28, 95, bd + 26 * noise(wx * 0.03, wy * 0.03 + 60))) * (1 - rlSmooth(0.22, 0.42, R.h[c])) * (1 - rlSmooth(0.25, 0.6, Math.hypot(gx[c], gy[c]))) * (1 - (1 - (RL_TILTH[sites[lord[i]].biome] || 0.5)) * rlSmooth(5, 60, bd)); // poor country is still dunged and dug at the door
       }
       rlBlur(farm, cw, ch, 1);
       const lay = sites.map(s => { const c = Math.max(0, Math.min(H - 1, s.y / R.cell | 0)) * W + Math.max(0, Math.min(W - 1, s.x / R.cell | 0)); return Math.atan2(gx[c], -gy[c]) || 0.4; }); // along the slope
@@ -494,7 +497,7 @@
         if (T) {
           const z = T.crown[c], q = z ? null : rlField(F, sites, WX0, noise, wv, wu);
           if (q) {
-            const C = RL_CROP[q.crop * RL_CROP.length | 0], hedge = 1 - rlSmooth(0.5 * px, 1.5 * px + 0.15, q.edge), a = 0.62 * amt, w = 5 * amt * Math.sin(q.furrow * 1.5708 / Math.max(px, 0.16)) * (1 - hedge);
+            const C = q.wild ? RL_FALLOW : RL_CROP[q.crop * RL_CROP.length | 0], hedge = 1 - rlSmooth(0.5 * px, 1.5 * px + 0.15, q.edge), a = (q.wild ? 0.4 : 0.62) * amt, w = (q.wild ? 2 : 5) * amt * Math.sin(q.furrow * 1.5708 / Math.max(px, 0.16)) * (1 - hedge);
             r += (C[0] - r) * a + w; gg += (C[1] - gg) * a + w; b += (C[2] - b) * a + w;
             r += (112 - r) * 0.55 * amt * hedge; gg += (130 - gg) * 0.55 * amt * hedge; b += (88 - b) * 0.55 * amt * hedge;
           }

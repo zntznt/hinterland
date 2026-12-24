@@ -751,13 +751,23 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
     if (off <= 1 && new Set(whole).size > 40) ok("the close view joins without seams: strips match the whole to the last grey level");
     else fail(`the close view shows its strips: up to ${off} levels apart`);
     // the same with trees and fields on it, which reach across the joins; and only ever close up
-    R.fields = null; const vale = [{ x: 300, y: 150, biome: "forest", town: true }], bare = [{ ...vale[0], town: false }], Q = { x: 240, y: 120, w: 120, h: 60 };
+    R.fields = null; const vale = [{ x: 300, y: 150, biome: "forest", till: 1, was: 1 }], bare = [{ ...vale[0], till: 0, was: 0 }], Q = { x: 240, y: 120, w: 120, h: 60 };
     const full = shadeRelief(R, vale, 360, 180, false, Q), cuts = [0, 37, 74, 111, 148].flatMap(y => { const n = Math.min(37, 180 - y); return [...shadeRelief(R, vale, 360, n, false, { ...Q, y: Q.y + y / 3, h: n / 3 })]; });
     const far = shadeRelief(R, vale, 150, 75, false, Q); R.fields = null;
     const wild = shadeRelief(R, bare, 360, 180, false, Q), farWild = shadeRelief(R, bare, 150, 75, false, Q); R.fields = null;
     let torn = 0, sown = 0; for (let k = 0; k < full.length; k++) { torn = Math.max(torn, Math.abs(full[k] - cuts[k])); if (k % 4 === 0 && Math.abs(full[k] - wild[k]) > 12) sown++; }
     if (torn <= 1 && sown > 0.15 * 360 * 180 && far.every((v, k) => v === farWild[k])) ok(`close up a town has its fields (${Math.round(100 * sown / 64800)}% of the ground about it), with no seam in tree or furrow, and the whole map stays plain`);
     else fail(`close-up fields and trees: ${torn} levels apart at the joins, ${sown} pixels sown, plain from afar ${far.every((v, k) => v === farWild[k])}`);
+    // the fields follow the people: a hamlet ploughs less than a city, and ground let go is neither field nor forest until it is forgotten
+    const land = (till, was) => { const o = shadeRelief(R, [{ ...vale[0], till, was }], 360, 180, false, Q); let n = 0; for (let k = 0; k < o.length; k += 4) if (Math.abs(o[k] - wild[k]) > 12) n++; return [n, o]; };
+    const city = land(1, 1), hamlet = land(0.35, 0.35), fled = land(0, 1), gone = land(0, 0); R.fields = null;
+    if (hamlet[0] > 0 && hamlet[0] < city[0] * 0.8 && fled[0] > 0.2 * city[0] && fled[1].some((v, k) => Math.abs(v - city[1][k]) > 12) && gone[0] === 0) ok(`fields follow the people: a hamlet works ${Math.round(100 * hamlet[0] / city[0])}% of what a city does, a fled town's land runs wild, and a forgotten one's is forest again`);
+    else fail(`fields ignore the people: city ${city[0]}, hamlet ${hamlet[0]}, fled ${fled[0]}, forgotten ${gone[0]}`);
+    // a town that died stands in the years it lived, and is a ruin only after
+    const past = await gen("#seed=p5&regions=24&ep=10&mode=atlas", true), alive = (e) => { const c = past.doc.getElementById("scrub"); c.value = e; c.dispatchEvent(new past.window.Event("input", { bubbles: true })); const q = (k) => past.doc.querySelectorAll("#stage svg " + k).length; return [q(".settle"), q(".deadhold")]; };
+    const then = alive(0), now = alive(10), all = regionsOf(past.gj).length; past.window.close();
+    if (then[0] === all && then[1] === 0 && now[1] > 0 && now[0] + now[1] === all) ok(`the dead towns lived once: ${all} towns at the founding, ${now[0]} and ${now[1]} ruins at the end`);
+    else fail(`the years show the wrong towns: founding ${then}, end ${now}, regions ${all}`);
     // the page grows the ground between frames, so the work must keep offering to pause
     let rests = 0; for (const _ of growRelief({ seed: 7, WX: 1600, WY: 1000, seaLevel: 10, grid: { nx: 96, ny: 96, v: g }, seas: [], lakes: [], rivers: [], dry: [] })) rests++;
     if (rests > 80) ok(`the ground grows in short turns: ${rests} chances to draw a frame`);

@@ -337,7 +337,7 @@ const d3 = globalThis.d3;
       const shapes = (S) => (S || []).map(s => [s.outer, ...s.holes].map(rg => rg.map(flip)));
       const borders = ctBorders(m.regions.map(r => r.ring.map(flip)), WX, WY);
       return waterPaths({ geo, R: null, roads: new Map(), borders, cellD: borders.rings.map(rg => ctCurve(rg, true)),
-        sites: m.regions.map(r => ({ x: r.c[0], y: WY - r.c[1], biome: r.biome, town: m.settlements.some(s => s.regionId === r.id) })),
+        sites: m.regions.map(r => ({ x: r.c[0], y: WY - r.c[1], biome: r.biome })),
         rivers: ctRivers(m.rivers.map(rv => ({ pts: (rv.trace || []).map(flip), into: rv.confluenceInto >= 0 ? rv.confluenceInto : undefined }))),
         brooks: m.brooks.map(b => ({ pts: b.pts.map(flip), d: ctD(ctSmooth(b.pts.map(flip), 2, false)), area: b.area })),
         seas: shapes(m.seaShapes), lakes: shapes(m.lakeShapes) });
@@ -429,6 +429,17 @@ const d3 = globalThis.d3;
     }
     // Zoomed past what the whole-map raster can carry, shade just the view at screen
     // resolution and show it when whole; any newer paint abandons the older one.
+    // Fields follow the people: how far each town ploughs this year, and how far it did
+    // in the 75 years before. Steps of a twentieth, so small change repaints nothing.
+    // Answers with a key for what the view can see of it.
+    function tillFields(C, x, y, w, h) {
+      const snaps = model.epochSnaps, e = clamp(scrubEpoch, 0, snaps.length - 1);
+      const till = (k, id) => { const p = k < 0 ? 0 : snaps[k].pop[id]; return p < 60 ? 0 : Math.round(20 * Math.min(1, Math.pow(p / 6000, 0.4))) / 20; };
+      return C.sites.map((s, i) => {
+        const id = model.regions[i].id; s.till = till(e, id); s.was = Math.max(till(e - 1, id), till(e - 2, id), till(e - 3, id));
+        return s.x > x - 110 && s.x < x + w + 110 && s.y > y - 110 && s.y < y + h + 110 ? s.till + "/" + Math.max(s.till, s.was) : "";
+      }).join();
+    }
     let _sharpen = 0;
     function sharpen(cv, kind, atlas, fillOf) {
       const job = ++_sharpen, C = cart, box = mapBox();
@@ -441,8 +452,9 @@ const d3 = globalThis.d3;
       k *= Math.min(1, Math.sqrt(2.4e6 / (w * h * k * k))); // ponytail: 2.4 Mpx a view; move to a worker if 4K screens want more
       const OW = Math.round(w * k), OH = Math.round(h * OW / w);
       const T = C.tile && ["x", "y", "w"].every((q, i) => Math.abs(C.tile[q] - [x, y, w][i]) < 1e-6) && C.tile.sea.width === OW ? C.tile : null;
-      if (T && T[kind]) return;
-      inTurns(shadeTile(C, T || { x, y, w, h: OH * w / OW }, kind, OW, OH), () => job === _sharpen && C === cart, (t) => { C.tile = t; show(); });
+      const sown = tillFields(C, x, y, w, h);
+      if (T && T[kind] && (kind === "grey" || T.sown === sown)) return;
+      inTurns(shadeTile(C, { x, y, w, h: OH * w / OW, ...T, ...(kind === "land" && { sown }) }, kind, OW, OH), () => job === _sharpen && C === cart, (t) => { C.tile = t; show(); });
     }
     // keep the rasters under the vector map at any pan or zoom
     function placeBase() {
@@ -662,7 +674,10 @@ const d3 = globalThis.d3;
 
       // settlements first: everything else yields to them
       const townR = (s) => { const q = Math.sqrt(RP(model.regions[s.regionId]) / maxPop); return (s.tier === "metropolis" ? 6.2 : s.tier === "city" ? 3.4 + 1.6 * q : s.tier === "works-town" ? 2.6 + 1.2 * q : 2.3) * u; };
-      const towns = model.settlements.map(s => ({ s, reg: model.regions[s.regionId], x: s.x, y: fy(s.y), r: townR(s) }));
+      const epoch = Math.min(scrubEpoch, snaps.length - 1), fallen = model.regions.filter(r => !r.settled && r.abandonedEpoch >= 0);
+      // a town that has since died still stands in the years it was lived in
+      const towns = model.settlements.concat(fallen.filter(r => epoch < r.abandonedEpoch).map(r => ({ regionId: r.id, name: r.placeName, tier: RP(r) > 2000 ? "works-town" : "frontier-post", x: r.c[0], y: r.c[1] })))
+        .map(s => ({ s, reg: model.regions[s.regionId], x: s.x, y: fy(s.y), r: townR(s) }));
       towns.forEach(t => place.reserve(t.x - t.r, t.y - t.r, t.x + t.r, t.y + t.r));
       const FACE = { town: "'Alegreya Sans'", relief: "Marcellus" };
       const along = (cls, id, str, pts, px, track, dy, into, view, avoid) => { // `view` null seats it anywhere on the map
@@ -707,7 +722,7 @@ const d3 = globalThis.d3;
         });
         model.regions.filter(r => r.hasTower === 1).forEach((reg, i) => mark("tower", "tower", i, reg.towerPt[0], fy(reg.towerPt[1])));
         model.ruins.forEach((r, i) => { const p = model.regions[r.regionIdx].wildPt; mark("ruin", "ruin", i, p[0], fy(p[1])); });
-        model.regions.filter(r => !r.settled && r.abandonedEpoch >= 0).forEach((r, i) => mark("deadhold", "deadhold", i, r.c[0], fy(r.c[1]), { size: 0.8 }));
+        fallen.forEach((r, i) => epoch >= r.abandonedEpoch && mark("deadhold", "deadhold", i, r.c[0], fy(r.c[1]), { size: 0.8 }));
         model.sanctionedSites.forEach((s, i) => mark("sanct", "sanct", i, s.x, fy(s.y)));
         if (model.maelstrom) mark("maelstrom", "maelstrom", 0, clamp(model.maelstrom.x, 14, WX - 14), clamp(fy(model.maelstrom.y), 14, WY - 14), { size: 1.4 });
         if (model.freeport) {

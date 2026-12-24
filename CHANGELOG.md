@@ -1,6 +1,11 @@
 # Hinterland: the design history (newest first)
 
 **Schema history:**
+- **the fields follow the people** (render only: no schema change, every fixture
+  byte-identical). Up close, how far out a town ploughs now reads its population in the
+  year on the slider. Ground it has let go within 75 years is rough grass, old hedges
+  and saplings; after that it is forest or open country again. A town that has died is
+  drawn alive in the years it was lived in, and as a ruin only after.
 - **something to see up close** (render only: no schema change, every fixture
   byte-identical, and the whole map pixel for pixel the same). Zoomed past about 2x the
   Atlas shows trees with crowns and shadows in place of the forest speckle, and a

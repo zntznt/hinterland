@@ -1,7 +1,7 @@
 # The Hinterland Atlas
 
 A calibration sweep of **80 worlds** (default knobs, 24 regions, 10
-epochs, schema v60) measured end-to-end, and the archetypal extremes it
+epochs, schema v61) measured end-to-end, and the archetypal extremes it
 found. Every world below is one click away. The seed and knobs live in
 the URL hash. Every quotation is the world describing itself (the
 chronicle is deterministic: you will find the same words). For HOW to
@@ -14,7 +14,7 @@ read these worlds, see the [field guide](field-guide.md).
 | wealth gini (between places) | 0.21 | 0.41 | 0.61 |
 | gini drift (close − founding) | -0.16 | -0.03 | 0.20 |
 | within-place share of person inequality % | 25 | 43 | 68 |
-| owners' rows' share of all coin % | 29.10 | 39.70 | 63.30 |
+| owners' rows' share of all coin % | 29.10 | 39.80 | 63.30 |
 | rank-size alpha (whole-system fit) | 0.85 | 1.14 | 1.44 |
 | rank-size alpha (upper-half fit, the pre-registered metric) | 0.28 | 0.63 | 1.06 |
 | urban primacy (1st/2nd) | 1 | 1.30 | 3.40 |
@@ -26,12 +26,12 @@ read these worlds, see the [field guide](field-guide.md).
 | seizures | 0 | 4 | 10 |
 | max abandonment | 9 | 40 | 75 |
 | max tariff burden | 10 | 42 | 95 |
-| gate concentration | 0 | 0.60 | 1 |
+| gate concentration | 0 | 0.63 | 1 |
 
 Sanity anchors, measured on this sweep. The blight–wealth correlation over
 inhabited ground is **negative** (the poison landing on the poor) in
-6/80 worlds and **positive** (landing on
-the rich) in 74/80, median
+5/80 worlds and **positive** (landing on
+the rich) in 75/80, median
 0.39. This engine does not find that spoil reliably seeks
 poverty, and `docs/grounding.md` §8 records that pre-registered target as MISSED; a mountain shadow exists in
 76/80; the event engine fired in
@@ -50,15 +50,15 @@ The de-moralized verdict is two axes and a qualifier: did the **gap** (the sprea
 fortunes) widen, hold, or close; did the **floor** (the poorest tenth's wealth) rise or
 fall; and did the realm **grow, stagnate, or collapse**. No single templated story is
 allowed to own the possibility space. Across the 80-world sweep, **11
-distinct classes** appear and the most common holds only **26%**.
+distinct classes** appear and the most common holds only **28%**.
 The §7.3 diversity floor (≥6 classes, none over 40%) is met.
 
 | verdict class | worlds |
 |---|---|
+| quiet decay · collapse | 22 |
 | shared rise · collapse | 21 |
-| quiet decay · collapse | 21 |
 | leveling down · collapse | 12 |
-| extraction · collapse | 9 |
+| extraction · collapse | 8 |
 | quiet growth · collapse | 4 |
 | quiet decay · boom | 3 |
 | quiet growth · stagnant | 3 |
@@ -191,7 +191,7 @@ The §7.3 diversity floor (≥6 classes, none over 40%) is met.
 
 ### The Town That Freed Itself: the realm of Ocklemere
 
-*a rising won on ground the Dominion had claimed.* In the reign of Caleigh: wealth gini 0.34, 13% off-grid, 0 wars, 0 seizures, 0 succession crises, max abandonment 32.
+*a rising won on ground the Dominion had claimed.* In the reign of Caleigh: wealth gini 0.38, 13% off-grid, 0 wars, 0 seizures, 0 succession crises, max abandonment 33.
 
 > Apostates keep Briarth Tower and Harton Tower, out where the constabulary line fails and the grid never came: the grid across 24 regions decided not to come, and something came instead.
 
@@ -226,5 +226,5 @@ Knob extremes for the classroom. Each isolates one mechanism:
 - **The sealed realm** ([openness=0](https://zntznt.github.io/hinterland/#seed=atlas-0&regions=24&ep=10&openness=0)): the quays closed by decree. No sea trade, no port tariffs, and no door for the Dominion. The price is smaller than the safety, and that asymmetry is a finding about what this economy is made of.
 - **Both mercies** ([db=0&gt=0](https://zntznt.github.io/hinterland/#seed=atlas-0&regions=24&ep=10&db=0&gt=0)): no dumping and a universal grid at once. This is the nearest thing this engine has to a just policy regime, run on the same rock as everything above.
 
-*Generated from the calibration sweep (schema v60); regenerate with the
+*Generated from the calibration sweep (schema v61); regenerate with the
 suite's atlas script (node --max-old-space-size=8192 atlas.mjs).*

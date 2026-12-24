@@ -764,12 +764,12 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
     if (hamlet[0] > 0 && hamlet[0] < city[0] * 0.8 && fled[0] > 0.2 * city[0] && fled[1].some((v, k) => Math.abs(v - city[1][k]) > 12) && gone[0] === 0) ok(`fields follow the people: a hamlet works ${Math.round(100 * hamlet[0] / city[0])}% of what a city does, a fled town's land runs wild, and a forgotten one's is forest again`);
     else fail(`fields ignore the people: city ${city[0]}, hamlet ${hamlet[0]}, fled ${fled[0]}, forgotten ${gone[0]}`);
     // a town that died stands in the years it lived, and is a ruin only after
-    const past = await gen("#seed=p5&regions=24&ep=10&mode=atlas", true), alive = (e) => { const c = past.doc.getElementById("scrub"); c.value = e; c.dispatchEvent(new past.window.Event("input", { bubbles: true })); const q = (k) => past.doc.querySelectorAll("#stage svg " + k).length; return [q(".settle"), q(".deadhold"), q(".refinery"), q('.refinery[color="#8d9294"]')]; };
+    const past = await gen("#seed=p5&regions=24&ep=10&mode=atlas", true), alive = (e) => { const c = past.doc.getElementById("scrub"); c.value = e; c.dispatchEvent(new past.window.Event("input", { bubbles: true })); const q = (k) => past.doc.querySelectorAll("#stage svg " + k).length; return [q(".settle"), q(".deadhold"), q(".refinery")]; };
     const then = alive(0), now = alive(10), all = regionsOf(past.gj).length, moved = (t) => past.gj.hinterland.events.filter(e => e.type === t).length; past.window.close();
     if (then[0] === all && then[1] === 0 && now[1] > 0 && now[0] + now[1] === all) ok(`the dead towns lived once: ${all} towns at the founding, ${now[0]} and ${now[1]} ruins at the end`);
     else fail(`the years show the wrong towns: founding ${then}, end ${now}, regions ${all}`);
     const [opened, shut] = ["refinery_founded", "refinery_collapse"].map(moved);
-    if (opened + shut > 0 && then[2] === now[2] - opened + shut && then[3] === 0 && now[3] === 1) ok(`the works stand in their own years: ${then[2]} at the founding, ${shut} shut and ${opened} opened since, and the one in a dead town goes grey`);
+    if (opened + shut > 0 && then[2] === now[2] - opened + shut) ok(`the works stand in their own years: ${then[2]} at the founding, ${shut} shut and ${opened} opened since`);
     else fail(`the works are drawn in the wrong years: ${then} then, ${now} now, ${opened} opened, ${shut} shut`);
     // the page grows the ground between frames, so the work must keep offering to pause
     let rests = 0; for (const _ of growRelief({ seed: 7, WX: 1600, WY: 1000, seaLevel: 10, grid: { nx: 96, ny: 96, v: g }, seas: [], lakes: [], rivers: [], dry: [] })) rests++;

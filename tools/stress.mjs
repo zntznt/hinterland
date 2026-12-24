@@ -116,6 +116,7 @@ function validate(gj, tag) {
   for (const r of refiners) {
     const c = r.properties.aetherworks_capacity;
     if (c < 60 || c > 100) return fail(`${tag}: refining capacity ${c} outside [60,100]`);
+    if (r.properties.is_settled === 0) return fail(`${tag}: a works runs in ${r.properties.region_id}, where nobody lives`);
   }
 
   for (const r of regions) {

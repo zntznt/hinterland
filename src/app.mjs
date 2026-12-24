@@ -665,7 +665,7 @@ const d3 = globalThis.d3;
         o = o || {}; const s = u * (o.size || 1);
         const ring = o.held && o.held !== "none" ? `<circle class="gatering" r="7.4" fill="none" stroke="${BLOC_COLORS[o.held]}" stroke-width="1.3"/>` : "";
         const worn = o.worn ? `<circle r="6.6" fill="none" stroke="#b0432e" stroke-width="1.2" stroke-dasharray="2.4 2.4"/>` : "";
-        parts.push(ctSymbol(sym, (o.cls || sym) + (o.worn ? " decayed" : ""), x, y, s, o.worn ? "#b0432e" : o.idle ? "#8d9294" : SYM_COLOR[sym], o.rot, ring + worn));
+        parts.push(ctSymbol(sym, (o.cls || sym) + (o.worn ? " decayed" : ""), x, y, s, o.worn ? "#b0432e" : SYM_COLOR[sym], o.rot, ring + worn));
         if (kind) drawnMarks.push({ kind, id, x, y });
         place.reserve(x - 6 * s, y - 6 * s, x + 6 * s, y + 6 * s);
       };
@@ -751,8 +751,8 @@ const d3 = globalThis.d3;
       // the works of this year: the last ones, with every later opening and collapse undone
       const works = new Set(model.regions.filter(r => r.refining > 0).map(r => r.id));
       model.events.filter(ev => ev.epoch > epoch).reverse().forEach(ev => { if (ev.type === "refinery_founded") works.delete(ev.region_id); else if (ev.type === "refinery_collapse") works.add(ev.region_id); });
-      model.regions.filter(r => works.has(r.id)).forEach(reg => { // grey where nobody is left to run them
-        const [x, y] = beside(townOf(reg), 0); mark("refinery", "refinery", reg.id, x, y, { idle: !reg.settled && epoch >= reg.abandonedEpoch });
+      model.regions.filter(r => works.has(r.id)).forEach(reg => {
+        const [x, y] = beside(townOf(reg), 0); mark("refinery", "refinery", reg.id, x, y);
       });
       if (atlas || poi || view === "sky") model.regions.filter(r => r.isSkyport === 1).forEach(reg => { const [x, y] = beside(townOf(reg), 1); mark("skyport", "skyport", reg.id, x, y); });
       if (model.dominion) { const f = townOf(model.regions[model.dominion.foothold]); mark("dominion", null, 0, f.x + 4 * u, f.y - f.r - 8 * u); }
@@ -1023,7 +1023,7 @@ const d3 = globalThis.d3;
         rows: (r, row) => row("predation", `−18 from camp ground`) + row("mobility", `+4 — risk is a wage`) },
       refinery: { get: (id) => model.regions[id],
         name: (r) => ((model.settlements.find(s => s.regionId === r.id) || {}).name || r.placeName) + " aetherworks", sub: () => "refinery · turns aetherstone into lumen", cap: "THE AETHERWORKS",
-        rows: (r, row) => row("capacity", r.refining ? `${r.refining}${r.settled ? "" : ", and nobody left to run it"}` : "none, it has since collapsed") + row("blight", `spoil load ${r.blight}`) },
+        rows: (r, row) => row("capacity", r.refining || "none, it has since collapsed") + row("blight", `spoil load ${r.blight}`) },
       still: { get: (id) => model.regions[id],
         name: () => model.stillName, sub: () => "stillair · ground where the lift-stones die", cap: "THE STILL",
         rows: (r, row) => row("skyway", "no aerie can be chartered — a wall no money crosses") },

@@ -17,7 +17,7 @@ import {
   composeVerdict,
   parseHash,
 } from './engine/engine.mjs';
-import { growRelief, growFields, shadeRelief, shadeSea, rlContour, rlArea } from './relief.mjs';
+import { growRelief, growFields, shadeRelief, shadeSea, rlContour, rlArea, rlPlant, growBuilt } from './relief.mjs';
 import { ctCurve, ctD, ctSmooth, ctBorders, ctRivers, ctPlacer, ctSymbol } from './carto.mjs';
 
 const d3 = globalThis.d3;
@@ -345,7 +345,7 @@ const d3 = globalThis.d3;
     // the same cart with its ground: terrain, redrawn coast, first raster
     function* growCart(m, plain) {
       const R = yield* growRelief({ seed: hashStr(String(params.seed)), WX, WY, seaLevel: m.seaLevel, grid: plain.geo.reliefGrid,
-        seas: plain.seas, lakes: plain.lakes, rivers: plain.rivers, brooks: plain.brooks.map(b => b.pts), dry: plain.sites.map(s => [s.x, s.y]) });
+        seas: plain.seas, lakes: plain.lakes, rivers: plain.rivers, brooks: plain.brooks.map(b => b.pts), dry: plain.sites.map(s => [s.x, s.y]), roads: m.roadEdges.map(e => routeOf(e.a, e.b)), wind: [Math.cos(m.windDeg * Math.PI / 180), -Math.sin(m.windDeg * Math.PI / 180)] });
       const c = waterPaths({ ...plain, R, roads: new Map(), seas: R.sea.length ? [R.sea.map(rg => ctSmooth(rg, 1, true))] : [], lakes: R.lakes.map(rg => [ctSmooth(rg, 1, true)]) });
       yield* growFields(R, c.sites);
       c.whole = yield* shadeTile(c, { x: 0, y: 0, w: WX, h: WY }, mapMode === "atlas" ? "land" : "grey", RELIEF_W, RELIEF_H);
@@ -378,6 +378,12 @@ const d3 = globalThis.d3;
       if (!p) cart.roads.set(k, p = ctSmooth(model.ways.get(k).map(flip), 2, false));
       return p;
     }
+    // where the pylons of a wire stand: at each bend, and every `span` or so between
+    const pylons = (p, span) => p.flatMap((a, i) => {
+      const b = p[i + 1]; if (!b) return [a];
+      const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / span));
+      return Array.from({ length: n }, (_, k) => [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
+    });
     function rasterOf(w, h) { const cv = document.createElement("canvas"); cv.width = w; cv.height = h; return cv; }
     function shadeInto(cv, y, rows, buf) { cv.getContext("2d").putImageData(new ImageData(buf, cv.width, rows), 0, y); return cv; }
     // Atlas: the lit land. Data: the lens colours with neutral relief over them
@@ -417,11 +423,13 @@ const d3 = globalThis.d3;
     }
     // Shade one kind of raster for the ground `T` covers, strip by strip.
     function* shadeTile(C, T, kind, OW, OH) {
-      const px = T.w / OW, rows = Math.max(8, Math.ceil(3e4 / OW)), shade = rasterOf(OW, OH), sea = T.sea ? null : rasterOf(OW, OH);
+      const px = T.w / OW, rows = Math.max(8, Math.ceil(3e4 / OW)), shade = rasterOf(OW, OH), sea = T.sea && kind === "grey" ? null : rasterOf(OW, OH);
+      const U = kind === "land" && px < 0.78 ? yield* growBuilt(C.R, C.R.fields, C.sites, T.x - 0.5 * px, T.y - 0.5 * px, OW + 2, OH + 2, px) : null; // the town once for the tile, not once a strip
       for (let at = 0; at < OH; at += rows) {
         const n = Math.min(rows, OH - at), V = { x: T.x, y: T.y + at * px, w: T.w, h: n * px };
-        shadeInto(shade, at, n, shadeRelief(C.R, C.sites, OW, n, kind === "grey", V));
-        if (sea) shadeInto(sea, at, n, shadeSea(C.R, C.sites, OW, n, V));
+        if (U) U.row = at;
+        shadeInto(shade, at, n, shadeRelief(C.R, C.sites, OW, n, kind === "grey", V, U));
+        if (sea) shadeInto(sea, at, n, shadeSea(C.R, C.sites, OW, n, V, U));
         yield;
       }
       T[kind] = shade; if (sea) T.sea = sea;
@@ -429,16 +437,34 @@ const d3 = globalThis.d3;
     }
     // Zoomed past what the whole-map raster can carry, shade just the view at screen
     // resolution and show it when whole; any newer paint abandons the older one.
-    // Fields follow the people: how far each town ploughs this year, and how far it did
-    // in the 75 years before. Steps of a twentieth, so small change repaints nothing.
+    // The aetherworks of a year: the last ones, with every later opening and collapse undone.
+    function worksIn(epoch) {
+      const works = new Set(model.regions.filter(r => r.refining > 0).map(r => r.id));
+      model.events.filter(ev => ev.epoch > epoch).reverse().forEach(ev => { if (ev.type === "refinery_founded") works.delete(ev.region_id); else if (ev.type === "refinery_collapse") works.add(ev.region_id); });
+      return works;
+    }
+    // how far from its square a town of `p` people is built up, in world units
+    const townReach = (p, cap) => p < 60 ? 0 : Math.round(4 + 0.3 * Math.sqrt(p) + (cap ? 6 : 0));
+    // Land follows the people: how far each town ploughs and builds this year, and how far
+    // it did in the 75 years before. Steps of a twentieth, so small change repaints nothing.
     // Answers with a key for what the view can see of it.
     function tillFields(C, x, y, w, h) {
       const snaps = model.epochSnaps, e = clamp(scrubEpoch, 0, snaps.length - 1);
       const till = (k, id) => { const p = k < 0 ? 0 : snaps[k].pop[id]; return p < 60 ? 0 : Math.round(20 * Math.min(1, Math.pow(p / 6000, 0.4))) / 20; };
+      const works = worksIn(e);
       return C.sites.map((s, i) => {
         const id = model.regions[i].id; s.till = till(e, id); s.was = Math.max(till(e - 1, id), till(e - 2, id), till(e - 3, id));
-        return s.x > x - 110 && s.x < x + w + 110 && s.y > y - 110 && s.y < y + h + 110 ? s.till + "/" + Math.max(s.till, s.was) : "";
+        const cap = !!model.regions[i].isCapital, size = (q) => townReach(q.pop[id], cap); s.spires = cap; s.town = size(snaps[e]); s.peak = Math.max(...snaps.map(size));
+        s.stood = Math.max(...snaps.slice(s.town ? Math.max(0, e - 3) : 0, e).map(size), 0); // stone outlasts the plough: a dead town keeps its walls
+        s.works = works.has(id) && s.town > 0; s.aerie = model.regions[i].isSkyport === 1; s.port = model.regions[i].isPort === 1; s.mine = s.town > 0 && snaps[e].E[id] >= 55;
+        return s.x > x - 130 && s.x < x + w + 130 && s.y > y - 130 && s.y < y + h + 130 ? [s.till, Math.max(s.till, s.was), s.town, Math.max(s.town, s.stood), +s.works, +s.mine].join("/") : "";
       }).join();
+    }
+    // From afar a city is its outline: where it reaches this year.
+    function cityShapes(C) {
+      const key = tillFields(C, 0, 0, WX, WY); if (C.shapes && C.shapes.key === key) return C.shapes;
+      const F = C.R.fields, { W, H, cell } = C.R, f = Float32Array.from(F.eff, (v, c) => F.who[c] < 0 || C.R.water[c] ? -1 : Math.max(-1, Math.min(1, C.sites[F.who[c]].town - v)));
+      return C.shapes = { key, d: rlContour(f, W, H, cell, 0).filter(rg => Math.abs(rlArea(rg)) > 24).map(rg => ctD(ctSmooth(rg, 1, true), true)).join("") };
     }
     let _sharpen = 0;
     function sharpen(cv, kind, atlas, fillOf) {
@@ -624,23 +650,31 @@ const d3 = globalThis.d3;
       cart.lakeD.forEach(d => parts.push(`<path class="lake" d="${d}" fill="${lit ? "none" : "#bcd9e4"}" fill-rule="evenodd" stroke="#3f7f9d" stroke-width="${(0.9 * u).toFixed(2)}"/>`));
 
       // ---- lines people made: roads by flow, the grid as a ticked line ----
-      const roadInk = atlas ? "#b14a36" : "#5f6a70";
+      const inTown = atlas && box && cart.R && cam.w / (box.width * (window.devicePixelRatio || 1)) < 0.62; // close enough for streets
+      const roadInk = inTown ? "#f3e8cc" : atlas ? "#b14a36" : "#5f6a70";
       const cased = [], drawn = [];
       model.roadEdges.forEach(e => {
         const d = ctD(routeOf(e.a, e.b)), w = ((atlas ? 0.75 : 0.5) + (e.traffic || 0) * (atlas ? 0.022 : 0.012)) * u;
         const dash = e.cls === "track" ? ` stroke-dasharray="${(1.5 * u).toFixed(1)} ${(3 * u).toFixed(1)}"` : e.cls === "road" ? ` stroke-dasharray="${(7 * u).toFixed(1)} ${(1.8 * u).toFixed(1)}"` : "";
-        if (atlas && e.cls === "highway") cased.push(`<path d="${d}" fill="none" stroke="#fff" stroke-width="${(w + 2 * u).toFixed(2)}" opacity="0.7"/>`);
-        drawn.push(`<path class="road" d="${d}" fill="none" stroke="${roadInk}" stroke-width="${w.toFixed(2)}" opacity="${atlas ? 0.9 : 0.55}" stroke-linejoin="round" stroke-linecap="${e.cls === "track" ? "butt" : "round"}"${dash}/>`);
+        if (inTown) cased.push(`<path d="${d}" fill="none" stroke="#8a7050" stroke-width="${(w * 1.5 + 1.6 * u).toFixed(2)}" opacity="0.85"${e.cls === "track" ? dash : ""}/>`);
+        else if (atlas && e.cls === "highway") cased.push(`<path d="${d}" fill="none" stroke="#fff" stroke-width="${(w + 2 * u).toFixed(2)}" opacity="0.7"/>`);
+        drawn.push(`<path class="road" d="${d}" fill="none" stroke="${roadInk}" stroke-width="${(inTown ? 1.5 * w : w).toFixed(2)}" opacity="${atlas ? 0.9 : 0.55}" stroke-linejoin="round" stroke-linecap="${e.cls === "track" ? "butt" : "round"}"${dash}/>`);
       });
-      // the grid mostly follows the roads: its line lies under them and its ticks on
-      // top, so a wired road is a road with ticks and never two lines side by side
-      const wires = [], ticks = [], pair = (e) => Math.min(e.a, e.b) + ":" + Math.max(e.a, e.b), paved = new Set(model.roadEdges.map(pair));
-      if (atlas || view === "services" || view === "gap") model.conduitEdges.slice(0, live.edgeCount).forEach(e => {
-        const d = ctD(routeOf(e.a, e.b)), trunk = e.cls === "trunk";
-        if (!paved.has(pair(e))) wires.push(`<path d="${d}" fill="none" stroke="#8a5a06" stroke-width="${((trunk ? 1.5 : 0.8) * u).toFixed(2)}" opacity="0.8"/>`);
-        ticks.push(`<path class="conduit" d="${d}" fill="none" stroke="#6e4704" stroke-width="${((trunk ? 7.5 : 5.5) * u).toFixed(2)}" stroke-dasharray="${(0.9 * u).toFixed(2)} ${(13 * u).toFixed(1)}" opacity="0.85"/>`);
+      // the lumen grid is its own line, never a mark on a road: a dark pipe with the light
+      // in it, strung from pylon to pylon wherever the engine ran it
+      const wires = [], posts = [], line = (d, C, w) => `<path d="${d}" fill="none" stroke="${C}" stroke-width="${w.toFixed(2)}" stroke-linejoin="round" stroke-linecap="round"/>`;
+      const wire = (d, w) => wires.push(line(d, "#0e4f4b", (inTown ? 2.2 : 1.7) * w).replace("<path", '<path class="conduit"') + line(d, "#7ff0e0", (inTown ? 1 : 0.7) * w));
+      cart.wires = [];
+      if (atlas || view === "services" || view === "gap") model.conduitEdges.slice(0, live.edgeCount).forEach((e, i) => {
+        const pts = cart.wires[i] = pylons(model.wire(e.a, e.b).map(flip), 17), w = (e.cls === "trunk" ? 1.3 : 1) * u;
+        wire(ctD(pts), w); if (inTown) posts.push(pts.slice(1, -1).map(([x, y]) => `M${X(x)},${X(y)}h0`).join(""));
       });
-      parts.push(wires.join(""), cased.join(""), drawn.join(""), ticks.join(""));
+      if (atlas && !inTown && cart.R && cart.R.fields) {
+        parts.push(`<path class="cities" d="${cityShapes(cart).d}" fill="#d8b98e" fill-opacity="0.92" fill-rule="evenodd" stroke="#7a573a" stroke-width="${(0.8 * u).toFixed(2)}" stroke-linejoin="round"/>`);
+      }
+      if (inTown && live.edgeCount) cart.sites.forEach(S => { const P = S.works && S.town && rlPlant(cart.R, S); if (P) wire(ctD([[P.x, P.y], [S.x, S.y]]), 1.3 * u); }); // where the lumen comes from
+      const post = posts.join("");
+      parts.push(cased.join(""), drawn.join(""), wires.join(""), post && line(post, "#0e4f4b", 5 * u) + line(post, "#d6fff8", 2.2 * u));
       const arc = (p, q, k) => `M${X(p[0])},${X(p[1])}Q${X((p[0] + q[0]) / 2 + (q[1] - p[1]) * k)},${X((p[1] + q[1]) / 2 - (q[0] - p[0]) * k)} ${X(q[0])},${X(q[1])}`;
       if (atlas || view === "sky") { // S1: the skyway, a flight line over every wall
         const sp = model.regions.filter(r => r.isSkyport === 1);
@@ -679,7 +713,13 @@ const d3 = globalThis.d3;
       // a town that has since died still stands in the years it was lived in
       const towns = model.settlements.concat(fallen.filter(r => epoch < r.abandonedEpoch).map(r => ({ regionId: r.id, name: r.placeName, tier: RP(r) > 2000 ? "works-town" : "frontier-post", x: r.c[0], y: r.c[1] })))
         .map(s => ({ s, reg: model.regions[s.regionId], x: s.x, y: fy(s.y), r: townR(s) }));
+      // close enough to see the streets, the dot shrinks to the square and marks and names keep outside the town
+      const streets = atlas && box && cart.R && cam.w / (box.width * (window.devicePixelRatio || 1)) < 0.62;
+      if (streets) tillFields(cart, 0, 0, WX, WY);
+      if (streets) towns.forEach(t => { t.dot = Math.min(t.r, 2.6 * u); t.r = Math.max(t.r, 0.8 * townReach(snaps[epoch].pop[t.reg.id], t.reg.isCapital)); });
       towns.forEach(t => place.reserve(t.x - t.r, t.y - t.r, t.x + t.r, t.y + t.r));
+      const plants = new Map(); // the aetherworks as drawn, for the mark and the names to keep off
+      if (streets) cart.sites.forEach((s, i) => { const P = s.works && rlPlant(cart.R, s); if (P) { plants.set(model.regions[i].id, P); place.reserve(P.x - 11, P.y - 11, P.x + 11, P.y + 11); } });
       const FACE = { town: "'Alegreya Sans'", relief: "Marcellus" };
       const along = (cls, id, str, pts, px, track, dy, into, view, avoid) => { // `view` null seats it anywhere on the map
         const caps = cls === "n-relief", face = caps ? FACE.relief : "Alegreya", w = (textWidth(caps ? str.toUpperCase() : str, px, face) + str.length * track) * u * 1.05;
@@ -748,11 +788,9 @@ const d3 = globalThis.d3;
         }), 15, 3.4, 0, late, view, shy)));
       });
       // beside the town: the works, the aerie, the Dominion's flag
-      // the works of this year: the last ones, with every later opening and collapse undone
-      const works = new Set(model.regions.filter(r => r.refining > 0).map(r => r.id));
-      model.events.filter(ev => ev.epoch > epoch).reverse().forEach(ev => { if (ev.type === "refinery_founded") works.delete(ev.region_id); else if (ev.type === "refinery_collapse") works.add(ev.region_id); });
+      const works = worksIn(epoch);
       model.regions.filter(r => works.has(r.id)).forEach(reg => {
-        const [x, y] = beside(townOf(reg), 0); mark("refinery", "refinery", reg.id, x, y);
+        const P = plants.get(reg.id), [x, y] = P ? [P.x, P.y - 11 - 9 * u] : beside(townOf(reg), 0); mark("refinery", "refinery", reg.id, x, y);
       });
       if (atlas || poi || view === "sky") model.regions.filter(r => r.isSkyport === 1).forEach(reg => { const [x, y] = beside(townOf(reg), 1); mark("skyport", "skyport", reg.id, x, y); });
       if (model.dominion) { const f = townOf(model.regions[model.dominion.foothold]); mark("dominion", null, 0, f.x + 4 * u, f.y - f.r - 8 * u); }
@@ -770,14 +808,16 @@ const d3 = globalThis.d3;
           if (reg.stillair === 1) row.push(["still", "still", "still"]);
           if (reg.eventType !== "none" && reg.eventEpoch <= Math.min(scrubEpoch, snaps.length - 1)) row.push(["evt", "evt", "event"]);
         }
-        row.forEach(([sym, cls, kind], i) => mark(sym, kind, reg.id, t.x + (i - (row.length - 1) / 2) * 14 * u, t.y + t.r + 19 * u, { cls }));
+        const P = plants.get(reg.id), foot = t.r * (streets ? 1.3 : 1) + (streets ? 9 : 19) * u, over = P && Math.abs(P.x - t.x) < 11 + 7 * u * row.length && Math.abs(t.y + foot - P.y) < 13 + 6 * u; // over the town when its works stand below it
+        row.forEach(([sym, cls, kind], i) => mark(sym, kind, reg.id, t.x + (i - (row.length - 1) / 2) * 14 * u, t.y + (over ? -foot : foot), { cls }));
       });
 
       // the dots: filled where the grid reaches, hollow where it does not
-      towns.forEach(({ s, reg, x, y, r }) => {
+      towns.forEach(({ s, reg, x, y, r: edge, dot }) => {
+        const r = dot || edge;
         const on = RG(reg), cap = s.tier === "metropolis";
         parts.push(`<circle class="settle" cx="${X(x)}" cy="${X(y)}" r="${r.toFixed(2)}" fill="${cap || !on ? "#fff" : "#22303a"}" stroke="#22303a" stroke-width="${((cap ? 1.5 : 1.3) * u).toFixed(2)}"/>`);
-        if (cap) parts.push(`<path d="M0,-4.4L1.25,-1.4L4.4,-1.3L1.9,0.7L2.8,3.9L0,2.1L-2.8,3.9L-1.9,0.7L-4.4,-1.3L-1.25,-1.4Z" transform="translate(${X(x)},${X(y)}) scale(${u.toFixed(3)})" fill="#b14a36"/>`);
+        if (cap && !dot) parts.push(`<path d="M0,-4.4L1.25,-1.4L4.4,-1.3L1.9,0.7L2.8,3.9L0,2.1L-2.8,3.9L-1.9,0.7L-4.4,-1.3L-1.25,-1.4Z" transform="translate(${X(x)},${X(y)}) scale(${u.toFixed(3)})" fill="#b14a36"/>`);
       });
 
       // ---- names, by importance; a name without clear ground is left off ----
@@ -834,7 +874,7 @@ const d3 = globalThis.d3;
         const line = k === "ridge" ? (model.ridges.find(r => r.id === id) || { pts: [] }).pts.map(flip)
           : k === "river" ? cart.rivers[model.rivers.findIndex(r => r.id === id)]
           : k === "road" ? routeOf(model.roadEdges[id].a, model.roadEdges[id].b)
-          : k === "conduit" ? routeOf(model.conduitEdges[id].a, model.conduitEdges[id].b) : null;
+          : k === "conduit" ? cart.wires[id] : null;
         const m = drawnMarks.find(q => q.kind === k && q.id === id);
         if (line && line.length) parts.push(`<path d="${ctD(line)}" fill="none" stroke="#b14a36" stroke-width="${(5 * u).toFixed(2)}" opacity="0.55" stroke-linecap="round" stroke-linejoin="round"/>`);
         else if (m) parts.push(`<circle cx="${X(m.x)}" cy="${X(m.y)}" r="${(11 * u).toFixed(1)}" fill="none" stroke="#b14a36" stroke-width="${(2 * u).toFixed(2)}"/>`);
@@ -859,7 +899,7 @@ const d3 = globalThis.d3;
           lab.textContent = "Who rules";
           const here = new Set(model.regions.map((_, i) => blocOf(i)));
           bar.innerHTML = Object.entries(BLOC_COLORS).filter(([k]) => here.has(k)).map(([k, c]) => sw(c, k)).join("") +
-            (live.edgeCount ? `<span class="swatch wired"><svg width="30" height="12" viewBox="0 0 30 12" aria-hidden="true"><path d="M0,6H30" stroke="${roadInk}" stroke-width="1.8"/><path d="M4,2.6V9.4M15,2.6V9.4M26,2.6V9.4" stroke="#6e4704" stroke-width="1.1"/></svg>on the grid</span>` : "");
+[["road", inTown ? "#8a7050" : roadInk, inTown ? roadInk : "none", 1], ["lumen line", "#0e4f4b", "#7ff0e0", live.edgeCount]].filter(q => q[3]).map(([t, edge, core]) => `<span class="swatch wired"><svg width="30" height="12" viewBox="0 0 30 12" aria-hidden="true"><path d="M1,6H29" stroke="${edge}" stroke-width="${core === "none" ? 1.8 : 4}"/><path d="M1,6H29" stroke="${core}" stroke-width="1.8"/></svg>${t}</span>`).join("");
         } else if (LENS.cats) {
           lab.textContent = LENS.catLabel;
           bar.innerHTML = Object.entries(LENS.cats).map(([k, c]) => sw(wash(c), k)).join("");
@@ -2270,7 +2310,7 @@ const d3 = globalThis.d3;
       cart.rivers.forEach((pts, i) => tryLine(pts, "river", model.rivers[i].id));
       if (atlas) {
         model.ridges.forEach(R => tryLine(R.pts.map(flip), "ridge", R.id));
-        model.conduitEdges.forEach((e, i) => tryLine(routeOf(e.a, e.b), "conduit", i));
+        (cart.wires || []).forEach((pts, i) => tryLine(pts, "conduit", i));
         model.roadEdges.forEach((e, i) => tryLine(routeOf(e.a, e.b), "road", i));
       }
       return best;

@@ -465,7 +465,7 @@
         }
       }
       // the whole map is drawn as it always was; what grows and what is sown come in close
-      const amt = neutral ? 0 : 1 - rlSmooth(0.45, 0.68, px), nap = 1 - rlSmooth(0.68, 0.45, px);
+      const close = 1 - rlSmooth(0.6, 0.78, px), amt = neutral ? 0 : close, nap = 1 - close;
       const T = amt > 0 ? rlTrees(R, F, sites, h, PW, PH, V.x - 0.5 * px, V.y - 0.5 * px, px, amt) : null;
       const [BR, BG, BB, BF] = F.bio.map(f => rlResize(f, F.cw, F.ch, OW, OH, win));
       const WD = rlResize(F.wide, W, H, OW, OH, win);

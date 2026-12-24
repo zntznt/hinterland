@@ -1,6 +1,11 @@
 # Hinterland: the design history (newest first)
 
 **Schema history:**
+- **the works stand in their own years** (render only: no schema change, every fixture
+  byte-identical). Aetherworks open and collapse during a run, but the map drew the last
+  set in every year. It now draws the ones standing in the year on the slider, and greys
+  one whose town has died. Trees and fields also start at a shallower zoom, which phones
+  gain most from.
 - **the fields follow the people** (render only: no schema change, every fixture
   byte-identical). Up close, how far out a town ploughs now reads its population in the
   year on the slider. Ground it has let go within 75 years is rough grass, old hedges

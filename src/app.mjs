@@ -746,11 +746,15 @@ const d3 = globalThis.d3;
       const FACE = { town: "'Alegreya Sans'", relief: "Marcellus" };
       const along = (cls, id, str, pts, px, track, dy, into, view, avoid) => { // `view` null seats it anywhere on the map
         const caps = cls === "n-relief", face = caps ? FACE.relief : "Alegreya", w = (textWidth(caps ? str.toUpperCase() : str, px, face) + str.length * track) * u * 1.05;
-        const fit = caps ? 0.9 : 0.96, s = place.along(pts, w, px * u, fit, view === undefined ? seen : view, avoid) || (view === undefined && seen && place.along(pts, w, px * u, fit)); if (!s) return false;
+        const fit = cls === "n-sea" ? 0.96 : 0.9, s = place.along(pts, w, px * u, fit, view === undefined ? seen : view, avoid) || (view === undefined && seen && place.along(pts, w, px * u, fit)); if (!s) return false;
         into.push(`<defs><path id="${id}" d="${ctD(ctSmooth(ease(s), 2, false).map(p => [p[0] / u, p[1] / u]))}"/></defs><text class="${cls}" transform="scale(${u.toFixed(5)})" font-size="${px}" letter-spacing="${track}" stroke-width="2.4" dy="${dy}"><textPath href="#${id}" startOffset="50%" text-anchor="middle">${esc(str)}</textPath></text>`);
         return true;
       };
       const ease = (pts) => { let p = pts; for (let k = 0; k < 6; k++) p = p.map((q, i) => i && i < p.length - 1 ? [(p[i - 1][0] + 2 * q[0] + p[i + 1][0]) / 4, (p[i - 1][1] + 2 * q[1] + p[i + 1][1]) / 4] : q); return p; };
+      const aside = (c, o) => c.map((q, k) => { // the same line, `o` px below it as it reads
+        const a = c[Math.max(0, k - 1)], b = c[Math.min(c.length - 1, k + 1)], s = (b[0] < a[0] ? -1 : 1) * o * u / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1);
+        return [q[0] - (b[1] - a[1]) * s, q[1] + (b[0] - a[0]) * s];
+      });
       const late = []; // line names, drawn over the marks
       const frontier = rival.flatMap(e => e.pts);
       const beside = (t, k) => { const s = (k ? -1 : 1) * (t.r + 8 * u), x = t.x + s; return [x < 9 * u || x > WX - 9 * u ? t.x - s : x, Math.min(t.y + t.r + 5 * u, WY - 8 * u)]; };
@@ -842,10 +846,7 @@ const d3 = globalThis.d3;
         if (!(R.name && !R.isSpur || near)) return;
         const c = ease(R.pts.map(flip));
         // clear of the coloured frontiers first, over them only if it must; in view before out of it
-        [[seen, frontier], [seen], ...(seen ? [[null, frontier], [null]] : [])].some(([view, shy]) => [5, 20, -12, 30, -22, 42, -34, 56, -48].some(o => along("n-relief", "rdg" + i, `${R.name} ${R.kind}`, c.map((q, k) => {
-          const a = c[Math.max(0, k - 1)], b = c[Math.min(c.length - 1, k + 1)], s = (b[0] < a[0] ? -1 : 1) * o * u / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1);
-          return [q[0] - (b[1] - a[1]) * s, q[1] + (b[0] - a[0]) * s];
-        }), 15, 3.4, 0, late, view, shy)));
+        [[seen, frontier], [seen], ...(seen ? [[null, frontier], [null]] : [])].some(([view, shy]) => [5, 20, -12, 30, -22, 42, -34, 56, -48].some(o => along("n-relief", "rdg" + i, `${R.name} ${R.kind}`, aside(c, o), 15, 3.4, 0, late, view, shy)));
       });
       // the dots: filled where the grid reaches, hollow where it does not
       towns.forEach(({ s, reg, x, y, r: edge, dot }) => {
@@ -891,7 +892,9 @@ const d3 = globalThis.d3;
         const runs = [[]]; for (const p of pts) { if (cart.R && cart.R.water[(p[1] / cart.R.cell | 0) * cart.R.W + (p[0] / cart.R.cell | 0)]) runs.push([]); else runs[runs.length - 1].push(p); }
         return runs.filter(r => r.length > 2).sort((a, b) => b.length - a.length);
       };
-      if (poi || atlas) cart.rivers.forEach((pts, i) => { const RV = model.rivers[i]; const runs = ashore(pts), put = (where) => runs.some(r => along("n-river", "rvl" + i, RV.kind === "River" ? "the " + RV.name : RV.name + " " + RV.kind, ease(ease(r)), 14, 0.6, -5, parts, where)); put(seen) || put(null); }); // on screen if it can be
+      // a river's name keeps off lumen lines and made roads, on its other bank if need be, and stays on screen first of all
+      const dots = (ps) => ps.flatMap(p => pylons(p, 6 * u)).filter(q => !seen || q[0] > seen[0] && q[0] < seen[2] && q[1] > seen[1] && q[1] < seen[3]), strung = dots(cart.wires), made = strung.concat(dots(model.roadEdges.filter(e => e.cls !== "track").map(e => routeOf(e.a, e.b))));
+      if (poi || atlas) cart.rivers.forEach((pts, i) => { const RV = model.rivers[i]; const runs = ashore(pts), put = (where, shy, o) => runs.some(r => along("n-river", "rvl" + i, RV.kind === "River" ? "the " + RV.name : RV.name + " " + RV.kind, aside(ease(ease(r)), o || 0), 14, 0.6, -5, parts, where, shy)); put(seen, made) || put(seen, made, 21) || put(seen, strung) || put(seen, strung, 21) || put(seen) || put(null); });
       if (poi && model.stillName) {
         const still = model.regions.filter(r => r.stillair === 1);
         if (still.length) names.push([model.stillName, still.reduce((a, r) => a + r.c[0], 0) / still.length, fy(still.reduce((a, r) => a + r.c[1], 0) / still.length), 14 * u, 12, "minor"]);
@@ -2487,13 +2490,16 @@ const d3 = globalThis.d3;
       $("camFit").addEventListener("click", () => { cam = camFitWidth(); camRenderNow(); });
       // the box aspect can only change on resize; keep the frame centred + valid
       // (the CSS-square plate makes this a no-op in practice, but tall embeds pan).
-      if (typeof window !== "undefined") window.addEventListener("resize", () => {
+      const refit = () => {
         if (!cam) return;
         const cx = cam.x + cam.w / 2, cy = cam.y + cam.h / 2;
         cam.h = cam.w * camAspect();
         cam.x = cx - cam.w / 2; cam.y = cy - cam.h / 2;
         clampCam(); applyCam(); scheduleSettle(); // type and marks are sized in screen pixels
-      });
+      };
+      if (typeof window !== "undefined") window.addEventListener("resize", refit);
+      // a side panel opening or closing changes the map's size too, and no window event says so
+      if (typeof ResizeObserver === "function") { let was = ""; new ResizeObserver(() => { const b = mapBox(), now = b ? b.width + "x" + b.height : ""; if (was && now && now !== was) refit(); was = now || was; }).observe($("stage")); }
       $("inspClose").addEventListener("click", () => { inspectId = -1; selFeat = null; setDrawer("inspect", false); renderInspector(); if (model) render(model, params); });
 
       // the shell: edge tabs toggle the drawers; open-state persists locally

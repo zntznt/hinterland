@@ -1,6 +1,11 @@
 # Hinterland: the design history (newest first)
 
 **Schema history:**
+- **river names in the clear, and a sharp map beside its panels** (render only: no schema
+  change, every fixture byte-identical). *Names.* Lumen lines and main roads often run
+  beside a river, straight through its name. A name now looks for a clear stretch, bends
+  a little with the water, and will take the other bank. *Panels.* Closing a side panel
+  widened the map but not its picture, which was stretched to fit until the next move.
 - **the ground decides what grows** (render only: no schema change, every fixture
   byte-identical). *Woods and marsh.* Each region wore one cover to its border: trees to
   the line, then bare fen. The engine's rules for rain, warmth and height are now asked of

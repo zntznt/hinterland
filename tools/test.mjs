@@ -835,7 +835,19 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
     const ranges = [...td.querySelectorAll("#stage svg text.n-relief")], over = ranges.filter(t => { const zoom = +t.getAttribute("transform").match(/[\d.]+/)[0]; return td.querySelector(t.querySelector("textPath").getAttribute("href")).getAttribute("d").match(/[-\d.]+,[-\d.]+/g).map(q => q.split(",").map(v => v * zoom)).some(([x, y]) => x > cx0 && x < cx0 + cw && y > cy1 - 0.8 * size && y < cy1 + 0.5 * size); });
     if (size > 40 && ranges.length && !over.length) ok(`on a phone the capital is named clear of the mountains (${capital.textContent}, ${ranges.length} ranges lettered)`);
     else fail(`names collide on a phone: ${over.map(t => t.textContent).join(", ")} over ${capital.textContent} (${ranges.length} ranges, type ${size})`);
+    // a side panel closing widens the map without a window event, and the map is set again at its new size
+    tiny.window.resized?.(); td.getElementById("stage").getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 1100, bottom: 688, width: 1100, height: 688 }); tiny.window.resized?.();
+    await new Promise(r => setTimeout(r, 1500)); const reset = num(td.querySelector("#stage svg text.n-cap"), "font-size");
+    if (reset < 0.7 * size) ok(`the map is redrawn when a panel changes its size (type ${size} to ${reset} units)`); else fail(`a panel closing leaves the map at its old size: type ${size}, then ${reset}`);
     tiny.window.close();
+    // a river's name keeps off the lumen lines, which often run beside it
+    let named = 0; const strung = []; for (const h of ["#seed=quay&regions=30", "#seed=atlas-19&regions=24", "#seed=p5&regions=24"]) {
+      const w = await gen(h + "&ep=10&mode=atlas", true), wd = w.doc, pairs = (d) => d.match(/[-\d.]+,[-\d.]+/g).map(q => q.split(",").map(Number)), lines = [...wd.querySelectorAll("#stage svg path.conduit")].map(e => pairs(e.getAttribute("d")));
+      const apart = ([x, y], l) => Math.min(...l.slice(1).map((b, k) => { const a = l[k], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy); }));
+      for (const t of wd.querySelectorAll("#stage svg text.n-river")) { const k = +t.getAttribute("transform").match(/[\d.]+/)[0], pts = pairs(wd.querySelector(t.querySelector("textPath").getAttribute("href")).getAttribute("d")).map(([x, y]) => [x * k, y * k - 7]); named++; if (lines.some(l => pts.some(q => apart(q, l) < 4))) strung.push(t.textContent); }
+      w.window.close();
+    }
+    if (named >= 3 && !strung.length) ok(`river names keep off the lumen lines (${named} names in 3 worlds)`); else fail(`river names under a lumen line: ${strung.join(", ")} (of ${named})`);
     // a town that died stands in the years it lived, and is a ruin only after
     const past = await gen("#seed=p5&regions=24&ep=10&mode=atlas", true), alive = (e) => { const c = past.doc.getElementById("scrub"); c.value = e; c.dispatchEvent(new past.window.Event("input", { bubbles: true })); const q = (k) => past.doc.querySelectorAll("#stage svg " + k).length; return [q(".settle"), q(".deadhold"), q(".refinery")]; };
     // every way of looking at a world with dead towns must have a colour for all of it: in a browser, a missing one stops the page

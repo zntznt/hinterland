@@ -12799,10 +12799,10 @@
         const S = sites[j]; if (!touches(S, 0.72 * (S.peak || 0) + 125)) continue; yield;
         const lay = F.lay[j], core = rlCore(S), polar = (r, a) => [S.x + r * Math.cos(lay + a), S.y + r * Math.sin(lay + a)];
         if (S.town) { // the great house on the square, and the wall with its gates
-          if (S.peak >= 9) { const g = core ? 2.1 : 1.1, turn = [0, 1, -1, 2, -2, 3, -3, 4].map(q => polar(2 + g, 0.39 + q * 0.785)), [X, Y] = turn.find(([x, y]) => rlEdge(R, x, y) > 1.6 * g) || turn[0]; disc(X, Y, g * 1.5, (k) => put(k, [240, 230, 206], 1, 0.5)); dome(X, Y, g, RL_DOME[1], 0.8);
-            for (let t = 0; t < 4; t++) { const a = lay + 0.39 + 0.785 + t * 1.571; dome(X + 1.4 * g * Math.cos(a), Y + 1.4 * g * Math.sin(a), 0.4, RL_DOME[0], 2.8); } }
+          if (S.peak >= 9) { const g = core ? 2.1 : 1.1, turn = [0, 1, -1, 2, -2, 3, -3, 4].map(q => polar(2 + g, 0.39 + q * 0.785)), [X, Y] = turn.find(([x, y]) => rlEdge(R, x, y) > 1.4 * g + 0.9) || turn.reduce((p, q) => rlEdge(R, ...q) > rlEdge(R, ...p) ? q : p); /* or the driest there is */ disc(X, Y, g * 1.5, (k) => put(k, [240, 230, 206], 1, 0.5)); dome(X, Y, g, RL_DOME[1], 0.8);
+            for (let t = 0; t < 4; t++) { const a = lay + 0.39 + 0.785 + t * 1.571; const p = [X + 1.4 * g * Math.cos(a), Y + 1.4 * g * Math.sin(a)]; if (rlEdge(R, ...p) > 0.9) dome(...p, 0.4, RL_DOME[0], 2.8); } }
           if (core) { box(S.x, S.y, core + 1, (k, x, y) => { const r = Math.hypot(x - S.x, y - S.y), a = ((Math.atan2(y - S.y, x - S.x) - lay) / RL_TAU + 2) % 1 * RL_AVES, gate = Math.abs(a - Math.round(a)) * RL_TAU * r / RL_AVES; if (Math.abs(r - core) < 0.42 && gate > 0.6 && rlEdge(R, x, y) > 0.5) put(k, [204, 184, 148], 1, 1.7); });
-            for (let t = 0; t < RL_AVES; t++) for (const o of [-1, 1]) { const [X, Y] = polar(core, t * RL_TAU / RL_AVES + o * 1.1 / core); if (rlEdge(R, X, Y) > 0.7) dome(X, Y, 0.62, RL_DOME[3], 1.4); } }
+            for (let t = 0; t < RL_AVES; t++) for (const o of [-1, 1]) { const [X, Y] = polar(core, t * RL_TAU / RL_AVES + o * 1.1 / core); if (rlEdge(R, X, Y) > 1.1) dome(X, Y, 0.62, RL_DOME[3], 1.4); } }
         }
         if (S.port && S.town >= 6 && F.shore[j]) { // quays, sheds behind them, and ships alongside
           const { x: hx, y: hy, dx, dy } = F.shore[j], n = Math.min(4, 1 + Math.floor(S.town / 9));

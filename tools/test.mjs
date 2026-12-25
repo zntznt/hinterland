@@ -795,6 +795,11 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
     const spans = rlBridges(ford, burg), astray = spans.filter(([x, y, r, a]) => [-1, 1].some(q => rlEdge(ford, x + q * r * Math.cos(a), y + q * r * Math.sin(a)) < 0) || rlEdge(ford, x, y) > 0).length;
     if (high > 5000 && !drowned && spans.length >= 4 && !astray && !rlBridges(ford, [built({ town: 0, stood: 24, peak: 24 })]).length) ok(`a river runs through a town between its quays: ${spans.length} bridges, bank to bank, and nothing built in the water`);
     else fail(`town river: ${drowned} of ${high} built pixels in the water, ${spans.length} bridges, ${astray} not bank to bank`);
+    let wetTowns = 0; for (const q of [3, 12, 22, 33, 46]) { // and by other rivers, some with hardly a dry spot for the great house
+      const o = -9 + 18 * ((q * 0.618) % 1), t = 20 * Math.sin(q * 2.1), way = [[200, 146 + o - t, 0.8], [400, 158 + o + t, 0.8]], R2 = buildRelief({ seed: q, WX: 1600, WY: 1000, seaLevel: 10, grid: { nx: 96, ny: 96, v: g }, seas: [], lakes: [], rivers: [way.map(p => p.slice(0, 2))], streams: [way], dry: [] }), b2 = runs(growBuilt(R2, runs(growFields(R2, burg)), burg, 270, 120, 240, 240, 0.25));
+      if (b2.up.some((v, k) => v > 0.3 && rlEdge(R2, 270 - b2.M / 4 + k % b2.PW / 4, 120 - b2.M / 4 + (k / b2.PW | 0) / 4) < 0)) wetTowns++;
+    }
+    if (!wetTowns) ok("whatever way its river runs, a town keeps its great house and towers dry"); else fail(`${wetTowns} of 5 towns have something built in the river`);
     // out of town the banks are left to grass and trees: the same farmed ground with and without its river
     const farm = [{ ...vale[0], x: 300, y: 150 }], country = (R2) => shadeRelief(R2, farm, 480, 480, false, { x: 330, y: 95, w: 120, h: 120 }), dryland = buildRelief({ seed: 7, WX: 1600, WY: 1000, seaLevel: 10, grid: { nx: 96, ny: 96, v: g }, seas: [], lakes: [], rivers: [course.map(p => p.slice(0, 2))], dry: [] });
     ford.fields = null; const [wetland, plough] = [country(ford), country(dryland)], beside = [0, 0], away = [0, 0];

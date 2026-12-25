@@ -509,9 +509,23 @@
         const Q = S.mine && S.town && rlMine(R, S);
         if (Q) disc(Q.x, Q.y, 11, (k, d, x, y) => { // a crystal pit: benches going down, and the seam alight at the bottom
           const r = 11 * d + 1.6 * noise(x * 0.18, y * 0.18), g = noise(x * 0.9, y * 0.9); if (r > 9.4) { if (r < 10.4) put(k, [178, 160, 130], 0.7, 0.4); return; }
-          const step = Math.floor((9.4 - r) / 1.7), lip = (9.4 - r) / 1.7 % 1, seam = rlHash(Math.floor(x / 0.8), Math.floor(y / 0.8), j + 82) < 0.05 + 0.09 * step;
-          put(k, seam ? RL_LUMEN : [196 - 15 * step + 10 * g, 172 - 14 * step + 10 * g, 140 - 8 * step + 10 * g], 1, -1.1 * step - (lip < 0.25 ? lip * 4 : 1) + (seam ? 0.5 : 0));
+          const step = Math.floor((9.4 - r) / 1.7), lip = (9.4 - r) / 1.7 % 1;
+          put(k, [196 - 15 * step + 10 * g, 172 - 14 * step + 10 * g, 140 - 8 * step + 10 * g], 1, -1.1 * step - (lip < 0.25 ? lip * 4 : 1));
         });
+        // the seam: a vein across the pit, with sprays of crystal leaning out of it.
+        // Each blade has a lit face and a shaded one either side of its ridge.
+        if (Q) for (let q = -5; q <= 5; q++) for (let p = -5; p <= 5; p++) {
+          const h = (n) => rlHash(p + 16, q + 16, j * 32 + n), X = Q.x + (p + 0.2 + 0.6 * h(82)) * 1.7, Y = Q.y + (q + 0.2 + 0.6 * h(83)) * 1.7, r = Math.hypot(X - Q.x, Y - Q.y) + 1.6 * noise(X * 0.18, Y * 0.18), step = Math.floor((9.4 - r) / 1.7);
+          if (r > 8.4 || h(84) > (Math.abs(noise(X * 0.13 + 30, Y * 0.13 + j)) < 0.17 ? 0.85 : 0.07)) continue;
+          disc(X, Y, 1.7, (k, d) => { const a = 0.45 * (1 - d); for (let c = 0; c < 3; c++) rgb[k * 3 + c] += (RL_LUMEN[c] - rgb[k * 3 + c]) * a; }); // its light on the rock
+          for (let m = 3 + (h(85) * 3 | 0), n = m - 1; n >= 0; n--) { // the largest last, in front
+            const a = h(86) * RL_TAU + (n % 2 ? 1 : -1) * (n + h(90 + n)) * 0.3, L = (1.5 + 1.1 * h(87)) * (1 - 0.17 * n), w = 0.14 + 0.12 * L, ca = Math.cos(a), sa = Math.sin(a), sun = ca - sa > 0 ? 1 : -1;
+            box(X, Y, L, (k, x, y) => {
+              const u = ((x - X) * ca + (y - Y) * sa) / L, v = (y - Y) * ca - (x - X) * sa, half = w * Math.min(1, 0.55 + 1.5 * u, 2.4 * (1 - u)); if (u < 0 || Math.abs(v) >= half) return;
+              put(k, Math.abs(v) < 0.16 * half ? [226, 255, 250] : v * sun > 0 ? [150, 240, 228] : [62, 168, 170], 1, -1.1 * step + 0.4 + 1.3 * u * (1 - Math.abs(v) / half));
+            });
+          }
+        }
         const P = S.works && rlPlant(R, S); if (!P) continue;
         // the aetherworks: a lit core, six halls round it, and lumen in tanks between them
         const hall = (t) => lay + t * RL_TAU / 6;

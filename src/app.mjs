@@ -94,7 +94,7 @@ const d3 = globalThis.d3;
       r.lo = r.lo.map((c, i) => Math.round(c + (r.hi[i] - c) * lift));
     }
     const BLOC_COLORS = { crown: "#c4566c", temple: "#7a68b8", magnate: "#d8921f", contested: "#7fa39a", ungoverned: "#e6e8e4", dominion: "#5a5550" };
-    const TRAJ_COLORS = { boom: "#2f9e44", stable: "#d9d9d9", decline: "#f08c00", collapse: "#7a1f1f" };
+    const TRAJ_COLORS = { boom: "#2f9e44", stable: "#d9d9d9", decline: "#f08c00", collapse: "#7a1f1f", abandoned: "#5f6b76" };
     const TENURE_COLORS = { titled: "#6b93b8", mixed: "#a3bd6b", customary: "#cfc06e", contested: "#c96a2b", none: "#f7f7f7" };
     const SITE_COLORS = { holy: "#9e9ac8", market: "#d9a05b", "fortress-works": "#8c5a2f", fortress: "#6b6560", works: "#c96a2b", hamlet: "#a3bd6b", outpost: "#d8cfbe", none: "#f7f7f7" };
     const CAUSE_COLORS = { poison: "#ae017e", water: "#2b6ba5", unmet: "#62625e", well: "#f7f7f7" };

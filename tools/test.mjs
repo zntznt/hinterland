@@ -785,6 +785,19 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
     else fail("the works stay where a smaller town had put them");
     // a town that died stands in the years it lived, and is a ruin only after
     const past = await gen("#seed=p5&regions=24&ep=10&mode=atlas", true), alive = (e) => { const c = past.doc.getElementById("scrub"); c.value = e; c.dispatchEvent(new past.window.Event("input", { bubbles: true })); const q = (k) => past.doc.querySelectorAll("#stage svg " + k).length; return [q(".settle"), q(".deadhold"), q(".refinery")]; };
+    // every way of looking at a world with dead towns must have a colour for all of it: in a browser, a missing one stops the page
+    past.doc.getElementById("modeData").click();
+    const lenses = [...past.doc.querySelectorAll("input[name=view]")].map(c => c.value), bald = [];
+    for (const v of lenses) for (const y of [0, 10]) {
+      alive(y); const c = past.doc.querySelector(`input[name=view][value="${v}"]`); // the list is rebuilt on every change
+      c.checked = true; c.dispatchEvent(new past.window.Event("change", { bubbles: true }));
+      const fills = [...past.doc.querySelectorAll("#stage svg path[data-region]")].map(p => p.getAttribute("fill"));
+      if (!fills.length || !fills.every(f => /^(#[0-9a-f]{6}|rgb\(\d+, ?\d+, ?\d+\))$/i.test(f))) bald.push(`${v} in epoch ${y}`);
+    }
+    const left = regionsOf(past.gj).filter(r => r.properties.boom_bust === "abandoned").length;
+    past.doc.getElementById("modeAtlas").click();
+    if (!bald.length && left > 0 && lenses.length > 20) ok(`every lens has a colour for the dead: ${lenses.length} lenses, ${left} abandoned towns`);
+    else fail(`lenses with no colour for some region: ${bald.slice(0, 6).join("; ")} (${lenses.length} lenses, ${left} abandoned)`);
     const then = alive(0), now = alive(10), all = regionsOf(past.gj).length, moved = (t) => past.gj.hinterland.events.filter(e => e.type === t).length; past.window.close();
     if (then[0] === all && then[1] === 0 && now[1] > 0 && now[0] + now[1] === all) ok(`the dead towns lived once: ${all} towns at the founding, ${now[0]} and ${now[1]} ruins at the end`);
     else fail(`the years show the wrong towns: founding ${then}, end ${now}, regions ${all}`);

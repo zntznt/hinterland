@@ -1,6 +1,12 @@
 # Hinterland: the design history (newest first)
 
 **Schema history:**
+- **shards, and a colour for the dead** (render only: no schema change, every fixture
+  byte-identical). *Crystal pits.* The seam was square tiles; it is now a vein of leaning
+  sprays, each blade with a lit and a shaded face, glowing on the rock. *Boom and bust.*
+  The lens had no colour for an `abandoned` town, so in a browser the map stopped drawing
+  in any world that had one. They are slate, and named in the legend. The suite now asks
+  every lens for a colour for every region of such a world.
 - **the grid strings its own line** (**schema 61 → 62, NOT byte-neutral**: only the lines
   of `kind: grid` features move; who is wired, what it costs, and every other column are
   as they were). *Why.* Roads and conduits shared one route per pair of towns, worked out
@@ -8,8 +14,8 @@
   conduits lay exactly on a road, and the map drew them as marks on it. A pylon needs
   none of that. *The line.* The easy path for a wire, which pays only for open water and
   the high tops, pulled taut between as few bends as it needs. Over 30 worlds a conduit
-  is 2% longer than the straight line, and 22% of the grid's length still runs beside a
-  road. *The map.* A lit line on pylons, with a feeder from each aetherworks, and an
+  is 2% longer than the straight line, and roughly a quarter of the grid's length still
+  runs beside a road. *The map.* A lit line on pylons, with a feeder from each aetherworks, and an
   entry of its own in the legend.
 - **out of the shire** (render only: no schema change, every fixture byte-identical). The
   register is FFXII, not Tolkien ([direction.md](docs/direction.md) §2), but the Atlas drew

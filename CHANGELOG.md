@@ -1,6 +1,11 @@
 # Hinterland: the design history (newest first)
 
 **Schema history:**
+- **water in open country** (render only: no schema change, every fixture byte-identical).
+  A stream began with a blunt end, kept one width, and ran straight as a rule across field
+  and wood. *Courses.* Brooks now wander as rivers do, with a finer bend that shows up
+  close, and both rise as a thread. *Banks.* Meadow and alder follow the water, which
+  tells most in dry country, and fields stop short of it.
 - **rivers with banks** (render only: no schema change, every fixture byte-identical).
   *In town.* Water was a stripe of ink over whatever stood there, and houses kept off it
   only by the coarse terrain grid. A town now knows the drawn course to a fraction of a

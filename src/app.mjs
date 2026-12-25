@@ -17,7 +17,7 @@ import {
   composeVerdict,
   parseHash,
 } from './engine/engine.mjs';
-import { growRelief, growFields, shadeRelief, shadeSea, rlContour, rlArea, rlPlant, growBuilt } from './relief.mjs';
+import { growRelief, growFields, shadeRelief, shadeSea, rlContour, rlArea, rlPlant, rlBridges, growBuilt } from './relief.mjs';
 import { ctCurve, ctD, ctSmooth, ctBorders, ctRivers, ctPlacer, ctSymbol } from './carto.mjs';
 
 const d3 = globalThis.d3;
@@ -333,19 +333,28 @@ const d3 = globalThis.d3;
       c.shoreline = c.seas.flat(2);
       return c;
     };
+    // how broad water is drawn, in px of the whole map: a river from spring (0) to mouth (1), and a brook
+    const riverHalf = (flow, t) => 0.4 + (0.1 + 1.9 * Math.sqrt(Math.min(1, flow / 100))) * t;
+    const brookWide = (area) => Math.min(1.3, 0.35 + Math.sqrt(area) / 38);
     function buildCart(m) { // outlines only: quick enough to paint at once
       const shapes = (S) => (S || []).map(s => [s.outer, ...s.holes].map(rg => rg.map(flip)));
       const borders = ctBorders(m.regions.map(r => r.ring.map(flip)), WX, WY);
+      const rivers = ctRivers(m.rivers.map(rv => ({ pts: (rv.trace || []).map(flip), into: rv.confluenceInto >= 0 ? rv.confluenceInto : undefined })));
+      const brooks = m.brooks.map(b => { // eased like the rivers, and led on to the river it was making for
+        const pts = b.pts.map(flip), e = pts[pts.length - 1]; let q = null, bd = 24;
+        for (const rv of rivers) for (const p of rv) { const d = Math.hypot(p[0] - e[0], p[1] - e[1]); if (d < bd) { bd = d; q = p; } }
+        if (q && bd > 0.5) pts.push(q);
+        return { pts, d: ctD(ctSmooth(pts, 2, false)), area: b.area };
+      });
       return waterPaths({ geo, R: null, roads: new Map(), borders, cellD: borders.rings.map(rg => ctCurve(rg, true)),
         sites: m.regions.map(r => ({ x: r.c[0], y: WY - r.c[1], biome: r.biome })),
-        rivers: ctRivers(m.rivers.map(rv => ({ pts: (rv.trace || []).map(flip), into: rv.confluenceInto >= 0 ? rv.confluenceInto : undefined }))),
-        brooks: m.brooks.map(b => ({ pts: b.pts.map(flip), d: ctD(ctSmooth(b.pts.map(flip), 2, false)), area: b.area })),
+        rivers, brooks,
         seas: shapes(m.seaShapes), lakes: shapes(m.lakeShapes) });
     }
     // the same cart with its ground: terrain, redrawn coast, first raster
     function* growCart(m, plain) {
       const R = yield* growRelief({ seed: hashStr(String(params.seed)), WX, WY, seaLevel: m.seaLevel, grid: plain.geo.reliefGrid,
-        seas: plain.seas, lakes: plain.lakes, rivers: plain.rivers, brooks: plain.brooks.map(b => b.pts), dry: plain.sites.map(s => [s.x, s.y]), roads: m.roadEdges.map(e => routeOf(e.a, e.b)), wind: [Math.cos(m.windDeg * Math.PI / 180), -Math.sin(m.windDeg * Math.PI / 180)] });
+        seas: plain.seas, lakes: plain.lakes, rivers: plain.rivers, brooks: plain.brooks.map(b => b.pts), streams: [...plain.rivers.map((p, i) => p.map((q, k) => [...q, 0.35 * riverHalf(m.rivers[i].flow, k / (p.length - 1 || 1))])), ...plain.brooks.map(b => ctSmooth(b.pts, 2, false).map(q => [...q, 0.175 * brookWide(b.area)]))], dry: plain.sites.map(s => [s.x, s.y]), roads: m.roadEdges.map(e => routeOf(e.a, e.b)), wind: [Math.cos(m.windDeg * Math.PI / 180), -Math.sin(m.windDeg * Math.PI / 180)] });
       const c = waterPaths({ ...plain, R, roads: new Map(), seas: R.sea.length ? [R.sea.map(rg => ctSmooth(rg, 1, true))] : [], lakes: R.lakes.map(rg => [ctSmooth(rg, 1, true)]) });
       yield* growFields(R, c.sites);
       c.whole = yield* shadeTile(c, { x: 0, y: 0, w: WX, h: WY }, mapMode === "atlas" ? "land" : "grey", RELIEF_W, RELIEF_H);
@@ -635,19 +644,23 @@ const d3 = globalThis.d3;
         parts.push(`<path d="${inner.map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="#fff" stroke-width="${(1.5 * u).toFixed(2)}" opacity="0.85" stroke-linejoin="round"/>`);
         if (lensId !== "bloc") parts.push(`<path d="${rival.map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="#2c3a42" stroke-width="${(0.9 * u).toFixed(2)}" opacity="0.6" stroke-dasharray="${(6 * u).toFixed(1)} ${(2.5 * u).toFixed(1)}"/>`);
       }
-      // brooks: the small water that feeds them, and drains everywhere else
-      parts.push(`<g fill="none" stroke="${atlas ? "#4387a8" : "#5b93ae"}" stroke-linecap="round" opacity="0.75">` + cart.brooks.map(b =>
-        `<path class="brook" d="${b.d}" stroke-width="${(Math.min(1.3, 0.35 + Math.sqrt(b.area) / 38) * Math.max(u, 0.35)).toFixed(2)}"/>`).join("") + `</g>`);
+      const inTown = atlas && box && cart.R && cam.w / (box.width * (window.devicePixelRatio || 1)) < 0.62; // close enough for streets
+      // brooks: the small water that feeds them, and drains everywhere else. Up close water
+      // is a surface between two banks; from afar it is a line of ink
+      const wet = inTown ? "#8cbccf" : atlas ? "#4387a8" : "#5b93ae";
+      if (inTown) parts.push(`<path d="${cart.brooks.map(b => b.d).join("")}" fill="none" stroke="#4f88a3" stroke-width="${(0.9 * Math.max(u, 0.35) + 1.2 * u).toFixed(2)}" stroke-linecap="round"/>`);
+      parts.push(`<g fill="none" stroke="${wet}" stroke-linecap="round" opacity="${inTown ? 1 : 0.75}">` + cart.brooks.map(b =>
+        `<path class="brook" d="${b.d}" stroke-width="${(brookWide(b.area) * Math.max(u, 0.35)).toFixed(2)}"/>`).join("") + `</g>`);
       // rivers: one tapered ribbon, spring thin and mouth broad, scaled by discharge
       cart.rivers.forEach((ctr, ri) => {
         const RV = model.rivers[ri]; if (ctr.length < 2) { parts.push(`<path class="river" d=""/>`); return; }
-        const mouth = 0.5 + 1.9 * Math.sqrt(Math.min(1, RV.flow / 100)), left = [], right = [];
+        const left = [], right = [];
         for (let k = 0; k < ctr.length; k++) {
           const a = ctr[Math.max(0, k - 1)], b = ctr[Math.min(ctr.length - 1, k + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-          const hw = (0.4 + (mouth - 0.4) * k / (ctr.length - 1)) * Math.max(u, 0.35), nx = -(b[1] - a[1]) / L * hw, ny = (b[0] - a[0]) / L * hw;
+          const hw = riverHalf(RV.flow, k / (ctr.length - 1)) * Math.max(u, 0.35), nx = -(b[1] - a[1]) / L * hw, ny = (b[0] - a[0]) / L * hw;
           left.push([ctr[k][0] + nx, ctr[k][1] + ny]); right.push([ctr[k][0] - nx, ctr[k][1] - ny]);
         }
-        parts.push(`<path class="river" d="${ctD(left.concat(right.reverse()), true)}" fill="${atlas ? "#4387a8" : "#5b93ae"}"/>`);
+        parts.push(`<path class="river" d="${ctD(left.concat(right.reverse()), true)}" fill="${wet}"${inTown ? ` stroke="#4f88a3" stroke-width="${(1.2 * u).toFixed(2)}"` : ""}/>`);
       });
       parts.push(`</g>`);
 
@@ -655,8 +668,12 @@ const d3 = globalThis.d3;
       cart.seaD.forEach(d => parts.push(`<path class="sea" d="${d}" fill="none" fill-rule="evenodd" stroke="#3f7f9d" stroke-width="${(1 * u).toFixed(2)}" stroke-linejoin="round"/>`));
       cart.lakeD.forEach(d => parts.push(`<path class="lake" d="${d}" fill="${lit ? "none" : "#bcd9e4"}" fill-rule="evenodd" stroke="#3f7f9d" stroke-width="${(0.9 * u).toFixed(2)}"/>`));
 
+      if (inTown && lit) { // the streets go over the water
+        const deck = (more) => rlBridges(cart.R, cart.sites).map(([x, y, r, a]) => `M${(x - (r + more) * Math.cos(a)).toFixed(2)},${(y - (r + more) * Math.sin(a)).toFixed(2)}L${(x + (r + more) * Math.cos(a)).toFixed(2)},${(y + (r + more) * Math.sin(a)).toFixed(2)}`).join("");
+        parts.push(`<path transform="translate(0.35,0.35)" d="${deck(-0.6)}" fill="none" stroke="#2f4f66" stroke-width="0.9" opacity="0.45"/><path class="span" d="${deck(0)}" fill="none" stroke="#94805f" stroke-width="0.95"/><path d="${deck(0.05)}" fill="none" stroke="#e6d8b6" stroke-width="0.6"/>`);
+      }
+
       // ---- lines people made: roads by flow, the grid as a ticked line ----
-      const inTown = atlas && box && cart.R && cam.w / (box.width * (window.devicePixelRatio || 1)) < 0.62; // close enough for streets
       const roadInk = inTown ? "#f3e8cc" : atlas ? "#b14a36" : "#5f6a70";
       const cased = [], drawn = [];
       model.roadEdges.forEach(e => {
@@ -730,7 +747,7 @@ const d3 = globalThis.d3;
       const along = (cls, id, str, pts, px, track, dy, into, view, avoid) => { // `view` null seats it anywhere on the map
         const caps = cls === "n-relief", face = caps ? FACE.relief : "Alegreya", w = (textWidth(caps ? str.toUpperCase() : str, px, face) + str.length * track) * u * 1.05;
         const fit = caps ? 0.9 : 0.96, s = place.along(pts, w, px * u, fit, view === undefined ? seen : view, avoid) || (view === undefined && seen && place.along(pts, w, px * u, fit)); if (!s) return false;
-        into.push(`<defs><path id="${id}" d="${ctD(ctSmooth(ease(s), 2, false))}"/></defs><text class="${cls}" font-size="${(px * u).toFixed(2)}" letter-spacing="${(track * u).toFixed(2)}" stroke-width="${(2.4 * u).toFixed(2)}" dy="${(dy * u).toFixed(1)}"><textPath href="#${id}" startOffset="50%" text-anchor="middle">${esc(str)}</textPath></text>`);
+        into.push(`<defs><path id="${id}" d="${ctD(ctSmooth(ease(s), 2, false).map(p => [p[0] / u, p[1] / u]))}"/></defs><text class="${cls}" transform="scale(${u.toFixed(5)})" font-size="${px}" letter-spacing="${track}" stroke-width="2.4" dy="${dy}"><textPath href="#${id}" startOffset="50%" text-anchor="middle">${esc(str)}</textPath></text>`);
         return true;
       };
       const ease = (pts) => { let p = pts; for (let k = 0; k < 6; k++) p = p.map((q, i) => i && i < p.length - 1 ? [(p[i - 1][0] + 2 * q[0] + p[i + 1][0]) / 4, (p[i - 1][1] + 2 * q[1] + p[i + 1][1]) / 4] : q); return p; };
@@ -865,7 +882,11 @@ const d3 = globalThis.d3;
         } else { const n = S.outer.length; best = [S.outer.reduce((a, p) => a + p[0], 0) / n, S.outer.reduce((a, p) => a + fy(p[1]), 0) / n, 0, 200]; }
         if (best) along("n-sea", "sealbl" + si, S.name, [[best[0] - best[3] * 0.6, best[1] + 5 * u], [best[0], best[1] - 5 * u], [best[0] + best[3] * 0.6, best[1] + 5 * u]], 21, 3, 5, parts);
       });
-      if (poi || atlas) cart.rivers.forEach((pts, i) => { const RV = model.rivers[i]; along("n-river", "rvl" + i, RV.kind === "River" ? "the " + RV.name : RV.name + " " + RV.kind, ease(ease(pts)), 14, 0.6, -5, parts); });
+      const ashore = (pts) => { // a river's stretches on land, longest first: a name out on a lake reads as the lake's
+        const runs = [[]]; for (const p of pts) { if (cart.R && cart.R.water[(p[1] / cart.R.cell | 0) * cart.R.W + (p[0] / cart.R.cell | 0)]) runs.push([]); else runs[runs.length - 1].push(p); }
+        return runs.filter(r => r.length > 2).sort((a, b) => b.length - a.length);
+      };
+      if (poi || atlas) cart.rivers.forEach((pts, i) => { const RV = model.rivers[i]; const runs = ashore(pts), put = (where) => runs.some(r => along("n-river", "rvl" + i, RV.kind === "River" ? "the " + RV.name : RV.name + " " + RV.kind, ease(ease(r)), 14, 0.6, -5, parts, where)); put(seen) || put(null); }); // on screen if it can be
       if (poi && model.stillName) {
         const still = model.regions.filter(r => r.stillair === 1);
         if (still.length) names.push([model.stillName, still.reduce((a, r) => a + r.c[0], 0) / still.length, fy(still.reduce((a, r) => a + r.c[1], 0) / still.length), 14 * u, 12, "minor"]);

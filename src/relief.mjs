@@ -360,7 +360,7 @@
       yield;
       const soft = rlBlur(h.slice(), W, H, 1);
       for (let i = 0; i < N; i++) if (!water[i]) h[i] = isBed[i] ? soft[i] : 0.2 * h[i] + 0.8 * soft[i];
-      return { W, H, cell: RL_CELL, h, water, toWater, sea: sea.rings, lakes: lake.rings, noise, busy, wind: src.wind || [1, 0] };
+      return { W, H, cell: RL_CELL, h, water, toWater, sea: sea.rings, lakes: lake.rings, noise, busy, streams: src.streams || [], wind: src.wind || [1, 0] };
     }
 
     // ---- The palette of the land: low ground by climate, high ground by height
@@ -402,13 +402,54 @@
       const u = Math.max(0, Math.min(R.W - 1.001, x / R.cell - 0.5)), v = Math.max(0, Math.min(R.H - 1.001, y / R.cell - 0.5)), i = u | 0, k = v | 0, a = u - i, b = v - k, c = k * R.W + i;
       return (f[c] * (1 - a) + f[c + 1] * a) * (1 - b) + (f[c + R.W] * (1 - a) + f[c + R.W + 1] * a) * b;
     };
+    // How far a point is from the water's edge of the nearest river or brook, as it is drawn
+    // close up: below 0 is water, and 9 is far enough not to care. `R.streams` holds each
+    // course as [x, y, half its width] points.
+    const RL_BIN = 8;
+    function rlBeds(R) {
+      if (R.beds) return R.beds;
+      const beds = R.beds = new Map();
+      for (const line of R.streams || []) for (let i = 1; i < line.length; i++) {
+        const a = line[i - 1], b = line[i], m = 4;
+        for (let y = Math.floor((Math.min(a[1], b[1]) - m) / RL_BIN); y <= (Math.max(a[1], b[1]) + m) / RL_BIN; y++) for (let x = Math.floor((Math.min(a[0], b[0]) - m) / RL_BIN); x <= (Math.max(a[0], b[0]) + m) / RL_BIN; x++) { const k = y * 4096 + x; beds.has(k) ? beds.get(k).push([a, b]) : beds.set(k, [[a, b]]); }
+      }
+      return beds;
+    }
+    function rlEdge(R, x, y) {
+      let e = 9; for (const [a, b] of rlBeds(R).get(Math.floor(y / RL_BIN) * 4096 + Math.floor(x / RL_BIN)) || []) {
+        const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+        e = Math.min(e, Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy) - a[2] - t * (b[2] - a[2]));
+      }
+      return e;
+    }
+    // Where a town carries a street over its water: at the avenues of the old town, and every
+    // few streets beyond. Answers [x, y, half length, angle]; a road brings its own bridge.
+    function rlBridges(R, sites) {
+      const F = R.fields, out = []; if (!F) return out;
+      for (const line of R.streams || []) {
+        let since = 4;
+        for (let i = 1; i < line.length; i++) {
+          const a = line[i - 1], b = line[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / 0.4));
+          for (let q = 0; q < n; q++) {
+            const x = a[0] + (b[0] - a[0]) * q / n, y = a[1] + (b[1] - a[1]) * q / n, c = (y / R.cell | 0) * R.W + (x / R.cell | 0), S = sites[F.who[c]]; since += L / n;
+            if (!S || !S.town || F.eff[c] > S.town - 1 || R.water[c]) { since = 4; continue; }
+            if (rlAt(R, F.road, x, y) < 1.6) { since = 0; continue; }
+            const d = Math.hypot(x - S.x, y - S.y), th = (Math.atan2(y - S.y, x - S.x) - F.lay[F.who[c]]) / RL_TAU * RL_AVES, old = d < rlCore(S), way = Math.atan2(y - S.y, x - S.x), slant = Math.abs(Math.sin(way - Math.atan2(b[1] - a[1], b[0] - a[0]))), on = old && slant > 0.5 && Math.abs(th - Math.round(th)) * RL_TAU / RL_AVES * d < 0.25;
+            if (on ? since < 1.6 : since < (old ? 6 : 8)) continue;
+            out.push(on ? [x, y, (a[2] + 0.7) / slant, way] : [x, y, a[2] + 0.7, Math.atan2(b[0] - a[0], a[1] - b[1])]); since = 0;
+          }
+        }
+      }
+      return out;
+    }
     // what stands at a point: { kind, C: colour, up: height, e: how far inside its block }
     function rlTown(R, F, sites, x, y) {
       const c0 = Math.max(0, Math.min(R.H - 1, y / R.cell | 0)) * R.W + Math.max(0, Math.min(R.W - 1, x / R.cell | 0)), j = F.who[c0]; if (j < 0) return null;
       const S = sites[j], town = S.town || 0, reach = Math.max(town, S.stood || 0); if (!reach || F.eff[c0] > reach + 9) return null;
       const dx = x - S.x, dy = y - S.y, d = Math.hypot(dx, dy), core = rlCore(S), rub = (kind, e) => ({ kind: "gone", e: kind === "street" ? -1 : e });
-      const bank = rlAt(R, F.bank, x, y); if (bank < 0.9) return null; // the water keeps its bed, between quays
       const street = (e, C) => ({ kind: "street", e, C: C || RL_STREET, up: 0 });
+      const bank = rlAt(R, F.bank, x, y) < 6 ? rlEdge(R, x, y) : 9; // the water keeps its bed, between quays
+      if (bank < 0.75) return town && F.eff[c0] < town ? street(-1, bank < 0 ? [126, 172, 192] : bank < 0.16 ? [158, 142, 116] : [226, 214, 188]) : null;
       let e, X, Y, a, b, type, tint, fu, lu, fv, lv;
       if (d < Math.max(core, 1.8)) { // the old town: avenues to eight gates, and ring streets
         if (d < 1.8) return town > 0 ? street(1) : rub("street", 0);
@@ -429,14 +470,14 @@
         e = Math.min((d2 - d1) / 2 - 0.42, Math.min(fu, lu - fu) - 0.2, Math.min(fv, lv - fv) - 0.2); tint = Math.floor(rlHash(id, j, 95) * 4);
         if (core && d < core + 1.6) e = -1; // the road round the wall
       }
-      if (rlAt(R, F.road, x, y) < 0.75 || bank < 1.7) e = Math.min(e, -0.1);
+      if (rlAt(R, F.road, x, y) < 0.75) e = Math.min(e, -0.1);
       const at = type === "old" ? 0 : rlAt(R, F.eff, X, Y); if (at >= reach) return null; // whole blocks, in or out
       if (at >= town) return rub(e < 0 ? "street" : "", e);
       const q = rlHash(a, b, j + 40), t = at / town, C = RL_ROOFS[tint][rlHash(a, b, j + 50) * 3 | 0], mid = Math.hypot(x - X, y - Y);
       if (type === "park") return e < 0 ? street(e) : { kind: "park", e, C: mid < 0.9 ? [126, 184, 190] : null, up: 0 };
       if (e < 0) return street(e, type === "poor" || type === "mill" ? [200, 186, 160] : null);
       if (S.spires && t < 0.62 && type !== "poor" && q < 0.3 * (1 - t)) { const top = 3.5 + 9 * rlHash(a, b, j + 71) * (1 - t); return { kind: "roof", e, C: e > 0.62 ? RL_DOME[1] : e > 0.36 ? [240, 232, 212] : [182, 176, 170], up: e > 0.62 ? top : e > 0.36 ? top * 0.72 : top * 0.4 }; } // stepped towers, gilded at the crown
-      if ((type === "old" || type === "grand") && q > 0.86) return mid < 1 ? { kind: "roof", e, C: mid > 0.84 ? [150, 138, 120] : RL_DOME[rlHash(a, b, j + 72) * 4 | 0], up: 1 + 1.3 * Math.sqrt(1 - mid * mid * 0.98) } : { kind: "roof", e, C: [230, 218, 190], up: 0.6 };
+      if ((type === "old" || type === "grand") && q > 0.86 && rlEdge(R, X, Y) > 2) return mid < 1 ? { kind: "roof", e, C: mid > 0.84 ? [150, 138, 120] : RL_DOME[rlHash(a, b, j + 72) * 4 | 0], up: 1 + 1.3 * Math.sqrt(1 - mid * mid * 0.98) } : { kind: "roof", e, C: [230, 218, 190], up: 0.6 };
       if (q > 0.8 && q < 0.84) return { kind: "park", e, C: null, up: 0 };
       if (type === "mill") return { kind: "roof", e, C: q < 0.4 ? [150, 104, 88] : [122, 126, 134], up: 0.8 + 0.8 * (fu / 0.8 % 1) }; // saw-toothed sheds
       if (type === "poor") { const m = rlHash(Math.floor(fu / 0.62) + 9 * a, Math.floor(fv / 0.62) + 9 * b, j + 60); return m < 0.16 ? { kind: "yard", e, C: [178, 164, 134], up: 0 } : { kind: "roof", e, C: [156 + 40 * m, 116 + 36 * m, 92 + 30 * m], up: 0.3 + 0.5 * m }; }
@@ -492,10 +533,10 @@
         const S = sites[j]; if (!touches(S, 0.72 * (S.peak || 0) + 125)) continue; yield;
         const lay = F.lay[j], core = rlCore(S), polar = (r, a) => [S.x + r * Math.cos(lay + a), S.y + r * Math.sin(lay + a)];
         if (S.town) { // the great house on the square, and the wall with its gates
-          if (S.peak >= 9) { const g = core ? 2.1 : 1.1, [X, Y] = polar(2 + g, 0.39); disc(X, Y, g * 1.5, (k) => put(k, [240, 230, 206], 1, 0.5)); dome(X, Y, g, RL_DOME[1], 0.8);
+          if (S.peak >= 9) { const g = core ? 2.1 : 1.1, turn = [0, 1, -1, 2, -2, 3, -3, 4].map(q => polar(2 + g, 0.39 + q * 0.785)), [X, Y] = turn.find(([x, y]) => rlEdge(R, x, y) > 1.6 * g) || turn[0]; disc(X, Y, g * 1.5, (k) => put(k, [240, 230, 206], 1, 0.5)); dome(X, Y, g, RL_DOME[1], 0.8);
             for (let t = 0; t < 4; t++) { const a = lay + 0.39 + 0.785 + t * 1.571; dome(X + 1.4 * g * Math.cos(a), Y + 1.4 * g * Math.sin(a), 0.4, RL_DOME[0], 2.8); } }
-          if (core) { box(S.x, S.y, core + 1, (k, x, y) => { const r = Math.hypot(x - S.x, y - S.y), a = ((Math.atan2(y - S.y, x - S.x) - lay) / RL_TAU + 2) % 1 * RL_AVES, gate = Math.abs(a - Math.round(a)) * RL_TAU * r / RL_AVES; if (Math.abs(r - core) < 0.42 && gate > 0.6) put(k, [204, 184, 148], 1, 1.7); });
-            for (let t = 0; t < RL_AVES; t++) for (const o of [-1, 1]) { const [X, Y] = polar(core, t * RL_TAU / RL_AVES + o * 1.1 / core); dome(X, Y, 0.62, RL_DOME[3], 1.4); } }
+          if (core) { box(S.x, S.y, core + 1, (k, x, y) => { const r = Math.hypot(x - S.x, y - S.y), a = ((Math.atan2(y - S.y, x - S.x) - lay) / RL_TAU + 2) % 1 * RL_AVES, gate = Math.abs(a - Math.round(a)) * RL_TAU * r / RL_AVES; if (Math.abs(r - core) < 0.42 && gate > 0.6 && rlEdge(R, x, y) > 0.5) put(k, [204, 184, 148], 1, 1.7); });
+            for (let t = 0; t < RL_AVES; t++) for (const o of [-1, 1]) { const [X, Y] = polar(core, t * RL_TAU / RL_AVES + o * 1.1 / core); if (rlEdge(R, X, Y) > 0.7) dome(X, Y, 0.62, RL_DOME[3], 1.4); } }
         }
         if (S.port && S.town >= 6 && F.shore[j]) { // quays, sheds behind them, and ships alongside
           const { x: hx, y: hy, dx, dy } = F.shore[j], n = Math.min(4, 1 + Math.floor(S.town / 9));
@@ -505,7 +546,7 @@
             const side = rlHash(q + 9, j, 98) < 0.5 ? 1 : -1, m = (w * side - 1.35) / 0.62, l = (u - long * 0.62) / 2.9; if (rlHash(q + 9, j, 99) < 0.75 && m * m + l * l * l * l < 1) { put(k, Math.abs(m) < 0.3 ? [214, 196, 160] : [96, 74, 62], 1, 0.6); wt(); } });
         }
         const A = S.aerie && S.town && rlAerie(R, S);
-        if (A) { for (const [dx, dy, r] of [[0, 0, 5], [6.8, 2.6, 2.4], [2.4, 6.8, 2.4], [-6.4, 3, 2]]) disc(A.x + dx, A.y + dy, r, (k, d) => put(k, d > 0.9 ? [150, 132, 104] : d > 0.74 && d < 0.84 || d < 0.16 ? RL_LUMEN : [226, 218, 198], 1, d > 0.9 ? 0.7 : 0.3)); ship(A.x, A.y, wind[0], wind[1], 1, 2); }
+        if (A) { for (const [dx, dy, r] of [[0, 0, 5], [6.8, 2.6, 2.4], [2.4, 6.8, 2.4], [-6.4, 3, 2]]) if (rlEdge(R, A.x + dx, A.y + dy) > r) disc(A.x + dx, A.y + dy, r, (k, d) => put(k, d > 0.9 ? [150, 132, 104] : d > 0.74 && d < 0.84 || d < 0.16 ? RL_LUMEN : [226, 218, 198], 1, d > 0.9 ? 0.7 : 0.3)); ship(A.x, A.y, wind[0], wind[1], 1, 2); }
         const Q = S.mine && S.town && rlMine(R, S);
         if (Q) disc(Q.x, Q.y, 11, (k, d, x, y) => { // a crystal pit: benches going down, and the seam alight at the bottom
           const r = 11 * d + 1.6 * noise(x * 0.18, y * 0.18), g = noise(x * 0.9, y * 0.9); if (r > 9.4) { if (r < 10.4) put(k, [178, 160, 130], 0.7, 0.4); return; }
@@ -767,4 +808,4 @@
     }
 
 // ---- Relief API ------------------------------------------------------------
-export { buildRelief, growRelief, growFields, shadeRelief, shadeSea, rlContour, rlNoise, rlArea, rlPlant, growBuilt };
+export { buildRelief, growRelief, growFields, shadeRelief, shadeSea, rlContour, rlNoise, rlArea, rlPlant, rlBridges, rlEdge, growBuilt };

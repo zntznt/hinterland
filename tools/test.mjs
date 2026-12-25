@@ -13,7 +13,7 @@ import * as d3d from "d3-delaunay";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildRelief, growBuilt, growFields, growRelief, shadeRelief, shadeSea } from '../src/relief.mjs';
+import { buildRelief, growBuilt, growFields, growRelief, rlBridges, rlEdge, shadeRelief, shadeSea } from '../src/relief.mjs';
 import { ctBorders, ctCurve, ctPlacer } from '../src/carto.mjs';
 
 const pool = createPool();
@@ -788,6 +788,13 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
     const ghosts = shaded({ town: 24, peak: 24 }), quays = shaded({ town: 24, peak: 24, port: true }); shore.fields = null;
     if (ghosts === 0 && quays > 200) ok(`a town throws no shadow from buildings the sea has cut away (${quays} pixels of quay and ship)`);
     else fail(`shadows on the water with nothing to cast them: ${ghosts} pixels (${quays} with a port)`);
+    // a river through a town: nothing built stands in it or on its banks, and the streets cross it
+    const course = [[200, 146, 0.8], [400, 158, 0.8]], ford = buildRelief({ seed: 7, WX: 1600, WY: 1000, seaLevel: 10, grid: { nx: 96, ny: 96, v: g }, seas: [], lakes: [], rivers: [course.map(p => p.slice(0, 2))], streams: [course], dry: [] });
+    const burg = [built({ town: 24, peak: 24 })], FF = runs(growFields(ford, burg)), up = runs(growBuilt(ford, FF, burg, 270, 120, 240, 240, 0.25)); let drowned = 0, high = 0;
+    for (let k = 0; k < up.up.length; k++) if (up.up[k] > 0.3) { high++; drowned += rlEdge(ford, 270 - up.M / 4 + k % up.PW / 4, 120 - up.M / 4 + (k / up.PW | 0) / 4) < 0.4; }
+    const spans = rlBridges(ford, burg), astray = spans.filter(([x, y, r, a]) => [-1, 1].some(q => rlEdge(ford, x + q * r * Math.cos(a), y + q * r * Math.sin(a)) < 0) || rlEdge(ford, x, y) > 0).length;
+    if (high > 5000 && !drowned && spans.length >= 4 && !astray && !rlBridges(ford, [built({ town: 0, stood: 24, peak: 24 })]).length) ok(`a river runs through a town between its quays: ${spans.length} bridges, bank to bank, and nothing built in the water`);
+    else fail(`town river: ${drowned} of ${high} built pixels in the water, ${spans.length} bridges, ${astray} not bank to bank`);
     // a longer history can raise a town's peak on the same ground: its works must move out as if it had always been so
     const grown = built({ town: 14, peak: 14, works: true, aerie: true, mine: true }), view = () => { R.fields = null; return shadeRelief(R, [grown], 360, 270, false, VC); };
     view(); Object.assign(grown, { town: 24, peak: 24 }); const moved2 = view(), fresh2 = shot({ town: 24, peak: 24, works: true, aerie: true, mine: true }); R.fields = null;

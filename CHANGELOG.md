@@ -1,6 +1,14 @@
 # Hinterland: the design history (newest first)
 
 **Schema history:**
+- **rivers with banks** (render only: no schema change, every fixture byte-identical).
+  *In town.* Water was a stripe of ink over whatever stood there, and houses kept off it
+  only by the coarse terrain grid. A town now knows the drawn course to a fraction of a
+  street: stone quays on both sides, a gap in the wall, no dome or landing ring in the
+  stream, and bridges at the avenues and every few streets. *Everywhere.* Up close, water
+  is a surface between two banks, and a brook runs on to the river it feeds. *Names.* A
+  river is named beside its course on land, not out on the lake it crosses, and names on a
+  curve are set at screen size, so their letters keep their spacing at any zoom.
 - **shards, true shadows, and a colour for the dead** (render only: no schema change, every fixture
   byte-identical). *Crystal pits.* The seam was square tiles; it is now a vein of leaning
   sprays, each blade with a lit and a shaded face, glowing on the rock. *The waterfront.*

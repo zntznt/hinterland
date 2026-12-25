@@ -368,7 +368,9 @@ the busiest corridors near the core; the source points of `force_projection`.
 `road_name` (the top roads take names from what they carry: `the <capital>
 Road`, `the Ore Road`, `the Salt Road`), `traffic`, `from_region`, `to_region`.
 The geometry is the way the road really takes over the land, town to town: round the
-high ground, through the passes, across at the bridges. Conduits follow the same ways.
+high ground, through the passes, across at the bridges. Conduits (`kind: grid`) take
+their own: pylons run straight over rivers and hills, and bend only for open water and
+the high tops.
 The road network spans **every** settlement; only the grid is rationed. Held
 crossings that still collect a real tariff keep themselves in repair; an unheld
 or amnestied span goes unfunded and **rots** (B6). See `crossing_condition` /

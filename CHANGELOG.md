@@ -1,6 +1,28 @@
 # Hinterland: the design history (newest first)
 
 **Schema history:**
+- **the grid strings its own line** (**schema 61 → 62, NOT byte-neutral**: only the lines
+  of `kind: grid` features move; who is wired, what it costs, and every other column are
+  as they were). *Why.* Roads and conduits shared one route per pair of towns, worked out
+  for someone on foot: round the hill, through the pass, over at the bridge. 84% of
+  conduits lay exactly on a road, and the map drew them as marks on it. A pylon needs
+  none of that. *The line.* The easy path for a wire, which pays only for open water and
+  the high tops, pulled taut between as few bends as it needs. Over 30 worlds a conduit
+  is 2% longer than the straight line, and 22% of the grid's length still runs beside a
+  road. *The map.* A lit line on pylons, with a feeder from each aetherworks, and an
+  entry of its own in the legend.
+- **out of the shire** (render only: no schema change, every fixture byte-identical). The
+  register is FFXII, not Tolkien ([direction.md](docs/direction.md) §2), but the Atlas drew
+  dots, and up close hedged strips. *Cities.* A town now spreads over the ground that is
+  easiest to build on: down its roads, round its hills, between its quays. It has a walled
+  old town with avenues, gates and domes, then districts with their own street grids
+  (terraces, villas, mills, poor quarters, parks), and villages that join as it grows. The
+  capital raises stepped towers. All of it follows the population year by year without a
+  street moving, and a dead city leaves its walls. *The machine.* An aetherworks is a lit
+  core with halls, lumen tanks and spoil, smoking down the world's own wind; rich seams
+  are open crystal pits; ports have ships, aeries landing
+  rings, and the sky lanes traffic. *The land.* Straight estates, far more of them, in
+  place of strips. *From afar* each city is the shape it has grown to, not only a dot.
 - **a works needs hands** (**schema 60 → 61, NOT byte-neutral**: over 200 worlds, 24 come
   out differently and 176 are the same but for the version number).
   *Why.* 19 of 396 aetherworks stood in towns that had died, and ran on there for about a

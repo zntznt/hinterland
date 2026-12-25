@@ -8,7 +8,8 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
     // ---- Constants ----------------------------------------------------------
     const WX = 1600, WY = 1000;   // world is [0,WX] x [0,WY], planar, y-up (16:10)
     const WDIAG = Math.hypot(WX, WY); // characteristic length for distance normalization
-    const SCHEMA_VERSION = 61;   // v61: a works needs hands; one whose town empties shuts with it.
+    const SCHEMA_VERSION = 62;   // v62: the grid strings its own line, straight over what a road must go round.
+    // v61: a works needs hands; one whose town empties shuts with it.
     // D2 (#138): v58 adds THE VOICES. `hinterland.voices` carries the street and the ledger on the same world with the facts trail behind every figure, and voices.csv puts them in a table. Additive, but NOT byte-neutral: every export gains the key, so this is a declared regen of all 30 fixtures rather than a silent one. PREVIOUSLY — E1 (#142): v57 adds the REIGN. `ch` in provenance when a governor played one, a `by` column on events.csv separating a decree from the seat's own measure, and three new event types only a reign can produce (decree, revolt_averted, dominion_repelled). Additive: a world with no reign exports exactly what v56 did, which is what the byte-pin proves.
     // v55 (#180) redefined blight_load as an ABSOLUTE load (100 = ruined) carried as a decaying stock, where v54 normalised it to each world's own worst cell.
     const TOLL_SEAT = 15;     // toll per held chokepoint on the path to the seat
@@ -1735,6 +1736,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
       // crossed at its bridge if one is near, nobody wades the sea, and ground already
       // walked is easier, so ways share valleys. A road IS its way.
       const ways = new Map();
+      let wire = null;
       regions.forEach(reg => { reg.ridgeMult = new Map(); reg.going = new Map(); });
       {
         const toll = new Float64Array(NN), worn = new Uint8Array(NN);
@@ -1751,7 +1753,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
         });
         const best = new Float64Array(NN), from = new Int32Array(NN);
         const nodeOf = (c) => Math.round(clamp(c[1], 0, WY) / CELL) * NW + Math.round(clamp(c[0], 0, WX) / CELL);
-        const walk = (s, t) => {
+        const walk = (s, t, toll, steep, worn) => {
           best.fill(Infinity); from.fill(-1); best[s] = 0;
           const tx = t % NW, ty = (t - tx) / NW, heap = minHeap(); heap.push(0, s);
           const left = (x, y) => 0.7 * Math.hypot(x - tx, y - ty), done = new Uint8Array(NN);
@@ -1761,7 +1763,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
             for (const { dx, dy, L, mid } of HOPS) {
               const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx > NX || ny > NY) continue;
               const j = i + dx + dy * NW, slope = Math.abs(H[j] - H[i]) / (L * CELL);
-              const c = best[i] + (L * (1 + 14 * slope + 40 * slope * slope) + toll[j] + (mid ? 0.5 * (toll[i + mid[0]] + toll[i + mid[1]]) : 0)) * (worn[j] ? 0.7 : 1);
+              const c = best[i] + (L * (1 + steep * (14 * slope + 40 * slope * slope)) + toll[j] + (mid ? 0.5 * (toll[i + mid[0]] + toll[i + mid[1]]) : 0)) * (worn[j] ? 0.7 : 1);
               if (c < best[j]) { best[j] = c; from[j] = i; heap.push(c + left(nx, ny), j); }
             }
           }
@@ -1771,7 +1773,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
         const pairs = []; regions.forEach((A, i) => A.neighbors.forEach(j => { if (j > i) pairs.push([i, j, Math.hypot(A.c[0] - regions[j].c[0], A.c[1] - regions[j].c[1])]); }));
         pairs.sort((a, b) => a[2] - b[2] || a[0] - b[0] || a[1] - b[1]);
         for (const [i, j, d] of pairs) {
-          const A = regions[i], B = regions[j], path = walk(nodeOf(A.c), nodeOf(B.c));
+          const A = regions[i], B = regions[j], path = walk(nodeOf(A.c), nodeOf(B.c), toll, 1, worn);
           let effort = 0; // the walk itself: length and climb, leaving walls and water to the multipliers
           for (let k = 1; k < path.length; k++) { const p = at(path[k - 1]), q = at(path[k]); effort += Math.hypot(p[0] - q[0], p[1] - q[1]) + 9 * Math.abs(H[path[k]] - H[path[k - 1]]); }
           path.forEach(n => { worn[n] = 1; });
@@ -1795,6 +1797,20 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
           A.going.set(B.id, going); B.going.set(A.id, going);
           ways.set(i + ":" + j, pts);
         }
+        // A WIRE is not a walk. Pylons stride over rivers, woods and hills, so the grid runs
+        // as straight as it can and pays only for wide water and the high tops: the easy
+        // line over the grid of heights, pulled taut between as few bends as it needs.
+        const air = Float64Array.from(H, (h, i) => (sea[i] || lake[i] ? 2.5 : 0) + 0.12 * Math.max(0, h - 60)), calm = new Uint8Array(NN), strung = new Map();
+        wire = (a, b) => {
+          const k = Math.min(a, b) + ":" + Math.max(a, b); if (strung.has(k)) return strung.get(k);
+          const A = regions[Math.min(a, b)].c, B = regions[Math.max(a, b)].c, p = [A, ...walk(nodeOf(A), nodeOf(B), air, 0.06, calm).slice(1, -1).map(at), B];
+          const span = (q, r) => { const L = Math.hypot(r[0] - q[0], r[1] - q[1]), n = Math.max(1, Math.round(L / CELL)); let c = L / CELL; for (let m = 1; m <= n; m++) c += air[nodeOf([q[0] + (r[0] - q[0]) * m / n, q[1] + (r[1] - q[1]) * m / n])] * L / CELL / n; return c; };
+          const cost = [0], back = [0];
+          for (let j = 1; j < p.length; j++) { cost[j] = Infinity; for (let i = 0; i < j; i++) { const c = cost[i] + span(p[i], p[j]) + 1; if (c < cost[j]) { cost[j] = c; back[j] = i; } } } // each bend costs a step, or it would hug every contour
+          const out = [B]; for (let j = p.length - 1; j > 0;) out.unshift(p[j = back[j]]);
+          strung.set(k, out.map(q => [round2(q[0]), round2(q[1])]));
+          return strung.get(k);
+        };
       }
 
       // P1: relic ruins — the old world's structures, drawn in the deep
@@ -1839,10 +1855,11 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
           y: side === "south" ? 0 : side === "north" ? WY : t };
       }
 
-      return { windDeg, ridges, passes, rivers, seaSides, bridges, ruins, maelstrom, seaShapes, lakeShapes, seaLevel, contours, contoursFine, hachures, peaks, reliefGrid, ways, brooks, heightAt: elevAt };
+      return { windDeg, ridges, passes, rivers, seaSides, bridges, ruins, maelstrom, seaShapes, lakeShapes, seaLevel, contours, contoursFine, hachures, peaks, reliefGrid, ways, wire, brooks, heightAt: elevAt };
     }
 
     // the walked line between two neighbouring towns (indices), a to b
+    const wireOf = (m, { a, b }) => a < b ? m.wire(a, b) : m.wire(a, b).slice().reverse();
     const wayOf = (m, { a, b }) => a < b ? m.ways.get(a + ":" + b) : m.ways.get(b + ":" + a).slice().reverse();
 
     // ---- Cost-distance over the adjacency graph (Dijkstra, O(n^2)) ----------
@@ -5024,7 +5041,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
       // a bridge on an abandoned river town is gone with it (no one keeps the
       // span); keep only bridges whose host cell is still settled
       const liveBridges = geo.bridges.filter(b => regions[b.regionIdx] && regions[b.regionIdx].settled);
-      return { decisions: reign.log, dominionRepelled, seed: String(params.seed), regions, settlements, facilities, structures, sanctionedSites, garrisons, conduitEdges, roadEdges, epochSnaps, events, capital: cap, capPoint, capitalName, windDeg: geo.windDeg, ways: geo.ways, brooks: geo.brooks, ridges: geo.ridges, passes: geo.passes, rivers: geo.rivers, seaSides: geo.seaSides, bridges: liveBridges, ruins: geo.ruins, maelstrom: geo.maelstrom, holdings, treasuries, tensions, dynasties, seaShapes: geo.seaShapes, lakeShapes: geo.lakeShapes, seaLevel: geo.seaLevel, contours: geo.contours, contoursFine: geo.contoursFine, hachures: geo.hachures, peaks: geo.peaks, skywayName, freeport, sanctuary, camps, stillName,
+      return { decisions: reign.log, dominionRepelled, seed: String(params.seed), regions, settlements, facilities, structures, sanctionedSites, garrisons, conduitEdges, roadEdges, epochSnaps, events, capital: cap, capPoint, capitalName, windDeg: geo.windDeg, ways: geo.ways, wire: geo.wire, brooks: geo.brooks, ridges: geo.ridges, passes: geo.passes, rivers: geo.rivers, seaSides: geo.seaSides, bridges: liveBridges, ruins: geo.ruins, maelstrom: geo.maelstrom, holdings, treasuries, tensions, dynasties, seaShapes: geo.seaShapes, lakeShapes: geo.lakeShapes, seaLevel: geo.seaLevel, contours: geo.contours, contoursFine: geo.contoursFine, hachures: geo.hachures, peaks: geo.peaks, skywayName, freeport, sanctuary, camps, stillName,
         dominion: dominionAt !== -1 ? { arrived: dominionAt, foothold: footholdIdx } : null,
         // B11 (#133): the off-map powers — the Metropole that courts this realm
         // (concessions/attention) and the Rival it is courted against (rivalry/
@@ -5198,7 +5215,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
         features.push({
           type: "Feature",
           properties: { kind: "grid", edge_class: e.cls, from_region: A.id, to_region: B.id },
-          geometry: { type: "LineString", coordinates: wayOf(model, e) }
+          geometry: { type: "LineString", coordinates: wireOf(model, e) }
         });
       });
       model.roadEdges.forEach(e => {
@@ -5598,7 +5615,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
         features.push({
           type: "Feature",
           properties: { kind: "grid", edge_class: e2.cls, epoch: edgeEpoch[idx], epoch_date: epochDate(edgeEpoch[idx]), from_region: A.id, to_region: B.id },
-          geometry: { type: "LineString", coordinates: wayOf(model, e2) }
+          geometry: { type: "LineString", coordinates: wireOf(model, e2) }
         });
       });
       model.roadEdges.forEach(e2 => {

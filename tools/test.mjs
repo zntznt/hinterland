@@ -13,7 +13,7 @@ import * as d3d from "d3-delaunay";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildRelief, growRelief, shadeRelief } from '../src/relief.mjs';
+import { buildRelief, growRelief, shadeRelief, shadeSea } from '../src/relief.mjs';
 import { ctBorders, ctCurve, ctPlacer } from '../src/carto.mjs';
 
 const pool = createPool();
@@ -763,6 +763,26 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
     const city = land(1, 1), hamlet = land(0.35, 0.35), fled = land(0, 1), gone = land(0, 0); R.fields = null;
     if (hamlet[0] > 0 && hamlet[0] < city[0] * 0.8 && fled[0] > 0.2 * city[0] && fled[1].some((v, k) => Math.abs(v - city[1][k]) > 12) && gone[0] === 0) ok(`fields follow the people: a hamlet works ${Math.round(100 * hamlet[0] / city[0])}% of what a city does, a fled town's land runs wild, and a forgotten one's is forest again`);
     else fail(`fields ignore the people: city ${city[0]}, hamlet ${hamlet[0]}, fled ${fled[0]}, forgotten ${gone[0]}`);
+    // up close a town is streets and roofs, its aetherworks glows and smokes, and what is left of a dead one is walls; no seams, and none of it from afar
+    const built = (o) => ({ ...bare[0], x: 300.137, y: 150.291, ...o }), /* off the pixel grid, where a rounding tie could tear one */ VC = { x: 240, y: 110, w: 120, h: 90 }, shot = (o, w = 360, h = 270, v = VC) => { R.fields = null; return shadeRelief(R, [built(o)], w, h, false, v); };
+    const plain = shot({}), full2 = shot({ town: 24, peak: 24, works: true, aerie: true, mine: true, spires: true }), dead = shot({ town: 0, stood: 24, peak: 24 }), farCity = shot({ town: 24, peak: 24, works: true, aerie: true, mine: true, spires: true }, 150, 112), farPlain = shot({}, 150, 112);
+    const strips = [0, 41, 82, 123, 164, 205, 246].flatMap(y => { const n = Math.min(41, 270 - y); return [...shadeRelief(R, [built({ town: 24, peak: 24, works: true, aerie: true, mine: true, spires: true })], 360, n, false, { ...VC, y: VC.y + y / 3, h: n / 3 })]; }); R.fields = null;
+    let rip = 0, roofs = 0, walls = 0, glow = 0, ember = 0; const lit = (o, k) => o[k + 1] > o[k] + 45 && o[k + 2] > o[k] + 35; for (let k = 0; k < plain.length; k += 4) { for (let c = 0; c < 3; c++) rip = Math.max(rip, Math.abs(full2[k + c] - strips[k + c])); roofs += Math.abs(full2[k] - plain[k]) > 12; walls += Math.abs(dead[k] - plain[k]) > 12; glow += lit(full2, k); ember += lit(dead, k); }
+    if (rip <= 1 && roofs > 4000 && walls > 400 && walls < 0.75 * roofs && glow > 100 && ember === 0 && farCity.every((v, k) => v === farPlain[k])) ok(`close up a town is built, its aetherworks lit (${glow} pixels of lumen), and a dead one leaves its walls and no light; no seams, and the whole map stays plain`);
+    else fail(`close-up towns: ${rip} levels apart at the joins, ${roofs} built, ${walls} ruined, ${glow} lit (${ember} in the ruin), plain from afar ${farCity.every((v, k) => v === farPlain[k])}`);
+    // the bare ground and open water kept from one year must not change the next: same pixels as from nothing
+    const shore = buildRelief({ seed: 7, WX: 1600, WY: 1000, seaLevel: 10, grid: { nx: 96, ny: 96, v: g }, seas: [[[[0, 0], [1600, 0], [1600, 128], [0, 128]]]], lakes: [], rivers: [], dry: [] });
+    const keep = {}, years = [{ town: 24, peak: 24, works: true, aerie: true, port: true }, { town: 0, stood: 24, peak: 24 }, { town: 9, peak: 24, mine: true, till: 0.5 }], VK = { x: 240, y: 110, w: 120, h: 40 };
+    const kept = (o, neutral, k) => { const s = [built(o)]; return [shadeRelief(shore, s, 360, 120, neutral, VK, null, k), shadeSea(shore, s, 360, 120, VK, null, k)]; };
+    let stale = 0; for (const o of [...years, years[0]]) for (const grey of [false, true]) { const p = kept(o, grey, keep), q = kept(o, grey); p.forEach((a, i) => a.forEach((v, k) => { stale += v !== q[i][k]; })); }
+    const wet = keep.water ? keep.water.filter((v, k) => k % 4 === 3 && v).length : 0;
+    if (!stale && keep.ground && wet > 1000 && wet < 42000) ok("a view's ground and water outlast the year: kept or worked out afresh, four years on a coast come out the same to the pixel");
+    else fail(`the kept ground goes stale: ${stale} values differ, ${wet} of 43200 pixels wet`);
+    // a longer history can raise a town's peak on the same ground: its works must move out as if it had always been so
+    const grown = built({ town: 14, peak: 14, works: true, aerie: true, mine: true }), view = () => { R.fields = null; return shadeRelief(R, [grown], 360, 270, false, VC); };
+    view(); Object.assign(grown, { town: 24, peak: 24 }); const moved2 = view(), fresh2 = shot({ town: 24, peak: 24, works: true, aerie: true, mine: true }); R.fields = null;
+    if (moved2.every((v, k) => v === fresh2[k])) ok("a town that grows past its old peak has its works where a fresh map puts them");
+    else fail("the works stay where a smaller town had put them");
     // a town that died stands in the years it lived, and is a ruin only after
     const past = await gen("#seed=p5&regions=24&ep=10&mode=atlas", true), alive = (e) => { const c = past.doc.getElementById("scrub"); c.value = e; c.dispatchEvent(new past.window.Event("input", { bubbles: true })); const q = (k) => past.doc.querySelectorAll("#stage svg " + k).length; return [q(".settle"), q(".deadhold"), q(".refinery")]; };
     const then = alive(0), now = alive(10), all = regionsOf(past.gj).length, moved = (t) => past.gj.hinterland.events.filter(e => e.type === t).length; past.window.close();
@@ -1224,6 +1244,9 @@ console.log("# The skyway S1 acceptance: geography is destiny only for those who
   A1.doc.getElementById("modeAtlas").click(); // #63: data mode gates the lanes to the sky lens
   const glyphs = A1.doc.querySelectorAll("#stage svg .skyport").length;
   const laneEls = A1.doc.querySelectorAll("#stage svg .skylane").length;
+  const dOf = (c) => [...A1.doc.querySelectorAll(`#stage svg path.${c}`)].map(p => p.getAttribute("d")), roadD = new Set(dOf("road")), gridD = dOf("conduit");
+  if (gridD.length && !gridD.some(d => roadD.has(d))) ok(`the grid is drawn as its own ${gridD.length} lines, none of them on a road`);
+  else fail(`the grid shares a line with the roads: ${gridD.filter(d => roadD.has(d)).length} of ${gridD.length}`);
   A1.doc.getElementById("modeData").click();
   if (glyphs === spA1 && laneEls === spA1 * (spA1 - 1) / 2)
     ok(`the aeries and lanes are drawn (${glyphs} glyphs, ${laneEls} lanes)`);
@@ -2092,7 +2115,7 @@ console.log("# Territory (v59): the land draws the borders");
 
 console.log("# The land comes first (v60): water, towns and roads stand on it");
 {
-  let road = 0, crow = 0, up = 0, dn = 0, perched = 0, towns = 0, wade = 0, bedUp = 0; const N = 12;
+  let road = 0, crow = 0, up = 0, dn = 0, perched = 0, towns = 0, wade = 0, bedUp = 0, strung = 0, beside = 0, taut = 0; const N = 12;
   for (let i = 0; i < N; i++) {
     const S = LOOM.parseHash(`#seed=land-${i}&regions=${[12, 24, 40, 60][i % 4]}&ep=0`), T = LOOM.buildTopology(S), geo = LOOM.buildGeology(T, S), m = LOOM.applyAttributes(T, S, geo);
     const steps = (pts) => pts.slice(1).flatMap((q, k) => { const p = pts[k], n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 5) || 1; return Array.from({ length: n }, (_, j) => [p[0] + (q[0] - p[0]) * (j + 1) / n, p[1] + (q[1] - p[1]) * (j + 1) / n]); });
@@ -2102,6 +2125,12 @@ console.log("# The land comes first (v60): water, towns and roads stand on it");
       const w = geo.ways.get(Math.min(e.a, e.b) + ":" + Math.max(e.a, e.b)), a = climbs(w), b = climbs([w[0], w[w.length - 1]]);
       road += a[0] + a[1]; crow += b[0] + b[1]; const st = steps(w); if (st.filter(inSea).length > st.length * 0.1) wade++;
     }
+    const paved = m.roadEdges.flatMap(e => steps(geo.ways.get(Math.min(e.a, e.b) + ":" + Math.max(e.a, e.b)))); let run = 0, fly = 0;
+    for (const e of m.conduitEdges) {
+      const w = m.wire(e.a, e.b); fly += Math.hypot(w[0][0] - w[w.length - 1][0], w[0][1] - w[w.length - 1][1]); w.forEach((p, k) => { if (k) run += Math.hypot(p[0] - w[k - 1][0], p[1] - w[k - 1][1]); });
+      for (const p of steps(w)) { strung++; if (paved.some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) < 5)) beside++; }
+    }
+    taut += run / fly / N;
     // brooks are left out: heights read between nodes sawtooth where a narrow bed runs aslant
     for (const r of geo.rivers) { const [u, d] = climbs(r.trace); up += u; dn += d; }
     geo.rivers.forEach(r => r.bed.forEach((h, k) => { if (k && h > r.bed[k - 1]) bedUp++; }));
@@ -2109,6 +2138,8 @@ console.log("# The land comes first (v60): water, towns and roads stand on it");
   }
   if (road < crow * 0.97 && wade === 0) ok(`roads read the land: they climb ${(100 * road / crow).toFixed(0)}% of what the straight lines between the same towns would, and none wades the sea`);
   else fail(`roads ignore the land: ${(100 * road / crow).toFixed(0)}% of the straight climb, ${wade} through the sea`);
+  if (beside < strung * 0.4 && taut < 1.1) ok(`the grid strings its own line (v62): ${(100 * beside / strung).toFixed(0)}% of it runs beside a road, and it is ${(100 * taut - 100).toFixed(1)}% longer than the crow flies`);
+  else fail(`the grid is back on the roads: ${(100 * beside / strung).toFixed(0)}% beside one, ${taut.toFixed(2)} times the straight line`);
   if (!bedUp && up < dn * 0.12) ok(`water runs downhill: over ${N} worlds' rivers only ${(100 * up / dn).toFixed(1)}% as much rise as fall (heights are read between grid nodes), and no river bed ever climbs`);
   else fail(`water runs uphill: ${(100 * up / dn).toFixed(1)}% as much rise as fall, ${bedUp} beds climb`);
   if (perched < towns * 0.1) ok(`towns choose low ground: only ${perched} of ${towns} sit above most of the country around them`);

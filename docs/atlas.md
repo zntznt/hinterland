@@ -1,7 +1,7 @@
 # The Hinterland Atlas
 
 A calibration sweep of **80 worlds** (default knobs, 24 regions, 10
-epochs, schema v61) measured end-to-end, and the archetypal extremes it
+epochs, schema v62) measured end-to-end, and the archetypal extremes it
 found. Every world below is one click away. The seed and knobs live in
 the URL hash. Every quotation is the world describing itself (the
 chronicle is deterministic: you will find the same words). For HOW to
@@ -226,5 +226,5 @@ Knob extremes for the classroom. Each isolates one mechanism:
 - **The sealed realm** ([openness=0](https://zntznt.github.io/hinterland/#seed=atlas-0&regions=24&ep=10&openness=0)): the quays closed by decree. No sea trade, no port tariffs, and no door for the Dominion. The price is smaller than the safety, and that asymmetry is a finding about what this economy is made of.
 - **Both mercies** ([db=0&gt=0](https://zntznt.github.io/hinterland/#seed=atlas-0&regions=24&ep=10&db=0&gt=0)): no dumping and a universal grid at once. This is the nearest thing this engine has to a just policy regime, run on the same rock as everything above.
 
-*Generated from the calibration sweep (schema v61); regenerate with the
+*Generated from the calibration sweep (schema v62); regenerate with the
 suite's atlas script (node --max-old-space-size=8192 atlas.mjs).*

@@ -266,7 +266,7 @@ column for the same reason: it is empty on every row of an auto-history.
 | `endowment_t0` / `wealth_t0` / `population_t0` | n/a | the founding state, for trajectory maps (`aetherstone_endowment` is the *current*, possibly depleted stock) |
 | `peak_wealth` | 0–100 | high-water mark across the run; `abandonment_index` = 0.7 × (peak − present) + dead-lode bonus |
 | `ore_depleted` | 0/1 | the mine died *during* the run (stock < 15 from a founding ≥ 40) |
-| `boom_bust` | enum | `boom` \| `stable` \| `decline` \| `collapse`: the settlement's trajectory |
+| `boom_bust` | enum | `boom` \| `stable` \| `decline` \| `collapse` \| `abandoned`: the settlement's trajectory |
 | `event_type` | enum | lived history (latest event; full timeline in `hinterland.events`): `refinery_collapse` \| `blight_plague` \| `ore_strike` \| `war` \| `consecration` \| … (data-keys stable) |
 | `event_epoch` / `event_severity` | int / 0–100 | when it struck (−1 = never) and how hard |
 | `won_arc` | enum | **B8** the fate a won rising bought: `flourished` (a throttled town freed and booming) \| `starved` (a propped-up town losing its capital and order). Liberation is a distribution, not a verdict |

@@ -13893,7 +13893,7 @@
         parts.push(`<path transform="translate(0.35,0.35)" d="${deck(-0.6)}" fill="none" stroke="#2f4f66" stroke-width="0.9" opacity="0.45"/><path class="span" d="${deck(0)}" fill="none" stroke="#94805f" stroke-width="0.95"/><path d="${deck(0.05)}" fill="none" stroke="#e6d8b6" stroke-width="0.6"/>`);
       }
 
-      // ---- lines people made: roads by flow, the grid as a ticked line ----
+      // ---- lines people made: roads by flow, the grid as a lit one ----
       const roadInk = inTown ? "#f3e8cc" : atlas ? "#b14a36" : "#5f6a70";
       const cased = [], drawn = [];
       model.roadEdges.forEach(e => {
@@ -14321,7 +14321,7 @@
         name: (r) => r.eventType ? r.eventType.replace(/_/g, " ") : "event", sub: (r) => `event · ${1000 + 25 * (r.eventEpoch || 0)}`, cap: "THE EVENT",
         rows: (r, row) => row("type", `${r.eventType}`) + row("severity", `${r.eventSeverity}`) + row("epoch", `${r.eventEpoch}`) },
       conduit: { get: (i) => model.conduitEdges[i],
-        name: (e) => `grid line ${model.regions[e.a].id}–${model.regions[e.b].id}`, sub: (e) => `conduit · ${e.cls || "branch"} line`, cap: "THE CONDUIT",
+        name: (e) => `lumen line ${model.regions[e.a].id}–${model.regions[e.b].id}`, sub: (e) => `${e.cls || "branch"} line`, cap: "THE LUMEN LINE",
         rows: (e, row) => row("class", `${e.cls || "branch"}`) + row("from", (model.settlements.find(s => s.regionId === model.regions[e.a].id) || { name: model.regions[e.a].placeName }).name) + row("to", (model.settlements.find(s => s.regionId === model.regions[e.b].id) || { name: model.regions[e.b].placeName }).name) },
       road: { get: (i) => model.roadEdges[i],
         name: (e) => `${e.name || "road"} (${e.cls || "track"})`, sub: (e) => `road · traffic ${e.traffic || 0}`, cap: "THE ROAD",

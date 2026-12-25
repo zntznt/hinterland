@@ -1,6 +1,10 @@
 # Hinterland: the design history (newest first)
 
 **Schema history:**
+- **the capital is named first** (render only: no schema change, every fixture
+  byte-identical). On a phone there was no clear ground left for the capital by the time
+  its turn came, so its name was printed across the mountains'. It now chooses before the
+  ranges do, and a range is lettered around it.
 - **water in open country** (render only: no schema change, every fixture byte-identical).
   A stream began with a blunt end, kept one width, and ran straight as a rule across field
   and wood. *Courses.* Brooks now wander as rivers do, with a finer bend that shows up

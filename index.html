@@ -14020,16 +14020,6 @@
           names.push([model.sanctuary.name, model.sanctuary.x, fy(model.sanctuary.y), 6 * u, 12, "minor"]);
         }
       }
-      // a range is lettered on its crest, or alongside where summits and passes hold the crest
-      if (atlas) model.ridges.forEach((R, i) => {
-        if (!(R.name && !R.isSpur || near)) return;
-        const c = ease(R.pts.map(flip));
-        // clear of the coloured frontiers first, over them only if it must; in view before out of it
-        [[seen, frontier], [seen], ...(seen ? [[null, frontier], [null]] : [])].some(([view, shy]) => [5, 20, -12, 30, -22, 42, -34, 56, -48].some(o => along("n-relief", "rdg" + i, `${R.name} ${R.kind}`, c.map((q, k) => {
-          const a = c[Math.max(0, k - 1)], b = c[Math.min(c.length - 1, k + 1)], s = (b[0] < a[0] ? -1 : 1) * o * u / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1);
-          return [q[0] - (b[1] - a[1]) * s, q[1] + (b[0] - a[0]) * s];
-        }), 15, 3.4, 0, late, view, shy)));
-      });
       // beside the town: the works, the aerie, the Dominion's flag
       const works = worksIn(epoch);
       model.regions.filter(r => works.has(r.id)).forEach(reg => {
@@ -14055,6 +14045,28 @@
         row.forEach(([sym, cls, kind], i) => mark(sym, kind, reg.id, t.x + (i - (row.length - 1) / 2) * 14 * u, t.y + (over ? -foot : foot), { cls }));
       });
 
+      const RANK = { metropolis: 0, city: 1, "works-town": 2, "frontier-post": 3 }, SIZE = [21, 16.5, 14, 12.5], CLS = ["cap", "city", "town", "post"];
+      const byRank = towns.slice().sort((a, b) => RANK[a.s.tier] - RANK[b.s.tier] || RP(b.reg) - RP(a.reg));
+      const showVal = !atlas && SHOW_NUMBERS && !LENS.cats; // a category is read from the legend
+      const seatTown = (t) => {
+        const k = RANK[t.s.tier], h = SIZE[k] * u, w = textWidth(t.s.name, SIZE[k], FACE.town) * u * (k < 2 ? 1.1 : 1.04), sit = (r) => seatAt(t.x, t.y, r, w, h, showVal ? 12.5 * u : 0);
+        // the capital is always named: a step further out, or over the clutter if it must
+        const seat = (k < 3 || zc < 1 ? sit(t.r) : null) || (k ? null : sit(t.r * 2) || sit(t.r * 3)); if (seat || k) return seat;
+        const left = t.x > WX / 2, x = t.x + (left ? -1 : 1) * (t.r + h * 0.22), y = t.y + h * 0.12; place.reserve(left ? x - w : x, y - h * 0.8, left ? x : x + w, y + h * 0.25);
+        return { x, y, anchor: left ? "end" : "start" };
+      };
+      // the capital picks its seat before the mountains do: on a small screen there is not room for both
+      const capSeat = new Map(byRank.filter(t => !RANK[t.s.tier]).map(t => [t, seatTown(t)]));
+      // a range is lettered on its crest, or alongside where summits and passes hold the crest
+      if (atlas) model.ridges.forEach((R, i) => {
+        if (!(R.name && !R.isSpur || near)) return;
+        const c = ease(R.pts.map(flip));
+        // clear of the coloured frontiers first, over them only if it must; in view before out of it
+        [[seen, frontier], [seen], ...(seen ? [[null, frontier], [null]] : [])].some(([view, shy]) => [5, 20, -12, 30, -22, 42, -34, 56, -48].some(o => along("n-relief", "rdg" + i, `${R.name} ${R.kind}`, c.map((q, k) => {
+          const a = c[Math.max(0, k - 1)], b = c[Math.min(c.length - 1, k + 1)], s = (b[0] < a[0] ? -1 : 1) * o * u / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1);
+          return [q[0] - (b[1] - a[1]) * s, q[1] + (b[0] - a[0]) * s];
+        }), 15, 3.4, 0, late, view, shy)));
+      });
       // the dots: filled where the grid reaches, hollow where it does not
       towns.forEach(({ s, reg, x, y, r: edge, dot }) => {
         const r = dot || edge;
@@ -14065,16 +14077,9 @@
 
       // ---- names, by importance; a name without clear ground is left off ----
       const textAt = (cls, str, seat, px, extra) => `<text class="${cls}" x="${X(seat.x)}" y="${X(seat.y)}" font-size="${(px * u).toFixed(2)}" text-anchor="${seat.anchor}" stroke-width="${(2.6 * u).toFixed(2)}"${extra || ""}>${esc(str)}</text>`;
-      const RANK = { metropolis: 0, city: 1, "works-town": 2, "frontier-post": 3 }, SIZE = [21, 16.5, 14, 12.5], CLS = ["cap", "city", "town", "post"];
-      const byRank = towns.slice().sort((a, b) => RANK[a.s.tier] - RANK[b.s.tier] || RP(b.reg) - RP(a.reg));
-      const showVal = !atlas && SHOW_NUMBERS && !LENS.cats; // a category is read from the legend
       byRank.forEach(t => {
         const k = RANK[t.s.tier], px = SIZE[k], h = px * u, val = showVal ? String(cellValue(t.reg)) : "", vh = 12.5 * u;
-        const w = textWidth(t.s.name, px, FACE.town) * u * (k < 2 ? 1.1 : 1.04);
-        const sit = (r) => seatAt(t.x, t.y, r, w, h, showVal ? vh : 0);
-        let seat = (k < 3 || zc < 1) ? sit(t.r) : null;
-        // the capital is always named: a step further out, or over the clutter if it must
-        if (!seat && k === 0) seat = sit(t.r * 2) || sit(t.r * 3) || { x: t.x + (t.x > WX / 2 ? -1 : 1) * (t.r + h * 0.22), y: t.y + h * 0.12, anchor: t.x > WX / 2 ? "end" : "start" };
+        const seat = k ? seatTown(t) : capSeat.get(t);
         if (seat) parts.push(textAt("placename n-" + CLS[k], t.s.name, seat, px));
         if (showVal) {
           const v = seat ? { x: seat.x, y: seat.y + vh * 0.98, anchor: seat.anchor }

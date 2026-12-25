@@ -806,6 +806,14 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
     view(); Object.assign(grown, { town: 24, peak: 24 }); const moved2 = view(), fresh2 = shot({ town: 24, peak: 24, works: true, aerie: true, mine: true }); R.fields = null;
     if (moved2.every((v, k) => v === fresh2[k])) ok("a town that grows past its old peak has its works where a fresh map puts them");
     else fail("the works stay where a smaller town had put them");
+    // on a phone the capital has to be named somewhere, and no range is lettered across it
+    const tiny = await gen("#seed=hinterland&regions=24&ep=10&mode=atlas", true), td = tiny.doc; td.getElementById("stage").getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 373, bottom: 234, width: 373, height: 234 });
+    td.getElementById("modeData").click(); td.getElementById("modeAtlas").click();
+    const capital = td.querySelector("#stage svg text.n-cap"), num = (e, k) => +e.getAttribute(k), size = num(capital, "font-size"), cw = 0.5 * size * capital.textContent.length, cx0 = num(capital, "x") - (capital.getAttribute("text-anchor") === "end" ? cw : capital.getAttribute("text-anchor") === "middle" ? cw / 2 : 0), cy1 = num(capital, "y");
+    const ranges = [...td.querySelectorAll("#stage svg text.n-relief")], over = ranges.filter(t => { const zoom = +t.getAttribute("transform").match(/[\d.]+/)[0]; return td.querySelector(t.querySelector("textPath").getAttribute("href")).getAttribute("d").match(/[-\d.]+,[-\d.]+/g).map(q => q.split(",").map(v => v * zoom)).some(([x, y]) => x > cx0 && x < cx0 + cw && y > cy1 - 0.8 * size && y < cy1 + 0.5 * size); });
+    if (size > 40 && ranges.length && !over.length) ok(`on a phone the capital is named clear of the mountains (${capital.textContent}, ${ranges.length} ranges lettered)`);
+    else fail(`names collide on a phone: ${over.map(t => t.textContent).join(", ")} over ${capital.textContent} (${ranges.length} ranges, type ${size})`);
+    tiny.window.close();
     // a town that died stands in the years it lived, and is a ruin only after
     const past = await gen("#seed=p5&regions=24&ep=10&mode=atlas", true), alive = (e) => { const c = past.doc.getElementById("scrub"); c.value = e; c.dispatchEvent(new past.window.Event("input", { bubbles: true })); const q = (k) => past.doc.querySelectorAll("#stage svg " + k).length; return [q(".settle"), q(".deadhold"), q(".refinery")]; };
     // every way of looking at a world with dead towns must have a colour for all of it: in a browser, a missing one stops the page

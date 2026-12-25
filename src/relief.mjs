@@ -422,6 +422,8 @@
       }
       return e;
     }
+    // the same, asked first of the coarse grid, since most ground is nowhere near water
+    const rlBank = (R, F, x, y) => F.bank[(y / R.cell | 0) * R.W + (x / R.cell | 0)] < 7 ? rlEdge(R, x, y) : 9;
     // Where a town carries a street over its water: at the avenues of the old town, and every
     // few streets beyond. Answers [x, y, half length, angle]; a road brings its own bridge.
     function rlBridges(R, sites) {
@@ -631,6 +633,8 @@
         const copse = 0.55 * rlSmooth(0.25, 0.6, noise(x * 0.035 + 70, y * 0.035)) + 0.6 * rlSmooth(0.012, 0.05, F.wide[c] - e);
         let p = high * Math.max(0.97 * wood, 0.03 + copse * (0.35 + 0.65 * co(F.bio[3], x, y)));
         const q = rlField(F, sites, WX0, noise, x, y); if (q) p = q.wild ? 0.1 + 0.3 * p : q.edge < 1.1 ? 0.05 : 0; // saplings where the plough has gone
+        const bank = rlBank(R, F, x, y); // alders and willows follow the water, in dry country most of all
+        if (bank < 3.6) p = bank < 0.45 * g ? 0 : Math.max(p, high * rlSmooth(3.6, 1.6, bank) * rlSmooth(-0.35, 0.35, noise(x * 0.06, y * 0.06 + 20)) * 0.8);
         const b = rlTown(R, F, sites, x, y); if (b) p = b.kind === "park" ? 0.8 : b.kind === "garden" ? 0.3 : b.kind === "gone" ? 0.12 : 0;
         if (yards.some(([P, r]) => Math.abs(x - P.x) < r && Math.abs(y - P.y) < r && Math.hypot(x - P.x, y - P.y) < r)) p = 0;
         if (rlHash(i, j, 23) >= p) continue;
@@ -760,7 +764,8 @@
         const mot = 5 * noise(wv * 0.012, wu * 0.012 + 80) + 3 * noise(wv * 0.05, wu * 0.05 + 80);
         let r = BR[i] + (RL_ROCK[0] - BR[i]) * k + mot, gg = BG[i] + (RL_ROCK[1] - BG[i]) * k + mot, b = BB[i] + (RL_ROCK[2] - BB[i]) * k + mot * 0.6;
         if (T) {
-          const k2 = uAt(c), z = T.crown[c], q = z || U.cover[k2] > 0.9 ? null : rlField(F, sites, WX0, noise, wv, wu);
+          const k2 = uAt(c), z = T.crown[c], built = U.cover[k2] > 0.9, bank = built || !(F.bank[(wu / R.cell | 0) * W + (wv / R.cell | 0)] < 7) ? 9 : rlEdge(R, wv, wu), q = z || built || bank < 1.6 && bank < 1.1 + 0.5 * noise(wv * 0.12, wu * 0.12) ? null : rlField(F, sites, WX0, noise, wv, wu);
+          if (bank < 3) { const a = 0.5 * amt * rlSmooth(3, 0.6, bank) * (1 - rlSmooth(0.4, 0.6, e)); r += (142 - r) * a; gg += (170 - gg) * a; b += (112 - b) * a; } // water meadow
           if (q) {
             const C = q.wild ? RL_FALLOW : RL_CROP[q.crop * RL_CROP.length | 0], hedge = 1 - rlSmooth(0.5 * px, 1.5 * px + 0.15, q.edge), a = (q.wild ? 0.4 : 0.46) * amt, w = (q.wild ? 2 : 5) * amt * Math.sin(q.furrow * 1.5708 / Math.max(px, 0.16)) * (1 - hedge);
             r += (C[0] - r) * a + w; gg += (C[1] - gg) * a + w; b += (C[2] - b) * a + w;

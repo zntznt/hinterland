@@ -57,21 +57,21 @@
     function ctRivers(rivers) {
       const ease = (p) => p.map((q, i) => i && i < p.length - 1 ? [(p[i - 1][0] + 2 * q[0] + p[i + 1][0]) / 4, (p[i - 1][1] + 2 * q[1] + p[i + 1][1]) / 4] : q);
       // the engine's courses step cell to cell: ease the steps out, then let the water
-      // wander again at a river's own scale (two wavelengths, pinned at both ends)
+      // wander again at a river's own scale (three wavelengths, pinned at both ends)
       const wander = (p, i) => {
-        const L = ctLen(p); if (L < 60) return p;
-        const n = Math.ceil(L / 9), a = i * 2.4, q = [];
+        const L = ctLen(p); if (L < 24) return p;
+        const n = Math.ceil(L / 4), a = i * 2.4, q = [];
         const full = []; { let k = 1, s0 = 0; for (let j = 0; j <= n; j++) { const s = L * j / n; let d = Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]);
           while (k < p.length - 1 && s0 + d < s) { s0 += d; k++; d = Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]); }
           const t = d ? Math.min(1, (s - s0) / d) : 0; full.push([p[k - 1][0] + (p[k][0] - p[k - 1][0]) * t, p[k - 1][1] + (p[k][1] - p[k - 1][1]) * t]); } }
         for (let j = 0; j <= n; j++) {
           const u0 = full[Math.max(0, j - 1)], u1 = full[Math.min(n, j + 1)], l = Math.hypot(u1[0] - u0[0], u1[1] - u0[1]) || 1, s = L * j / n;
-          const w = Math.min(1, j / 6, (n - j) / 6) * (2.0 * Math.sin(s / 17 + a + 1.7 * Math.sin(s / 61 + a)) + 1.0 * Math.sin(s / 7.3 + 2 * a));
+          const w = Math.min(1, j / 9, (n - j) / 9) * (2.0 * Math.sin(s / 17 + a + 1.7 * Math.sin(s / 61 + a)) + 1.1 * Math.sin(s / 7.3 + 2 * a + Math.sin(s / 23)) + 0.55 * Math.sin(s / 3.3 + a + 1.3 * Math.sin(s / 11 + a)));
           q.push([full[j][0] - (u1[1] - u0[1]) / l * w, full[j][1] + (u1[0] - u0[0]) / l * w]);
         }
         return q;
       };
-      const out = rivers.map((rv, i) => ctSmooth(wander(ease(ease(ctSmooth(ease(rv.pts), 1, false))), i), 2, false));
+      const out = rivers.map((rv, i) => ctSmooth(wander(ease(ease(ctSmooth(ease(rv.pts), 1, false))), i), 1, false));
       rivers.forEach((rv, i) => {
         const P = rv.into !== undefined && rv.into !== null && out[rv.into]; if (!P || rv.into === i) return;
         const e = out[i][out[i].length - 1]; let b = null, bd = 60;

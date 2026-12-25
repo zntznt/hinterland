@@ -795,6 +795,12 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
     const spans = rlBridges(ford, burg), astray = spans.filter(([x, y, r, a]) => [-1, 1].some(q => rlEdge(ford, x + q * r * Math.cos(a), y + q * r * Math.sin(a)) < 0) || rlEdge(ford, x, y) > 0).length;
     if (high > 5000 && !drowned && spans.length >= 4 && !astray && !rlBridges(ford, [built({ town: 0, stood: 24, peak: 24 })]).length) ok(`a river runs through a town between its quays: ${spans.length} bridges, bank to bank, and nothing built in the water`);
     else fail(`town river: ${drowned} of ${high} built pixels in the water, ${spans.length} bridges, ${astray} not bank to bank`);
+    // out of town the banks are left to grass and trees: the same farmed ground with and without its river
+    const farm = [{ ...vale[0], x: 300, y: 150 }], land = (R2) => shadeRelief(R2, farm, 480, 480, false, { x: 330, y: 95, w: 120, h: 120 }), dryland = buildRelief({ seed: 7, WX: 1600, WY: 1000, seaLevel: 10, grid: { nx: 96, ny: 96, v: g }, seas: [], lakes: [], rivers: [course.map(p => p.slice(0, 2))], dry: [] });
+    ford.fields = null; const [wetland, plough] = [land(ford), land(dryland)], beside = [0, 0], away = [0, 0];
+    for (let k = 0; k < 480 * 480; k++) { const e = rlEdge(ford, 330 + k % 480 / 4, 95 + (k / 480 | 0) / 4), into = e < 0.6 ? beside : e > 8.9 ? away : null; if (into) { into[0]++; into[1] += Math.abs(wetland[k * 4] - plough[k * 4]) > 3; } }
+    if (beside[1] > 0.5 * beside[0] && away[1] < 0.02 * away[0] && beside[0] > 500) ok("a river in the country has its own banks, and the land out of its reach is as it was");
+    else fail(`river banks: ${beside[1]} of ${beside[0]} pixels changed beside the water, ${away[1]} of ${away[0]} away from it`);
     // a longer history can raise a town's peak on the same ground: its works must move out as if it had always been so
     const grown = built({ town: 14, peak: 14, works: true, aerie: true, mine: true }), view = () => { R.fields = null; return shadeRelief(R, [grown], 360, 270, false, VC); };
     view(); Object.assign(grown, { town: 24, peak: 24 }); const moved2 = view(), fresh2 = shot({ town: 24, peak: 24, works: true, aerie: true, mine: true }); R.fields = null;

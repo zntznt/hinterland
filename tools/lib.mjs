@@ -44,6 +44,7 @@ async function gen(hash, keepDom = false) {
       window.URL.createObjectURL = () => "blob:x";
       window.URL.revokeObjectURL = () => {};
       window.HTMLAnchorElement.prototype.click = function () {};
+      window.ResizeObserver = class { constructor(f) { window.resized = f; } observe() {} }; // jsdom lays nothing out: a test calls it by hand
     },
   });
   const doc = dom.window.document;

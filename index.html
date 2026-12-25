@@ -12812,7 +12812,9 @@
       // the sun stands in the north-west: a height throws its shade one step to the
       // south-east at a time, sinking as it goes
       const dark = new Float32Array(N), ray = new Float32Array(N), fall = 1.414 * px;
-      for (let y = 1; y < PH; y++) for (let x = 1; x < PW; x++) { const k = y * PW + x, b = k - PW - 1; ray[k] = Math.max(ray[b], up[b]) - fall; if (ray[k] > up[k] + 0.12) dark[k] = 0.42; }
+      // a town is drawn on past the coast and clipped there: what is out on the water casts nothing, bar quays and ships
+      const casts = (k) => !up[k] || wet[k] || rlAt(R, R.water, x0 + (k % PW) * px, y0 + (k / PW | 0) * px) < 0.5 ? up[k] : 0;
+      for (let y = 1; y < PH; y++) for (let x = 1; x < PW; x++) { const k = y * PW + x, b = k - PW - 1; ray[k] = Math.max(ray[b], casts(b)) - fall; if (ray[k] > up[k] + 0.12) dark[k] = 0.42; }
       // the sky lanes have traffic, the aeries a ship at rest
       const pads = sites.filter(S => S.aerie && S.town);
       for (let i = 0; i < pads.length; i++) for (let j = i + 1; j < pads.length; j++) {

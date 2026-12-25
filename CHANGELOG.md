@@ -1,9 +1,12 @@
 # Hinterland: the design history (newest first)
 
 **Schema history:**
-- **shards, and a colour for the dead** (render only: no schema change, every fixture
+- **shards, true shadows, and a colour for the dead** (render only: no schema change, every fixture
   byte-identical). *Crystal pits.* The seam was square tiles; it is now a vein of leaning
-  sprays, each blade with a lit and a shaded face, glowing on the rock. *Boom and bust.*
+  sprays, each blade with a lit and a shaded face, glowing on the rock. *The waterfront.*
+  A city is drawn on past its coast and clipped there, but the part cut away still threw
+  its shadow, so a ghost quarter lay on the sea. Now only what stands there casts one: the
+  shore's own buildings, quays and ships. *Boom and bust.*
   The lens had no colour for an `abandoned` town, so in a browser the map stopped drawing
   in any world that had one. They are slate, and named in the legend. The suite now asks
   every lens for a colour for every region of such a world.

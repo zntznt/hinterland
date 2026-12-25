@@ -745,13 +745,13 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
       ok(`THE MOUNTAIN IS MASS: ${pk} peaks marked, and a smooth flank erodes into ${turns} spurs and gullies`);
     else fail(`mountains still a line: ${pk} peaks, ${turns} slope breaks along the flank`);
     // a close view is shaded in strips; joined, they must be the picture shaded whole
-    const at = [{ x: 800, y: 560, biome: "moor" }], V = { x: 700, y: 520, w: 120, h: 60 };
+    const at = [{ x: 800, y: 560, biome: "moor", rain: 45, warm: 25 }], V = { x: 700, y: 520, w: 120, h: 60 };
     const whole = shadeRelief(R, at, 120, 60, false, V), halves = [0, 30].flatMap(y => [...shadeRelief(R, at, 120, 30, false, { ...V, y: V.y + y, h: 30 })]);
     let off = 0; for (let k = 0; k < whole.length; k++) off = Math.max(off, Math.abs(whole[k] - halves[k]));
     if (off <= 1 && new Set(whole).size > 40) ok("the close view joins without seams: strips match the whole to the last grey level");
     else fail(`the close view shows its strips: up to ${off} levels apart`);
     // the same with trees and fields on it, which reach across the joins; and only ever close up
-    R.fields = null; const vale = [{ x: 300, y: 150, biome: "forest", till: 1, was: 1 }], bare = [{ ...vale[0], till: 0, was: 0 }], Q = { x: 240, y: 120, w: 120, h: 60 };
+    R.fields = null; const vale = [{ x: 300, y: 150, biome: "forest", rain: 70, warm: 60, till: 1, was: 1 }], bare = [{ ...vale[0], till: 0, was: 0 }], Q = { x: 240, y: 120, w: 120, h: 60 };
     const full = shadeRelief(R, vale, 360, 180, false, Q), cuts = [0, 37, 74, 111, 148].flatMap(y => { const n = Math.min(37, 180 - y); return [...shadeRelief(R, vale, 360, n, false, { ...Q, y: Q.y + y / 3, h: n / 3 })]; });
     const far = shadeRelief(R, vale, 150, 75, false, Q); R.fields = null;
     const wild = shadeRelief(R, bare, 360, 180, false, Q), farWild = shadeRelief(R, bare, 150, 75, false, Q); R.fields = null;
@@ -795,6 +795,11 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
     const spans = rlBridges(ford, burg), astray = spans.filter(([x, y, r, a]) => [-1, 1].some(q => rlEdge(ford, x + q * r * Math.cos(a), y + q * r * Math.sin(a)) < 0) || rlEdge(ford, x, y) > 0).length;
     if (high > 5000 && !drowned && spans.length >= 4 && !astray && !rlBridges(ford, [built({ town: 0, stood: 24, peak: 24 })]).length) ok(`a river runs through a town between its quays: ${spans.length} bridges, bank to bank, and nothing built in the water`);
     else fail(`town river: ${drowned} of ${high} built pixels in the water, ${spans.length} bridges, ${astray} not bank to bank`);
+    let wetTowns = 0; for (const q of [3, 12, 22, 33, 46]) { // and by other rivers, some with hardly a dry spot for the great house
+      const o = -9 + 18 * ((q * 0.618) % 1), t = 20 * Math.sin(q * 2.1), way = [[200, 146 + o - t, 0.8], [400, 158 + o + t, 0.8]], R2 = buildRelief({ seed: q, WX: 1600, WY: 1000, seaLevel: 10, grid: { nx: 96, ny: 96, v: g }, seas: [], lakes: [], rivers: [way.map(p => p.slice(0, 2))], streams: [way], dry: [] }), b2 = runs(growBuilt(R2, runs(growFields(R2, burg)), burg, 270, 120, 240, 240, 0.25));
+      if (b2.up.some((v, k) => v > 0.3 && rlEdge(R2, 270 - b2.M / 4 + k % b2.PW / 4, 120 - b2.M / 4 + (k / b2.PW | 0) / 4) < 0)) wetTowns++;
+    }
+    if (!wetTowns) ok("whatever way its river runs, a town keeps its great house and towers dry"); else fail(`${wetTowns} of 5 towns have something built in the river`);
     // out of town the banks are left to grass and trees: the same farmed ground with and without its river
     const farm = [{ ...vale[0], x: 300, y: 150 }], country = (R2) => shadeRelief(R2, farm, 480, 480, false, { x: 330, y: 95, w: 120, h: 120 }), dryland = buildRelief({ seed: 7, WX: 1600, WY: 1000, seaLevel: 10, grid: { nx: 96, ny: 96, v: g }, seas: [], lakes: [], rivers: [course.map(p => p.slice(0, 2))], dry: [] });
     ford.fields = null; const [wetland, plough] = [country(ford), country(dryland)], beside = [0, 0], away = [0, 0];
@@ -806,6 +811,23 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
     view(); Object.assign(grown, { town: 24, peak: 24 }); const moved2 = view(), fresh2 = shot({ town: 24, peak: 24, works: true, aerie: true, mine: true }); R.fields = null;
     if (moved2.every((v, k) => v === fresh2[k])) ok("a town that grows past its old peak has its works where a fresh map puts them");
     else fail("the works stay where a smaller town had put them");
+    // what grows is settled by the ground, not by which region it falls in: a wood gives way
+    // to desert by degrees, a marsh keeps to its river, and a hill parts the wet from the dry
+    {
+      const swell = Float32Array.from({ length: 97 * 97 }, (_, k) => 26 + 9 * Math.sin((k % 97) * 0.9) * Math.sin((k / 97 | 0) * 0.7));
+      const plain = buildRelief({ seed: 7, WX: 1600, WY: 1000, seaLevel: 10, grid: { nx: 96, ny: 96, v: swell }, seas: [], lakes: [], rivers: [[[200, 300], [600, 300]]], dry: [] });
+      const F = runs(growFields(plain, [{ x: 400, y: 300, biome: "marsh", rain: 72, warm: 60 }, { x: 700, y: 700, biome: "forest", rain: 72, warm: 60 }, { x: 1200, y: 700, biome: "badland", rain: 6, warm: 60 }, { x: 1200, y: 250, biome: "steppe", rain: 47, warm: 60 }]));
+      const wood = (x, y) => F.bio[3][(y / 8 | 0) * F.cw + (x / 8 | 0)], over = (x0, x1, y) => Array.from({ length: (x1 - x0) / 8 }, (_, k) => wood(x0 + 8 * k, y)), avg = (q) => q.reduce((t, v) => t + v, 0) / q.length;
+      let step = 0; for (let y = 600; y < 800; y += 8) over(700, 1200, y).forEach((v, k, q) => { if (k) step = Math.max(step, Math.abs(v - q[k - 1])); });
+      const wet = avg(over(640, 760, 700)), dry = avg(over(1140, 1260, 700)), fen = avg(over(320, 480, 300)), beyond = avg(over(320, 480, 392)), mixed = [200, 230, 260, 290].flatMap(y => over(1120, 1280, y));
+      if (wet > 0.9 && dry < 0.05 && step < 0.5 && fen < 0.35 && beyond > 0.7 && Math.max(...mixed) - Math.min(...mixed) > 0.5) ok(`the ground decides what grows: wood fades into desert (at most ${step.toFixed(2)} a step), a marsh keeps to its river (${fen.toFixed(2)} wooded there, ${beyond.toFixed(2)} beyond), and one region holds both wood and open land`);
+      else fail(`land cover follows the regions: wood ${wet.toFixed(2)}, desert ${dry.toFixed(2)}, step ${step.toFixed(2)}, marsh ${fen.toFixed(2)} by the river and ${beyond.toFixed(2)} beyond, mixed ${Math.min(...mixed).toFixed(2)}-${Math.max(...mixed).toFixed(2)}`);
+      // two straight streams on a level plain: the high ground between them is not a ruled line
+      const level = buildRelief({ seed: 7, WX: 1600, WY: 1000, seaLevel: 10, grid: { nx: 96, ny: 96, v: new Float32Array(97 * 97).fill(60) }, seas: [], lakes: [], rivers: [[[400, 300], [400, 700]], [[480, 300], [480, 700]]], dry: [] });
+      const tops = Array.from({ length: 60 }, (_, k) => { let b = 0, m = 0; for (let x = 206; x < 236; x++) { const v = level.h[(180 + 2 * k) * level.W + x]; if (v > b) { b = v; m = x; } } return m; }), stray = Math.max(...tops) - Math.min(...tops);
+      if (stray >= 4) ok(`the divide between two streams wanders (${stray} cells), where it used to be a ruled crease`);
+      else fail(`the divide between two streams is a ruled line: it strays ${stray} cells`);
+    }
     // on a phone the capital has to be named somewhere, and no range is lettered across it
     const tiny = await gen("#seed=hinterland&regions=24&ep=10&mode=atlas", true), td = tiny.doc; td.getElementById("stage").getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 373, bottom: 234, width: 373, height: 234 });
     td.getElementById("modeData").click(); td.getElementById("modeAtlas").click();

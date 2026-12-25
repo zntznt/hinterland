@@ -12550,7 +12550,8 @@
       const cub = (a, b, c, d, t) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
       const G = (x, y) => g[Math.max(0, Math.min(ny, y)) * (nx + 1) + Math.max(0, Math.min(nx, x))];
       for (let y = 0; y < H; y++) { if (y % 40 === 0) yield; for (let x = 0; x < W; x++) {
-        const u = (x + 0.5) / W * nx, v = (1 - (y + 0.5) / H) * ny, x0 = Math.floor(u), y0 = Math.floor(v), fx = u - x0, fy0 = v - y0;
+        // read a little aside of the true spot, or a crest lying along the grid is drawn with a ruler
+        const u = (x + 0.5) / W * nx + 0.55 * noise(x * 0.045 + 21, y * 0.045) + 0.25 * noise(x * 0.11 + 21, y * 0.11), v = (1 - (y + 0.5) / H) * ny + 0.55 * noise(x * 0.045, y * 0.045 + 21) + 0.25 * noise(x * 0.11, y * 0.11 + 21), x0 = Math.floor(u), y0 = Math.floor(v), fx = u - x0, fy0 = v - y0;
         const row = (j) => cub(G(x0 - 1, j), G(x0, j), G(x0 + 1, j), G(x0 + 2, j), fx);
         let e = Math.max(0, cub(row(y0 - 1), row(y0), row(y0 + 1), row(y0 + 2), fy0) - src.seaLevel) / span;
         e = 0.10 * e + 0.95 * Math.pow(e, 1.9);     // plains lie flat, the high ground stands up
@@ -12581,11 +12582,18 @@
       yield;
       if (beds.length) {
         const D = rlDistance(isBed, W, H); yield;
+        // the high ground between two streams lies halfway, and halfway is a ruled line: so ask a
+        // little aside, the further from a stream the more, and ease the cut where two of them meet
+        const cut = new Float32Array(N);
         for (let i = 0; i < N; i++) {
+          if (i % 1e5 === 0) yield;
           if (water[i] || D.near[i] < 0) continue;
-          const b = bed[D.near[i]], w = 20 + 26 * Math.min(1, h[i] * 1.6);
-          h[i] = D.d[i] === 0 ? b : Math.min(h[i], b + (h[i] - b) * rlSmooth(0, w, D.d[i]) + 0.002);
+          const x = i % W, y = i / W | 0, off = Math.min(9, 0.45 * D.d[i]), k = Math.max(0, Math.min(H - 1, Math.round(y + off * noise(x * 0.06, y * 0.06 + 50)))) * W + Math.max(0, Math.min(W - 1, Math.round(x + off * noise(x * 0.06 + 50, y * 0.06))));
+          const b = bed[D.near[k]], w = 20 + 26 * Math.min(1, h[i] * 1.6);
+          cut[i] = D.d[i] === 0 ? h[i] - b : Math.max(0, h[i] - b - (h[i] - b) * rlSmooth(0, w, D.d[k]) - 0.002);
         }
+        const eased = rlBlur(cut.slice(), W, H, 4);
+        for (let i = 0; i < N; i++) if (!water[i] && D.near[i] >= 0) h[i] -= cut[i] + (Math.min(eased[i], h[i] * 0.9) - cut[i]) * rlSmooth(3, 14, D.d[i]);
       }
       const busy = isBed.slice(); // 1 a river, 2 a road
       for (const rd of src.roads || []) for (let k = 0; k + 1 < rd.length; k++) for (let q = 0, st = Math.ceil(Math.hypot(rd[k + 1][0] - rd[k][0], rd[k + 1][1] - rd[k][1]) / RL_CELL) + 1; q <= st; q++) {
@@ -12791,10 +12799,10 @@
         const S = sites[j]; if (!touches(S, 0.72 * (S.peak || 0) + 125)) continue; yield;
         const lay = F.lay[j], core = rlCore(S), polar = (r, a) => [S.x + r * Math.cos(lay + a), S.y + r * Math.sin(lay + a)];
         if (S.town) { // the great house on the square, and the wall with its gates
-          if (S.peak >= 9) { const g = core ? 2.1 : 1.1, turn = [0, 1, -1, 2, -2, 3, -3, 4].map(q => polar(2 + g, 0.39 + q * 0.785)), [X, Y] = turn.find(([x, y]) => rlEdge(R, x, y) > 1.6 * g) || turn[0]; disc(X, Y, g * 1.5, (k) => put(k, [240, 230, 206], 1, 0.5)); dome(X, Y, g, RL_DOME[1], 0.8);
-            for (let t = 0; t < 4; t++) { const a = lay + 0.39 + 0.785 + t * 1.571; dome(X + 1.4 * g * Math.cos(a), Y + 1.4 * g * Math.sin(a), 0.4, RL_DOME[0], 2.8); } }
+          if (S.peak >= 9) { const g = core ? 2.1 : 1.1, turn = [0, 1, -1, 2, -2, 3, -3, 4].map(q => polar(2 + g, 0.39 + q * 0.785)), [X, Y] = turn.find(([x, y]) => rlEdge(R, x, y) > 1.4 * g + 0.9) || turn.reduce((p, q) => rlEdge(R, ...q) > rlEdge(R, ...p) ? q : p); /* or the driest there is */ disc(X, Y, g * 1.5, (k) => put(k, [240, 230, 206], 1, 0.5)); dome(X, Y, g, RL_DOME[1], 0.8);
+            for (let t = 0; t < 4; t++) { const a = lay + 0.39 + 0.785 + t * 1.571; const p = [X + 1.4 * g * Math.cos(a), Y + 1.4 * g * Math.sin(a)]; if (rlEdge(R, ...p) > 0.9) dome(...p, 0.4, RL_DOME[0], 2.8); } }
           if (core) { box(S.x, S.y, core + 1, (k, x, y) => { const r = Math.hypot(x - S.x, y - S.y), a = ((Math.atan2(y - S.y, x - S.x) - lay) / RL_TAU + 2) % 1 * RL_AVES, gate = Math.abs(a - Math.round(a)) * RL_TAU * r / RL_AVES; if (Math.abs(r - core) < 0.42 && gate > 0.6 && rlEdge(R, x, y) > 0.5) put(k, [204, 184, 148], 1, 1.7); });
-            for (let t = 0; t < RL_AVES; t++) for (const o of [-1, 1]) { const [X, Y] = polar(core, t * RL_TAU / RL_AVES + o * 1.1 / core); if (rlEdge(R, X, Y) > 0.7) dome(X, Y, 0.62, RL_DOME[3], 1.4); } }
+            for (let t = 0; t < RL_AVES; t++) for (const o of [-1, 1]) { const [X, Y] = polar(core, t * RL_TAU / RL_AVES + o * 1.1 / core); if (rlEdge(R, X, Y) > 1.1) dome(X, Y, 0.62, RL_DOME[3], 1.4); } }
         }
         if (S.port && S.town >= 6 && F.shore[j]) { // quays, sheds behind them, and ships alongside
           const { x: hx, y: hy, dx, dy } = F.shore[j], n = Math.min(4, 1 + Math.floor(S.town / 9));
@@ -12911,16 +12919,26 @@
       const near = R.h.slice(); rlBlur(near, W, H, 2); yield; // the fall line, for the fine gullies
       const gx = new Float32Array(W * H), gy = new Float32Array(W * H);
       for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; gx[i] = (near[i + 1] - near[i - 1]) * 31; gy[i] = (near[i + W] - near[i - W]) * 31; }
-      // climate, melted across the cell borders so no polygon shows through
-      const cw = 200, ch = 125, bio = [0, 1, 2, 3].map(() => new Float32Array(cw * ch));
-      for (let y = 0; y < ch; y++) { if (y % 40 === 0) yield; for (let x = 0; x < cw; x++) {
-        const wx = (x + 0.5) * WX0 / cw + 55 * noise(x * 0.06, y * 0.06 + 30), wy = (y + 0.5) * WX0 / cw + 55 * noise(x * 0.06 + 30, y * 0.06);
-        let b = null, bd = Infinity;
-        for (const s of sites) { const d = (s.x - wx) ** 2 + (s.y - wy) ** 2; if (d < bd) { bd = d; b = s; } }
-        const c = RL_LAND[b ? b.biome : "steppe"] || RL_LAND.steppe, i = y * cw + x;
-        bio[0][i] = c[0]; bio[1][i] = c[1]; bio[2][i] = c[2]; bio[3][i] = b && b.biome === "forest" ? 1 : 0;
+      const far = (v) => { const D = rlDistance(Uint8Array.from(R.busy, b => b === v ? 1 : 0), W, H); D.d = D.d.map(q => Math.min(q * R.cell, 400)); return D; };
+      const Rd = far(2), Bk = far(1); yield;
+      // What grows where. The engine tells a region's land by its rain, warmth and height; here
+      // the same rules are asked of the ground itself, with those readings eased from one region
+      // to the next. So woods climb the wet side of a hill and thin on the dry one, marsh lies
+      // along its river, and nothing stops at a border.
+      const cw = 200, ch = 125, bio = [0, 1, 2, 3].map(() => new Float32Array(cw * ch)), mix = (c, to, a) => { for (let k = 0; k < 3; k++) c[k] += (to[k] - c[k]) * a; };
+      for (let y = 0; y < ch; y++) { if (y % 20 === 0) yield; for (let x = 0; x < cw; x++) {
+        const wx = (x + 0.5) * WX0 / cw, wy = (y + 0.5) * WX0 / cw, qx = wx + 40 * noise(x * 0.06, y * 0.06 + 30), qy = wy + 40 * noise(x * 0.06 + 30, y * 0.06);
+        let rain = 0, warm = 0, fen = 0, crag = 0, all = 0;
+        for (const s of sites) { const w = ((s.x - qx) ** 2 + (s.y - qy) ** 2 + 400) ** -1.75; all += w; rain += w * s.rain; warm += w * s.warm; if (s.biome === "marsh") fen += w; else if (s.biome === "alpine") crag += w; }
+        rain /= all; warm /= all; fen /= all; crag /= all;
+        const c = Math.min(H - 1, wy / R.cell | 0) * W + (wx / R.cell | 0), i = y * cw + x, lie = wide[c] - R.h[c]; // above 0 in a hollow, below on a rise
+        const wet = rain + 12 * rlSmooth(0, 0.05, lie) - 12 * rlSmooth(0, 0.05, -lie) + 9 * Math.max(-1, Math.min(1, 2 * gy[c])) + 11 * noise(wx * 0.018, wy * 0.018 + 40) + 7 * noise(wx * 0.05 + 40, wy * 0.05); // north slopes keep their damp
+        const marsh = rlSmooth(0.2, 0.5, fen) * (1 - rlSmooth(12, 46, Bk.d[c] + 16 * noise(wx * 0.03, wy * 0.03 + 9))) * (1 - rlSmooth(0.1, 0.4, Math.hypot(gx[c], gy[c])));
+        const wood = rlSmooth(45, 56, wet) * rlSmooth(27, 37, warm) * (1 - 0.92 * marsh), t = [...RL_LAND.badland];
+        mix(t, RL_LAND.steppe, rlSmooth(8, 32, wet)); mix(t, RL_LAND.grassland, rlSmooth(34, 48, wet)); mix(t, RL_LAND.moor, 1 - rlSmooth(27, 37, warm)); mix(t, RL_LAND.alpine, rlSmooth(0.3, 0.7, crag)); mix(t, RL_LAND.marsh, marsh); mix(t, RL_LAND.forest, wood);
+        bio[0][i] = t[0]; bio[1][i] = t[1]; bio[2][i] = t[2]; bio[3][i] = wood;
       } }
-      bio.forEach(f => rlBlur(f, cw, ch, 4));
+      bio.forEach(f => rlBlur(f, cw, ch, 1));
       yield;
       const dry = Uint8Array.from(R.water, v => v ? 0 : 1);
       const D = rlDistance(dry, W, H).d; for (let i = 0; i < D.length; i++) D[i] = Math.min(D[i], 400);
@@ -12929,16 +12947,15 @@
       const farm = new Float32Array(cw * ch), lord = new Int16Array(cw * ch).fill(-1), k = WX0 / cw;
       for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
         const wx = (x + 0.5) * k, wy = (y + 0.5) * k, i = y * cw + x, c = Math.min(H - 1, wy / R.cell | 0) * W + (wx / R.cell | 0); let bd = 125, next = 1e9;
-        sites.forEach((s, j) => { const d = Math.hypot(s.x - wx, s.y - wy); if (d < bd) { next = bd; bd = d; lord[i] = j; } else if (d < next) next = d; });
-        if (lord[i] >= 0 && !R.water[c]) farm[i] = rlSmooth(8, 44, next - bd) * (1 - rlSmooth(45, 118, bd + 30 * noise(wx * 0.03, wy * 0.03 + 60))) * (1 - rlSmooth(0.22, 0.42, R.h[c])) * (1 - rlSmooth(0.25, 0.6, Math.hypot(gx[c], gy[c]))) * (1 - (1 - (RL_TILTH[sites[lord[i]].biome] || 0.5)) * rlSmooth(5, 60, bd)); // poor country is still dunged and dug at the door
+        const ox = wx + 22 * noise(wx * 0.022, wy * 0.022 + 12), oy = wy + 22 * noise(wx * 0.022 + 12, wy * 0.022); // no parish has a ruled edge
+        sites.forEach((s, j) => { const d = Math.hypot(s.x - ox, s.y - oy); if (d < bd) { next = bd; bd = d; lord[i] = j; } else if (d < next) next = d; });
+        if (lord[i] >= 0 && !R.water[c]) farm[i] = rlSmooth(2, 16, next - bd) * (1 - rlSmooth(45, 118, bd + 30 * noise(wx * 0.03, wy * 0.03 + 60))) * (1 - rlSmooth(0.22, 0.42, R.h[c])) * (1 - rlSmooth(0.25, 0.6, Math.hypot(gx[c], gy[c]))) * (1 - (1 - (RL_TILTH[sites[lord[i]].biome] || 0.5)) * rlSmooth(5, 60, bd)); // poor country is still dunged and dug at the door
       }
       rlBlur(farm, cw, ch, 1);
       const lay = sites.map(s => { const c = Math.max(0, Math.min(H - 1, s.y / R.cell | 0)) * W + Math.max(0, Math.min(W - 1, s.x / R.cell | 0)); return Math.atan2(gx[c], -gy[c]) || 0.4; }); // along the slope
       yield;
       // where a town can spread (see `Cities`): cheap along roads and on the level, dear on
       // slopes; its villages join as it grows, each on a road of its own
-      const far = (v) => { const D = rlDistance(Uint8Array.from(R.busy, b => b === v ? 1 : 0), W, H); D.d = D.d.map(q => Math.min(q * R.cell, 400)); return D; };
-      const Rd = far(2), Bk = far(1); yield;
       const eff = new Float32Array(W * H).fill(1e4), who = new Int16Array(W * H).fill(-1), RC = R.cell;
       const spread = (j, X, Y, r, cost) => { for (let y = Math.max(0, (Y - r) / RC | 0); y <= Math.min(H - 1, (Y + r) / RC); y++) for (let x = Math.max(0, (X - r) / RC | 0); x <= Math.min(W - 1, (X + r) / RC); x++) { const c = y * W + x, wx = (x + 0.5) * RC, wy = (y + 0.5) * RC, v = cost(Math.hypot(wx - X, wy - Y), c, wx, wy); if (v < eff[c]) { eff[c] = v; who[c] = j; } } };
       for (let j = 0; j < sites.length; j++) { const S = sites[j]; yield;
@@ -13577,7 +13594,7 @@
         return { pts, area: b.area };
       });
       return waterPaths({ geo, R: null, roads: new Map(), borders, cellD: borders.rings.map(rg => ctCurve(rg, true)),
-        sites: m.regions.map(r => ({ x: r.c[0], y: WY - r.c[1], biome: r.biome })),
+        sites: m.regions.map(r => ({ x: r.c[0], y: WY - r.c[1], biome: r.biome, rain: r.rainfall, warm: r.temperature })),
         rivers, brooks,
         seas: shapes(m.seaShapes), lakes: shapes(m.lakeShapes) });
     }

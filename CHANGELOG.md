@@ -1,6 +1,14 @@
 # Hinterland: the design history (newest first)
 
 **Schema history:**
+- **the ground decides what grows** (render only: no schema change, every fixture
+  byte-identical). *Woods and marsh.* Each region wore one cover to its border: trees to
+  the line, then bare fen. The engine's rules for rain, warmth and height are now asked of
+  every spot, eased from region to region, so woods keep to hollows and north slopes and
+  thin toward the desert, and marsh lies along its river. *Fields.* An empty strip ran
+  between every two parishes, which drew the borders; they now meet, on a wandering edge.
+  *Hills.* Halfway between two streams their valleys met in a dead straight crease, and a
+  crest on the height grid was ruled along it. Divides and crests now wander.
 - **the capital is named first** (render only: no schema change, every fixture
   byte-identical). On a phone there was no clear ground left for the capital by the time
   its turn came, so its name was printed across the mountains'. It now chooses before the

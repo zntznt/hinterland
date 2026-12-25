@@ -357,7 +357,7 @@ const d3 = globalThis.d3;
         return { pts, area: b.area };
       });
       return waterPaths({ geo, R: null, roads: new Map(), borders, cellD: borders.rings.map(rg => ctCurve(rg, true)),
-        sites: m.regions.map(r => ({ x: r.c[0], y: WY - r.c[1], biome: r.biome })),
+        sites: m.regions.map(r => ({ x: r.c[0], y: WY - r.c[1], biome: r.biome, rain: r.rainfall, warm: r.temperature })),
         rivers, brooks,
         seas: shapes(m.seaShapes), lakes: shapes(m.lakeShapes) });
     }

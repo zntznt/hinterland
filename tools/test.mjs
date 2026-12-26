@@ -13,8 +13,8 @@ import * as d3d from "d3-delaunay";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildRelief, growBuilt, growFields, growRelief, rlBridges, rlEdge, shadeRelief, shadeSea } from '../src/relief.mjs';
-import { ctBorders, ctCurve, ctPlacer } from '../src/carto.mjs';
+import { buildRelief, growBorders, growBuilt, growFields, growRelief, rlBridges, rlEdge, shadeRelief, shadeSea } from '../src/relief.mjs';
+import { ctBorders, ctCurve, ctPlacer, ctRings, ctRivers } from '../src/carto.mjs';
 
 const pool = createPool();
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
@@ -2189,6 +2189,27 @@ console.log("# Territory (v59): the land draws the borders");
   else fail(`borders ignore the crests: only ${Math.round(100 * near / crest)}%`);
   if (specks / N < 12) ok(`the coast is a coast, not static: ${(specks / N).toFixed(1)} specks of island per world (24 before v59)`);
   else fail(`the coast has gone to crumbs: ${(specks / N).toFixed(1)} specks per world`);
+}
+
+console.log("# Borders as drawn: along the water and the crests, never across each other");
+{
+  const run = (g) => { let r; do r = g.next(); while (!r.done); return r.value; }, eng = await setupEngine(), flat = (p) => [p[0], 1000 - p[1]];
+  let crossed = 0, astray = 0, before = 0, after = 0, all0 = 0, all1 = 0, moved = 0; const N = 4;
+  for (let i = 0; i < N; i++) {
+    const S = eng.parseHash(`#seed=bord-${i}&regions=${[24, 40, 60, 24][i]}`), regions = eng.buildTopology(S), geo = eng.buildGeology(regions, S), m = eng.applyAttributes(regions, S, geo);
+    const B = ctBorders(m.regions.map(r => r.ring.map(flat)), 1600, 1000), kept = JSON.stringify(B.edges), sites = m.regions.map(r => ({ x: r.c[0], y: 1000 - r.c[1], biome: r.biome, rain: r.rainfall, warm: r.temperature })), shapes = (q) => (q || []).map(s => [s.outer, ...s.holes].map(rg => rg.map(flat)));
+    const rivers = ctRivers(geo.rivers.map(rv => ({ pts: (rv.trace || []).map(flat) }))), brooks = ctRivers(geo.brooks.map(b => ({ pts: b.pts.map(flat) })));
+    const R = buildRelief({ seed: i + 1, WX: 1600, WY: 1000, seaLevel: geo.seaLevel, grid: geo.reliefGrid, seas: shapes(geo.seaShapes), lakes: shapes(geo.lakeShapes), rivers, brooks, streams: [...rivers, ...brooks].map(p => p.map(q => [...q, 0.5])), dry: sites.map(s => [s.x, s.y]) });
+    const G = run(growBorders(R, sites, B)); if (JSON.stringify(B.edges) !== kept) moved++; // the model's own outlines are only read
+    ctRings(G.walks).forEach((rg, j) => { if (!pointInRing(sites[j].x, sites[j].y, [...rg.flat(), rg[0][0]])) astray++; });
+    const side = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]), inner = G.edges.filter(e => !e.rim);
+    inner.forEach((e, j) => { for (let k = 0; k < j; k++) { const Q = inner[k].pts; if (e.pts.slice(1).some((b, x) => Q.slice(1).some((d, y) => { const a = e.pts[x], c = Q[y]; return side(a, b, c) * side(a, b, d) < -1e-6 && side(c, d, a) * side(c, d, b) < -1e-6; }))) crossed++; } });
+    const wet = (E) => { let n = 0, on = 0; for (const e of E) if (!e.rim) for (let k = 1; k < e.pts.length; k++) { const [a, b] = [e.pts[k - 1], e.pts[k]], q = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4); for (let t = 0; t < q; t++) { n++; if (rlEdge(R, a[0] + (b[0] - a[0]) * t / q, a[1] + (b[1] - a[1]) * t / q) < 2) on++; } } return [on, n]; };
+    const [a, b] = wet(B.edges), [c, d] = wet(G.edges); before += a; all0 += b; after += c; all1 += d;
+  }
+  const was = Math.round(100 * before / all0), now = Math.round(100 * after / all1);
+  if (!crossed && !astray && !moved && now >= 2 * was) ok(`borders are drawn along the land: ${now}% of them on a river or brook (${was}% as reckoned), none across another, every town inside its own, and the model's outlines untouched`);
+  else fail(`borders as drawn: ${crossed} crossings, ${astray} towns cut off, ${moved} worlds' own outlines changed, ${now}% on water against ${was}%`);
 }
 
 console.log("# The land comes first (v60): water, towns and roads stand on it");

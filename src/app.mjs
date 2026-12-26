@@ -17,8 +17,8 @@ import {
   composeVerdict,
   parseHash,
 } from './engine/engine.mjs';
-import { growRelief, growFields, shadeRelief, shadeSea, rlContour, rlArea, rlPlant, rlBridges, growBuilt } from './relief.mjs';
-import { ctCurve, ctD, ctSmooth, ctBorders, ctRivers, ctPlacer, ctSymbol } from './carto.mjs';
+import { growRelief, growFields, growBorders, shadeRelief, shadeSea, rlContour, rlArea, rlPlant, rlBridges, growBuilt } from './relief.mjs';
+import { ctCurve, ctD, ctSmooth, ctBorders, ctRings, ctRivers, ctPlacer, ctSymbol } from './carto.mjs';
 
 const d3 = globalThis.d3;
 
@@ -356,7 +356,7 @@ const d3 = globalThis.d3;
         if (q && bd > 0.5) pts.push(q);
         return { pts, area: b.area };
       });
-      return waterPaths({ geo, R: null, roads: new Map(), borders, cellD: borders.rings.map(rg => ctCurve(rg, true)),
+      return waterPaths({ geo, R: null, roads: new Map(), borders, cellD: ctRings(borders.walks).map(rg => ctCurve(rg, true)),
         sites: m.regions.map(r => ({ x: r.c[0], y: WY - r.c[1], biome: r.biome, rain: r.rainfall, warm: r.temperature })),
         rivers, brooks,
         seas: shapes(m.seaShapes), lakes: shapes(m.lakeShapes) });
@@ -367,6 +367,7 @@ const d3 = globalThis.d3;
         seas: plain.seas, lakes: plain.lakes, rivers: plain.rivers, brooks: plain.brooks.map(b => b.pts), streams: [...plain.rivers.map((p, i) => p.map((q, k) => [...q, 0.35 * riverHalf(m.rivers[i].flow, k / (p.length - 1 || 1))])), ...plain.brooks.map(b => b.pts.map((q, k) => [...q, 0.35 * brookHalf(b.area, k / (b.pts.length - 1 || 1))]))], dry: plain.sites.map(s => [s.x, s.y]), roads: m.roadEdges.map(e => routeOf(e.a, e.b)), wind: [Math.cos(m.windDeg * Math.PI / 180), -Math.sin(m.windDeg * Math.PI / 180)] });
       const c = waterPaths({ ...plain, R, roads: new Map(), seas: R.sea.length ? [R.sea.map(rg => ctSmooth(rg, 1, true))] : [], lakes: R.lakes.map(rg => [ctSmooth(rg, 1, true)]) });
       yield* growFields(R, c.sites);
+      c.borders = yield* growBorders(R, c.sites, c.borders); c.cellD = ctRings(c.borders.walks).map(rg => ctCurve(rg, true));
       c.whole = yield* shadeTile(c, { x: 0, y: 0, w: WX, h: WY }, mapMode === "atlas" ? "land" : "grey", RELIEF_W, RELIEF_H);
       return c;
     }

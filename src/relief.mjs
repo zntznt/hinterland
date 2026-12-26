@@ -718,6 +718,70 @@
       return R.fields = { eff, who, road: Rd.d, bank: Bk.d, shore, farm, lord, lay, wide, gx, gy, cw, ch, bio, off: rlBlur(D, W, H, 1) };
     }
 
+    // The borders as people would have settled them: each finds the easiest way between its
+    // own two ends, along a river or a crest where one runs near, and round towns. Drawing
+    // only: the regions the model reckons with, and exports, keep their outlines. Each keeps
+    // to the ground nearer its own line than any other's; where two still touch, or a town
+    // would be cut off, those go back to their old lines and the rest are drawn again.
+    function* growBorders(R, sites, B) {
+      const { W, H, cell: RC, noise } = R, F = rlFields(R, sites), N = W * H, REACH = 17, E = B.edges, key = (p) => p[0].toFixed(1) + "," + p[1].toFixed(1);
+      const cellOf = (p) => Math.max(0, Math.min(H - 1, p[1] / RC | 0)) * W + Math.max(0, Math.min(W - 1, p[0] / RC | 0)), rim = (p, m) => p[0] < m || p[1] < m || p[0] > W * RC - m || p[1] > H * RC - m;
+      const lures = new Float32Array(N), lure = (c) => { if (lures[c]) return lures[c]; // how hard a border is to hold on this ground
+        const x = (c % W + 0.5) * RC, y = ((c / W | 0) + 0.5) * RC; let v = R.busy[c] === 1 ? 0.16 : Math.max(0.16, 1 + 0.4 * noise(x * 0.05 + 60, y * 0.05) + 0.3 * noise(x * 0.17, y * 0.17 + 60) - 0.8 * rlSmooth(0.004, 0.035, R.h[c] - F.wide[c]));
+        for (const s of sites) { const d = Math.hypot(s.x - x, s.y - y); if (d < 26) v += 5 * (1 - d / 26); }
+        return lures[c] = v; };
+      const dist = new Float32Array(N).fill(Infinity), from = new Int32Array(N), keepNode = new Set(), fork = new Map(), keepEdge = new Set(E.filter(e => e.rim || e.regions.length !== 2 || Math.hypot(e.pts[0][0] - e.pts[e.pts.length - 1][0], e.pts[0][1] - e.pts[e.pts.length - 1][1]) < 12));
+      const ends = (e) => [e.pts[0], e.pts[e.pts.length - 1]], hold = (e) => { keepEdge.add(e); for (const p of ends(e)) { keepNode.add(key(p)); fork.delete(key(p)); } }; keepEdge.forEach(hold);
+      const nailed = new Set([...keepEdge].flatMap(ends).map(key)), moved = (e) => ends(e).some(p => fork.has(key(p)));
+      for (let round = 0; round < 8; round++) {
+        // where three borders meet, they meet at the easiest spot close by: a confluence, a summit
+        const spot = new Map(), meet = (p) => { const k = key(p); if (fork.has(k)) return fork.get(k); if (keepNode.has(k) || rim(p, 0.6)) return p; if (!spot.has(k)) { let b = p, bv = lure(cellOf(p)); for (let y = -16; y <= 16; y += RC) for (let x = -16; x <= 16; x += RC) { const q = [p[0] + x, p[1] + y], d = Math.hypot(x, y) / 16; if (d > 1 || rim(q, 4)) continue; const v = lure(cellOf(q)) + 0.5 * d; if (v < bv) { bv = v; b = q; } } spot.set(k, b); } return spot.get(k); };
+        const old = E.map(e => e.pts.map((p, i) => i && i < e.pts.length - 1 ? p : meet(p))), on = new Uint8Array(N), own = new Int16Array(N).fill(-1);
+        old.forEach((pts, j) => { for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / RC * 1.5) + 1; for (let q = 0; q <= n; q++) { const c = cellOf([a[0] + (b[0] - a[0]) * q / n, a[1] + (b[1] - a[1]) * q / n]); if (own[c] < 0) own[c] = j; on[c] = 1; } } });
+        const D = rlDistance(on, W, H), bent = []; yield;
+        for (let j = 0; j < E.length; j++) {
+          bent.push(old[j]); if (keepEdge.has(E[j])) continue; if (j % 6 === 0) yield;
+          const a = old[j][0], b = old[j][old[j].length - 1], s = cellOf(a), t = cellOf(b), near = (c, q) => Math.abs(c % W - q % W) < 3 && Math.abs((c / W | 0) - (q / W | 0)) < 3, seen = [s], heap = [[s]]; dist[s] = 0; from[s] = -1; // a queue in steps of cost
+          out: for (let k = 0; k < heap.length; k++) for (const c of heap[k] || []) {
+            if (dist[c] < k * 0.25 - 1e-6) continue; if (c === t) break out;
+            for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+              const x = c % W + dx, y = (c / W | 0) + dy, q = y * W + x; if (!dx && !dy || x < 0 || y < 0 || x >= W || y >= H) continue;
+              if (!(D.d[q] < REACH && own[D.near[q]] === j || near(q, s) || near(q, t))) continue;
+              const far = D.d[q] / REACH, v = dist[c] + (lure(q) + 0.6 * far * far * far * far) * (dx && dy ? 1.414 : 1); if (v < dist[q] - 1e-6) { if (dist[q] === Infinity) seen.push(q); dist[q] = v; from[q] = c; const m = Math.max(k, v / 0.25 | 0); (heap[m] = heap[m] || []).push(q); }
+            }
+          }
+          let line = []; if (dist[t] < Infinity) for (let c = t; c >= 0; c = from[c]) line.push([(c % W + 0.5) * RC, ((c / W | 0) + 0.5) * RC]);
+          for (const c of seen) dist[c] = Infinity;
+          if (line.length < 4) continue;
+          line.reverse(); line[0] = a; line[line.length - 1] = b;
+          for (let r = 0; r < 14; r++) line = line.map((p, i) => i && i < line.length - 1 ? [(line[i - 1][0] + 2 * p[0] + line[i + 1][0]) / 4, (line[i - 1][1] + 2 * p[1] + line[i + 1][1]) / 4] : p);
+          let last = 0; // points close together on water, which bends, and sparse on land: every one is drawn again each year
+          bent[j] = line.filter((p, i) => { if (!i || i === line.length - 1) return true; if (i - last < (R.busy[cellOf(p)] === 1 ? 3 : 6) || i > line.length - 4) return false; last = i; return true; }).map((p, i, all) => {
+            if (!i || i === all.length - 1) return p; const sway = Math.min(4, 2 * i, 2 * (all.length - 1 - i));
+            let q = [p[0] + sway * noise(p[0] * 0.07, p[1] * 0.07 + 90), p[1] + sway * noise(p[0] * 0.07 + 90, p[1] * 0.07)], bd = 5; // in midstream where it follows water
+            for (const [m, n] of rlBeds(R).get(Math.floor(p[1] / RL_BIN) * 4096 + Math.floor(p[0] / RL_BIN)) || []) { const dx = n[0] - m[0], dy = n[1] - m[1], f = Math.max(0, Math.min(1, ((p[0] - m[0]) * dx + (p[1] - m[1]) * dy) / (dx * dx + dy * dy || 1))), z = [m[0] + f * dx, m[1] + f * dy], d = Math.hypot(z[0] - p[0], z[1] - p[1]); if (d < bd) { bd = d; q = z; } }
+            return q; });
+        }
+        yield;
+        const bad = new Set(), swap = new Map(E.map((e, j) => [e, { ...e, pts: bent[j] }]));
+        const out = (P) => { let d = 22; for (let i = 1; i < P.length; i++) { const l = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); if (d <= l) return [P[i - 1][0] + (P[i][0] - P[i - 1][0]) * d / l, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * d / l]; d -= l; } return P[P.length - 1]; };
+        const side = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]), box = bent.map(P => [Math.min(...P.map(p => p[0])), Math.min(...P.map(p => p[1])), Math.max(...P.map(p => p[0])), Math.max(...P.map(p => p[1]))]);
+        const clash = (P, Q) => { for (let i = 1; i < P.length; i++) for (let k = 1; k < Q.length; k++) { const a = P[i - 1], b = P[i], c = Q[k - 1], d = Q[k]; if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return true; }
+          return false; };
+        // two that set out as one make a spike: the meeting point moves along to where they part
+        const pinch = (j, k) => { let hit = false; for (const x of [0, 1]) for (const y of [0, 1]) { const at = ends(E[j])[x], n = key(at); if (n !== key(ends(E[k])[y])) continue;
+          const a = out(x ? bent[j].slice().reverse() : bent[j]), b = out(y ? bent[k].slice().reverse() : bent[k]); if (Math.hypot(a[0] - b[0], a[1] - b[1]) >= 21) continue;
+          const to = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (round < 4 && !nailed.has(n) && !rim(at, 4) && !rim(to, 4) && Math.hypot(to[0] - at[0], to[1] - at[1]) < 30) { next.set(n, to); again = true; } else hit = true; } return hit; };
+        const next = new Map(); let again = false;
+        for (let j = 0; j < E.length; j++) for (let k = 0; k < j; k++) if (!(keepEdge.has(E[j]) && keepEdge.has(E[k]) && !moved(E[j]) && !moved(E[k])) && box[j][0] <= box[k][2] && box[k][0] <= box[j][2] && box[j][1] <= box[k][3] && box[k][1] <= box[j][3] && (clash(bent[j], bent[k]) || pinch(j, k))) { bad.add(E[j]); bad.add(E[k]); }
+        const inside = (s, w) => { let v = false; for (const [e] of w) { const P = swap.get(e).pts; for (let i = 1; i < P.length; i++) { const p = P[i - 1], q = P[i]; if (p[1] > s.y !== q[1] > s.y && s.x < p[0] + (q[0] - p[0]) * (s.y - p[1]) / (q[1] - p[1])) v = !v; } } return v; };
+        B.walks.forEach((w, i) => { if (!inside(sites[i], w)) w.forEach(([e]) => bad.add(e)); });
+        if (!bad.size && !again) return { edges: [...swap.values()], walks: B.walks.map(w => w.map(([e, back]) => [swap.get(e), back])) };
+        next.forEach((to, n) => fork.set(n, to)); bad.forEach(hold); yield;
+      }
+      return B;
+    }
+
     // Light and colour, as an opaque RGBA buffer of OW x OH: full colour, or neutral
     // grey (128 = flat) when `neutral`. `view` = {x, y, w, h} in world units, default
     // the whole map. The caller clips land against sea on the vector coast, so the
@@ -830,4 +894,4 @@
     }
 
 // ---- Relief API ------------------------------------------------------------
-export { buildRelief, growRelief, growFields, shadeRelief, shadeSea, rlContour, rlNoise, rlArea, rlPlant, rlBridges, rlEdge, growBuilt };
+export { buildRelief, growRelief, growFields, growBorders, shadeRelief, shadeSea, rlContour, rlNoise, rlArea, rlPlant, rlBridges, rlEdge, growBuilt };

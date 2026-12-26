@@ -41,17 +41,20 @@
         if (seen.has(k)) return; seen.add(k); for (const v of [a, b]) deg.set(v, (deg.get(v) || 0) + 1);
       }));
       const ends = (p) => deg.get(key(p)) !== 2 || rim(p) === 2;
-      return { rings: loops.map((rg, id) => {
-        const at = Math.max(0, rg.findIndex(ends)), walk = [...rg.slice(at), ...rg.slice(0, at), rg[at]], lines = [];
+      const walks = loops.map((rg, id) => {
+        const at = Math.max(0, rg.findIndex(ends)), walk = [...rg.slice(at), ...rg.slice(0, at), rg[at]], lines = []; // [border, walked backwards]
         for (let i = 0; i + 1 < walk.length;) {
           let j = i + 1; while (j < walk.length - 1 && !ends(walk[j])) j++;
           const pts = walk.slice(i, j + 1), name = (q) => key(q[0]) + "|" + key(q[1]) + "|" + key(q[q.length - 1]), back = pts.slice().reverse(), other = edges.get(name(back));
-          if (other) { other.regions.push(id); lines.push(back.reverse()); } else { edges.set(name(pts), { pts, regions: [id], rim: pts.every(rim) }); lines.push(pts); }
+          if (other) { other.regions.push(id); lines.push([other, true]); } else { const e = { pts, regions: [id], rim: pts.every(rim) }; edges.set(name(pts), e); lines.push([e, false]); }
           i = j;
         }
         return lines;
-      }), edges: [...edges.values()] };
+      });
+      return { walks, edges: [...edges.values()] };
     }
+    // each region's outline, as the lines of its borders laid end to end
+    const ctRings = (walks) => walks.map(w => w.map(([e, back]) => back ? e.pts.slice().reverse() : e.pts));
 
     // The exported traces, eased into curves. A tributary ends ON the river it joins.
     function ctRivers(rivers) {
@@ -178,4 +181,4 @@
     }
 
 // ---- Carto API -------------------------------------------------------------
-export { ctCurve, ctHash, ctD, ctSmooth, ctBorders, ctRivers, ctStretch, ctLen, ctPlacer, ctSymbol, CT_SYM, ctInk };
+export { ctCurve, ctHash, ctD, ctSmooth, ctBorders, ctRings, ctRivers, ctStretch, ctLen, ctPlacer, ctSymbol, CT_SYM, ctInk };

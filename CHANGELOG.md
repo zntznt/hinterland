@@ -1,6 +1,13 @@
 # Hinterland: the design history (newest first)
 
 **Schema history:**
+- **borders people could have settled** (render only: no schema change, every fixture
+  byte-identical). A border ran dead straight for up to ninety units, over hill and stream.
+  Each now takes the easiest way near its own line: down a river, along a crest, round a
+  town, and three meet at a confluence or a summit if one is close. Two that would
+  set out as one meet where they part instead, and any that would cross another or cut off
+  a town goes back to its old line. The regions the
+  model reckons with, and exports, are unchanged.
 - **river names in the clear, and a sharp map beside its panels** (render only: no schema
   change, every fixture byte-identical). *Names.* Lumen lines and main roads often run
   beside a river, straight through its name. A name now looks for a clear stretch, bends

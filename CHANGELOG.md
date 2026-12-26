@@ -1,6 +1,12 @@
 # Hinterland: the design history (newest first)
 
 **Schema history:**
+- **a sea and a shore** (render only: no schema change, every fixture byte-identical). The sea
+  was flat tints at a fixed distance from land. Now shallows run out far from low country and
+  drop away under mountains, rivers bank silt at their mouths, and the floor beyond has
+  relief. Close up, bays have sand and surf, and steep shores and some headlands have rock.
+  Rivers and brooks that stopped short of the redrawn coast are led on to it (7 of 17 rivers
+  in eight worlds), and brooks to the stream they join.
 - **borders people could have settled** (render only: no schema change, every fixture
   byte-identical). A border ran dead straight for up to ninety units, over hill and stream.
   Each now takes the easiest way near its own line: down a river, along a crest, round a

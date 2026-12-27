@@ -38,7 +38,7 @@ import { rlAt, rlBins, rlEdge, rlPlant, rlTown, rlYards } from './relief.mjs';
       };
       const edge = (way) => { // along the line from its end, to the last of the town and a little on
         let last = 0; for (let s = 0; s < last + 8 && s < L; s += 0.5) if (rlTown(R, F, sites, ...at(way(s)))) last = s;
-        const spot = (k, ok) => { const s = last + 2 + k * 0.5, q = at(way(s)); return s >= 0 && s < 0.6 * L && !wet(q, 2) && ok(q); }, near = Array.from({ length: 90 }, (_, k) => k);
+        const spot = (k, ok) => { const s = last + 2 + k * 0.5, q = at(way(s)); return s >= 0 && s < (e.from ? L - e.from - 2.5 : 0.6 * L) && !wet(q, 2) && ok(q); }, near = Array.from({ length: 90 }, (_, k) => k);
         let k = near.find(k => spot(k, q => free(q, big ? 1.9 : 1.5, e.from))); if (k === undefined) k = near.map(k => -k).find(k => spot(k, q => free(q, 1.2, e.from, true))); // or on the last of the shore, among the houses
         return way(k === undefined ? 0 : last + 2 + k * 0.5);
       };

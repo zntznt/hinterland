@@ -1,9 +1,9 @@
 // Open country has something on it close up, in every kind of land, without changing its colour,
-// and two strips of it join. usage: node tools/checks/04-country.mjs path/to/src
+// its strips join both ways, and its walls, pens and flocks keep off roads, rivers and fields. usage: node tools/checks/04-country.mjs path/to/src
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const { buildRelief, shadeRelief } = await import(pathToFileURL(resolve(process.argv[2] || "src", "relief.mjs")));
+const { buildRelief, shadeRelief, growFields, rlEdge, rlField } = await import(pathToFileURL(resolve(process.argv[2] || "src", "relief.mjs")));
 let failures = 0;
 const say = (good, what) => { console.log((good ? "ok  : " : "FAIL: ") + what); if (!good) failures++; };
 
@@ -41,8 +41,24 @@ for (const [kind, [rain, warm, biome]] of Object.entries(KINDS)) {
     if (process.argv[3] === "--print") continue;
     const [c0, ...m0] = BASE[kind + px], [c1, ...m1] = found[kind + px], off = Math.max(...m0.map((v, k) => Math.abs(v - m1[k])));
     say(c1 >= 2 * c0, `${kind} at ${px}: contrast ${c1}, was ${c0}`); say(off < 3, `${kind} at ${px}: mean colour moved ${off.toFixed(1)}`);
-    if (px < 0.1) { const all = shot(700, 480, 200, 120, px), low = shot(700, 480 + 60 * px, 200, 60, px); let bad = 0; for (let k = 0; k < low.length; k++) if (Math.abs(low[k] - all[200 * 60 * 4 + k]) > 1) bad++; say(!bad, `${kind}: two strips join (${bad} values differ)`); }
+    if (px < 0.1) { const all = shot(700, 480, 200, 120, px), low = shot(700, 480 + 60 * px, 200, 60, px); let bad = 0; for (let k = 0; k < low.length; k++) if (Math.abs(low[k] - all[200 * 60 * 4 + k]) > 1) bad++; const right = shot(700 + 90 * px, 480, 110, 120, px); for (let j = 0; j < 120; j++) for (let i = 0; i < 440; i++) if (Math.abs(right[j * 440 + i] - all[j * 800 + 360 + i]) > 1) bad++; say(!bad, `${kind}: strips join, one below another and side by side (${bad} values differ)`); }
   }
 }
 if (process.argv[3] === "--print") console.log(JSON.stringify(found));
+else { // four farmed worlds, each with a river and two roads: every corner of whatever stands there, in the year with most under the plough
+  const n = { wall: 0, pen: 0, flock: 0, peat: 0 }, on = { road: 0, river: 0, field: 0 };
+  for (const seed of [7, 8, 9, 10]) for (const [rain, warm, biome] of [KINDS.grass, KINDS.moor]) {
+    const river = [[0, 420], [800, 520], [1600, 440]], roads = [[[0, 300], [700, 330], [1600, 250]], [[300, 1000], [420, 600], [380, 0]]];
+    const R = buildRelief({ seed, WX: 1600, WY: 1000, seaLevel: 10, grid: { nx: 96, ny: 96, v: g }, seas: [], lakes: [], rivers: [river], streams: [river.map(p => [...p, 0.8])], roads, dry: [], wind: [0.8, 0.6] });
+    const S = [[250, 200], [600, 250], [1000, 300], [1350, 200], [250, 700], [650, 750], [1050, 700], [1400, 800]].map(([x, y]) => ({ x, y, biome, rain, warm, till: 0.9, was: 0.9, town: 8, peak: 8, stood: 8 }));
+    let job = growFields(R, S), at = job.next(); while (!at.done) at = job.next();
+    const F = at.value, off = (x, y) => Math.min(...roads.flatMap(l => l.slice(1).map((b, i) => { const a = l[i], X = b[0] - a[0], Y = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * X + (y - a[1]) * Y) / (X * X + Y * Y))); return Math.hypot(x - a[0] - t * X, y - a[1] - t * Y); })));
+    for (const q of (F.rare || []).filter(Boolean)) {
+      n[q.kind]++; if (q.w) n.pen++;
+      const pts = q.kind === "wall" ? [[q.lo, 0], [q.hi, 0], [(q.lo + q.hi) / 2, 0]].concat(q.w ? [[q.u - q.w, q.d], [q.u + q.w, q.d]] : []) : q.kind === "flock" ? [[-5, 0], [5, 0], [0, -3], [0, 3]] : [[-q.long, 0], [q.long, 0]];
+      for (const [U, V] of pts) { const x = q.x + U * q.ca - V * q.sa, y = q.y + U * q.sa + V * q.ca; if (off(x, y) < 1.5) on.road++; if (rlEdge(R, x, y) < 1) on.river++; if (rlField(F, S, 1600, R.noise, x, y)) on.field++; }
+    }
+  }
+  say(n.wall > 5 && n.pen > 1 && n.pen < 0.6 * n.wall && n.flock > 5 && !on.road && !on.river && !on.field, `${n.wall} walls (${n.pen} with a pen), ${n.flock} flocks and ${n.peat} peat cuttings: ends on a road ${on.road}, in a river ${on.river}, in a field ${on.field}`);
+}
 process.exit(failures ? 1 : 0);

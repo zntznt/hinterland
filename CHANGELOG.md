@@ -1,6 +1,12 @@
 # Hinterland: the design history (newest first)
 
 **Schema history:**
+- **rock and snow** (render only: no schema change, every fixture byte-identical). Close up
+  the high ground was out of focus: a face in shade was one flat tone, sunlit snow burnt out
+  to white, and the snowline was a wide blur at one height. Now rock is cut in ribs down the
+  fall line, shade has the sky's light, and loose stone lies where the rock runs out. Snow
+  slides off the steep, lies long in gullies and shade, and has an edge; old ice shows blue in
+  the high hollows.
 - **woods worth the name** (render only: no schema change, every fixture byte-identical).
   Every tree was the same round dome in the same green from the shore to the peaks. Now
   conifers hold the cold and the high ground and broad-leaved trees the low, in stands of

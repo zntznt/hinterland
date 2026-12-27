@@ -12505,11 +12505,12 @@
     // Gullies finer than the terrain grid, for a closer look: waves laid across the
     // fall line, so they run downhill and branch as they shrink. A function of world
     // position alone, so ground looks the same however you came to it. Each octave
-    // fades in only once `px` (world units per pixel) is fine enough to draw it.
-    function rlGully(x, y, gx, gy, px) {
+    // fades in only once `px` (world units per pixel) is fine enough to draw it, and
+    // the finer two give way to rlRib on `rock` (0..1).
+    function rlGully(x, y, gx, gy, px, rock) {
       let e = 0, amp = 1, dx = -gy, dy = gx;
       for (let oct = 0, len = 15; oct < 3; oct++, len *= 0.5, amp *= 0.5) {
-        const seen = 1 - rlSmooth(len / 26, len / 13, px); if (seen <= 0) break;
+        const seen = (1 - rlSmooth(len / 26, len / 13, px)) * (oct ? 1 - rock : 1); if (seen <= 0) break;
         const u = x / len + oct * 17.3, v = y / len + oct * 9.1, iu = Math.floor(u), iv = Math.floor(v), fu = u - iu, fv = v - iv;
         let sum = 0, wt = 0, sx = 0;
         for (let j = -1; j <= 2; j++) for (let i = -1; i <= 2; i++) {
@@ -12520,6 +12521,25 @@
         }
         e += amp * seen * sum / wt;
         const k = -0.7 * sx / wt, ox = dx; dx += k * -dy; dy += k * ox; // the next octave branches off this one
+      }
+      return e;
+    }
+
+    // Bare rock, as map engravers cut it: ribs lying down the fall line, each a long wedge
+    // with a sharp crest and two flat faces, and smaller ones on those as you come close.
+    // Answers about -1..1, in the same way as rlGully.
+    let _ribs = null; // where each wedge stands in its square, how it leans and how high; repeats every 64
+    function rlRib(x, y, gx, gy, px) {
+      const T = _ribs || (_ribs = Float32Array.from({ length: 64 * 64 * 4 }, (_, k) => rlHash(k & 63 << 2, k >> 8, 61 + (k & 3)) * [1, 1, 0.9, 0.5][k & 3] - [0, 0, 0.45, 0][k & 3]));
+      let e = 0; const n = Math.hypot(gx, gy) || 1, ux = gx / n, uy = gy / n;
+      for (let oct = 0, len = 7; oct < 4; oct++, len *= 0.42) {
+        const seen = 1 - rlSmooth(len / 18, len / 9.5, px); if (seen <= 0) break;
+        const u = x / len + oct * 13.7, v = y / len + oct * 5.3, iu = Math.floor(u), iv = Math.floor(v); let top = -2;
+        for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+          const k = ((iv + j & 63) << 6 | iu + i & 63) << 2, a = u - iu - i - T[k], b = v - iv - j - T[k + 1], down = a * ux + b * uy, off = b * ux - a * uy + T[k + 2] * down;
+          const z = T[k + 3] - Math.abs(off) - 0.5 * Math.abs(down); if (z > top) top = z;
+        }
+        e += seen * (top + 0.25) * len / 5;
       }
       return e;
     }
@@ -12629,7 +12649,7 @@
 
     // ---- The palette of the land: low ground by climate, high ground by height
     const RL_LAND = { grassland: [205, 212, 160], forest: [150, 178, 130], steppe: [226, 218, 178], badland: [228, 206, 170], moor: [192, 192, 158], marsh: [170, 198, 166], alpine: [208, 204, 194] };
-    const RL_ROCK = [176, 164, 150], RL_SNOW = [250, 250, 250], RL_PINE = [128, 160, 130];
+    const RL_ROCK = [176, 164, 150], RL_SNOW = [229, 236, 244], RL_PINE = [128, 160, 130];
 
     // how much of the good ground near a town is under the plough
     const RL_TILTH = { grassland: 1, forest: 0.8, steppe: 0.75, marsh: 0.6, moor: 0.45, badland: 0.35, alpine: 0.25 };
@@ -13123,6 +13143,14 @@
       return B;
     }
 
+    // How much of a spot is under snow: the higher the more, but it slides off steep rock, lies
+    // long in gullies and in the shade, and has an edge.
+    function rlSnow(R, F, lie, e, wide, steep, s, px, x, y) {
+      const v = (e - 0.68) / 0.11 - 0.8 * Math.max(-1.6, Math.min(1.6, lie)) + 9 * Math.max(-0.05, Math.min(0.05, wide - e)) - 0.9 * rlSmooth(0.7, 1.5, steep) - 0.5 * Math.max(-0.7, Math.min(0.5, s));
+      const w = 0.12 + 0.5 * rlSmooth(0.1, 1, px); if (Math.abs(v) > w + 1.2) return v > 0 ? 1 : 0; // past what the noise can turn
+      return rlSmooth(-w, w, v + 0.8 * R.noise(x * 0.05, y * 0.05) + 0.3 * R.noise(x * 0.23, y * 0.23));
+    }
+
     // Light and colour, as an opaque RGBA buffer of OW x OH: full colour, or neutral
     // grey (128 = flat) when `neutral`. `view` = {x, y, w, h} in world units, default
     // the whole map. The caller clips land against sea on the vector coast, so the
@@ -13134,23 +13162,26 @@
       const { W, H, noise } = R, F = rlFields(R, sites), N = OW * OH, WX0 = W * R.cell, WY0 = H * R.cell;
       const V = view || { x: 0, y: 0, w: WX0, h: WY0 }, px = V.w / OW, win = [V.x / WX0, V.y / WY0, V.w / WX0, V.h / WY0];
       // heights carry a one-pixel rim, so a map shaded in strips has no seams
-      const PW = OW + 2, PH = OH + 2; let h = keep && keep.ground;
+      const PW = OW + 2, PH = OH + 2; let h = keep && keep.ground, fine = keep && keep.fine;
       if (!h) {
         h = rlResize(R.h, W, H, PW, PH, [(V.x - px) / WX0, (V.y - px) / WY0, (V.w + 2 * px) / WX0, (V.h + 2 * px) / WY0]);
+        fine = new Float32Array(PW * PH);
         if (px < 1.1) { // closer than the terrain grid can show: grow the gullies
           const pw = [(V.x - px) / WX0, (V.y - px) / WY0, (V.w + 2 * px) / WX0, (V.h + 2 * px) / WY0];
           const GX = rlResize(F.gx, W, H, PW, PH, pw), GY = rlResize(F.gy, W, H, PW, PH, pw);
           for (let i = 0; i < h.length; i++) {
-            const m = Math.hypot(GX[i], GY[i]), a = rlSmooth(0.10, 0.9, m); if (a < 0.02) continue;
+            const m = Math.hypot(GX[i], GY[i]), a = 1.02 * rlSmooth(0.10, 0.9, m) - 0.02; if (a <= 0) continue;
             const wx = V.x + (i % PW - 0.5) * px, wy = V.y + (((i / PW) | 0) - 0.5) * px;
             // uneven on purpose: some faces are cut deep, some stand as bare rock, and none runs straight
             const cut = rlSmooth(-0.55, 0.6, noise(wx * 0.021 + 9, wy * 0.021)), bend = 0.9 * noise(wx * 0.06, wy * 0.06 + 40), k = 1.05 / m;
             const ux = (GX[i] - bend * GY[i]) * k, uy = (GY[i] + bend * GX[i]) * k; // direction only; steepness sets the depth
-            h[i] += a * 0.0115 * (0.3 + 0.7 * cut) * rlGully(wx + 2.5 * noise(wx * 0.11, wy * 0.11), wy + 2.5 * noise(wx * 0.11 + 7, wy * 0.11), ux, uy, px);
-            for (let f = 0.16, q = 0.0052; f < 2.6 && f * px < 0.16; f *= 2.1, q *= 0.46) h[i] += a * q * (1 - 0.5 * cut) * (0.5 - Math.abs(noise(wx * f + 3, wy * f))) * (1 - rlSmooth(0.07, 0.16, f * px)); // crags
+            const rock = rlSmooth(0.24, 0.42, h[i] + 0.06 * noise(wx * 0.03, wy * 0.03 + 70)) * rlSmooth(0.2, 0.6, m), e = h[i];
+            h[i] += a * 0.0115 * (0.3 + 0.7 * cut) * rlGully(wx + 2.5 * noise(wx * 0.11, wy * 0.11), wy + 2.5 * noise(wx * 0.11 + 7, wy * 0.11), ux, uy, px, rock) * (1 - 0.4 * rock) + (rock > 0 ? 0.0145 * rock * (0.55 + 0.45 * cut) * rlRib(wx + 0.7 * noise(wx * 0.13, wy * 0.13), wy + 0.7 * noise(wx * 0.13 + 7, wy * 0.13), GX[i], GY[i], px) : 0);
+            for (let f = 0.16, q = 0.0052; f < 2.6 && f * px < 0.16; f *= 2.1, q *= 0.46) h[i] += a * q * (1 - 0.5 * cut) * (1 - 0.7 * rock) * (0.5 - Math.abs(noise(wx * f + 3, wy * f))) * (1 - rlSmooth(0.07, 0.16, f * px)); // crags
+            fine[i] = h[i] - e;
           }
         }
-        if (keep) keep.ground = h;
+        if (keep) { keep.ground = h; keep.fine = fine; }
       }
       if (keep) h = h.slice(); // trees and roofs are raised on a copy
       // the whole map is drawn as it always was; what grows and what is sown come in close
@@ -13184,13 +13215,19 @@
           sand = amt * (1 - rlSmooth(bw - 0.25, bw + 0.25, se)); crag = amt * rlSmooth(0.3, 0.6, st) * (1 - rlSmooth(1, 1.7, se + 0.7 * noise(wv * 0.35, wu * 0.35)));
           s += crag * (0.3 * (nx + ny) + 0.25 * noise(wv * 0.9, wu * 0.9 + 5));
         }
-        s = s * (0.85 + 0.75 * rlSmooth(0.05, 0.5, e)) + Math.max(-0.14, Math.min(0.10, (e - WD[i]) * 1.2));
+        // full shade has a light of its own, from the sky: without it a dark face is one flat tone
+        let sky = 0; if (e > 0.16) { const fx = (fine[c + 1] - fine[c - 1]) * Z, fy = (fine[c + PW] - fine[c - PW]) * Z; sky = rlSmooth(0.16, 0.4, e) * (fx + fy) / (1 + 0.8 * Math.sqrt(fx * fx + fy * fy)); }
+        s = s * (0.85 + 0.75 * rlSmooth(0.05, 0.5, e)) + Math.max(-0.14, Math.min(0.10, (e - WD[i]) * 1.2)) + sky * (s < 0 ? 0.62 : 0.34);
         const o = i * 4; land[o + 3] = 255;
         if (neutral) { const v = 128 + (s > 0 ? 120 : 150) * s; land[o] = land[o + 1] = land[o + 2] = v; continue; }
         const k1 = e < 0.16 ? 0 : rlSmooth(0.22, 0.62, e + 0.05 * noise(wv * 0.03, wu * 0.03)), steep = rlSmooth(0.35, 1.2, Math.hypot(gx, gy)) * rlSmooth(0.12, 0.35, e);
-        const k = Math.min(1, k1 * 0.85 + steep * 0.4), sn = e < 0.63 ? 0 : rlSmooth(0.70, 0.88, e + 0.06 * noise(wv * 0.05, wu * 0.05)); // noise stays within 1.07, so lower ground has no rock and no snow
+        const k = Math.min(1, k1 * 0.85 + steep * 0.4), sn = e < 0.5 ? 0 : rlSnow(R, F, fine[c] / 0.0115, e, WD[i], Math.sqrt(gx * gx + gy * gy), s, px, wv, wu); // noise stays within 1.07, so lower ground has no rock and no snow
         const mot = 5 * noise(wv * 0.012, wu * 0.012 + 80) + 3 * noise(wv * 0.05, wu * 0.05 + 80);
         let r = BR[i] + (RL_ROCK[0] - BR[i]) * k + mot, gg = BG[i] + (RL_ROCK[1] - BG[i]) * k + mot, b = BB[i] + (RL_ROCK[2] - BB[i]) * k + mot * 0.6;
+        if (k1 > 0.1 && px < 0.5) { // dark in the creases of the rock, and loose stone where it runs out
+          const deep = Math.max(-1, Math.min(1, fine[c] / 0.012)) * k1, a = 9 * deep, scree = k1 * (1 - rlSmooth(0.2, 0.5, px)) * (1 - rlSmooth(0.5, 1, Math.hypot(gx, gy))) * rlSmooth(-0.1, 0.4, noise(wv * 0.06 + 14, wu * 0.06)), f = 3.2 * 2 ** Math.round(Math.log2(0.1 / px)), n = scree > 0.05 ? noise(wv * f, wu * f) : 0, st = scree * (n > 0.32 ? 16 : n < -0.38 ? -22 : 0);
+          r += a + st; gg += a + st; b += a + st;
+        }
         if (T) {
           let t; const k2 = uAt(c), z = T.crown[c], built = U.cover[k2] > 0.9, bank = built || !(F.bank[(wu / R.cell | 0) * W + (wv / R.cell | 0)] < 7) ? 9 : rlEdge(R, wv, wu), q = z || built || sand > 0.3 || crag > 0.3 || bank < 1.6 && bank < 1.1 + 0.5 * noise(wv * 0.12, wu * 0.12) ? null : rlField(F, sites, WX0, noise, wv, wu);
           if (bank < 3) { const a = 0.5 * amt * rlSmooth(3, 0.6, bank) * (1 - rlSmooth(0.4, 0.6, e)); r += (142 - r) * a; gg += (170 - gg) * a; b += (112 - b) * a; } // water meadow
@@ -13210,7 +13247,11 @@
           if (z) { const a = 0.78 * amt, C = RL_LEAF[T.leaf[c] >> 3], l = 4 * (T.leaf[c] & 7) - 14; r += (C[0] + l - r) * a; gg += (C[1] + l - gg) * a; b += (C[2] + l * 0.6 - b) * a; }
           else if (T.shade[c]) { const a = 0.2 * amt; r += (70 - r) * a; gg += (84 - gg) * a; b += (84 - b) * a; }
         }
-        r += (RL_SNOW[0] - r) * sn; gg += (RL_SNOW[1] - gg) * sn; b += (RL_SNOW[2] - b) * sn;
+        if (sn > 0) {
+          const ice = rlSmooth(0.0, 0.035, WD[i] - e) * rlSmooth(0.6, 0.72, e), rib = ice && ice * (1 - rlSmooth(0.12, 0.3, px)) * rlSmooth(0.1, 0.4, noise(wv * 0.16, wu * 0.16 + 21)) * rlSmooth(0.6, 0.95, Math.sin(e * 800 + 4 * noise(wv * 0.12, wu * 0.12))); // old ice in the hollows, cracked across its flow
+          r += (RL_SNOW[0] - 16 * ice - 34 * rib - r) * sn; gg += (RL_SNOW[1] - 5 * ice - 20 * rib - gg) * sn; b += (RL_SNOW[2] - 1 * ice - 10 * rib - b) * sn;
+          if (s > 0) s *= 1 - 0.6 * sn; // or the sun burns every shape out of it
+        }
         if (s > 0) { const t = 0.8 * (1 - Math.exp(-s * 2.2)); r += (255 - r) * t; gg += (250 - gg) * t; b += (232 - b) * t * 0.9; } // warm light
         else { const t = 0.62 * (1 - Math.exp(s * 2.6)); r += (70 - r) * t; gg += (78 - gg) * t; b += (104 - b) * t; }             // cool shade
         const k3 = U ? uAt(c) : 0;

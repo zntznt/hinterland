@@ -494,7 +494,7 @@ import { cnGround } from './country.mjs';
       for (let k = 0; k < 90 && d > 0.2; k++) {
         const [ax, ay] = down(R.toWater, 1), far = river ? 0 : rlSmooth(6, 16, d), [bx, by] = far ? down(R.h, 5) : [0, 0], sway = far * 0.8 * R.noise(x * 0.09, y * 0.09 + 17), ux = ax + 0.6 * far * bx - sway * ay + 4 * far * vx, uy = ay + 0.6 * far * by + sway * ax + 4 * far * vy, l = Math.hypot(ux, uy) || 1;
         vx = ux / l; vy = uy / l; x += 1.5 * vx; y += 1.5 * vy; d = rlAt(R, R.toWater, x, y) * R.cell; out.push([x, y, ...w]);
-        R.busy[Math.max(0, Math.min(R.H - 1, y / R.cell | 0)) * R.W + Math.max(0, Math.min(R.W - 1, x / R.cell | 0))] = 1; // or nobody would look for water here
+        if (R.busy) R.busy[Math.max(0, Math.min(R.H - 1, y / R.cell | 0)) * R.W + Math.max(0, Math.min(R.W - 1, x / R.cell | 0))] = 1; // or nobody would look for water here
       }
       return out;
     }
@@ -988,15 +988,15 @@ import { cnGround } from './country.mjs';
     // go, and lie smooth in between. Answers the shade, below 0 on a lit lip.
     function rlDrift(R, x, y, px) {
       const [ax, ay] = R.wind, n = R.noise, a = x * ax + y * ay, k = ax > ay ? 1 : -1, b = k * (y * ax - x * ay) + 2.2 * n(x * 0.045 + 60, y * 0.045); let q = 0;
-      for (const [D, L, near, far, amp] of RL_DRIFT) {
+      for (const [D, L, sway, near, far, amp] of RL_DRIFT) {
         if (px >= far) continue;
-        const u = b / D + 1.3 * n(a / L, b / D * 0.35 + D), m = Math.floor(u), f = u - m, some = rlSmooth(-0.1, 0.4, n(a / L * 0.8 + 30, m * 0.37 + D)); if (!some) continue; // each has its own beginning and end
+        const u = b / D + sway * n(a / L, b / D * 0.35 + D), m = Math.floor(u), f = u - m, some = rlSmooth(-0.1, 0.4, n(a / L * 0.8 + 30, m * 0.37 + D)); if (!some) continue; // each has its own beginning and end
         const rim = Math.min(1, f * D / px / 1.5); // the lip is a pixel soft
         q += amp * some * (1 - rlSmooth(near, far, px)) * (rim * (1 - f) ** 3 - 0.5 * (1 - rim) - 0.5 * f ** 8);
       }
       return q;
     }
-    const RL_DRIFT = [[4.6, 17, 0.35, 0.7, 1], [0.95, 4.2, 0.09, 0.2, 0.8]]; // apart, long, seen in full from, not seen from, how strong
+    const RL_DRIFT = [[4.6, 17, 1.3, 0.35, 0.7, 1], [0.95, 5, 0.45, 0.09, 0.2, 0.8]]; // apart, long, how far they stray, seen in full from, not seen from, how strong
 
     // Light and colour, as an opaque RGBA buffer of OW x OH: full colour, or neutral
     // grey (128 = flat) when `neutral`. `view` = {x, y, w, h} in world units, default
@@ -1099,17 +1099,20 @@ import { cnGround } from './country.mjs';
         }
         if (sn > 0) {
           const ice = rlSmooth(0.0, 0.035, WD[i] - e) * rlSmooth(0.6, 0.72, e), split = ice && px < 0.3 ? rlSmooth(0.1, 0.3, noise(wv * 0.5, wu * 0.5 + 21)) : 0, rib = split && split * ice * (1 - rlSmooth(0.12, 0.3, px)) * rlSmooth(0.75, 0.95, Math.sin(e * 800 + 5 * noise(wv * 0.3, wu * 0.3))); // old ice in the hollows, with short cracks across its flow
-          const tip = deepIn < 0.7 && px < 0.3 ? (1 - rlSmooth(0.12, 0.3, px)) * rlSmooth(0.3, 0.42, noise(wv * 1.9, wu * 1.9) + 0.25 * noise(wv * 0.3, wu * 0.3) - 0.6 * deepIn) : 0, a = sn * (1 - 0.85 * tip); // where it is thin the stones stand through
-          r += (RL_SNOW[0] - 16 * ice - 66 * rib - r) * a - 34 * tip * sn; gg += (RL_SNOW[1] - 5 * ice - 38 * rib - gg) * a - 34 * tip * sn; b += (RL_SNOW[2] - 1 * ice - 18 * rib - b) * a - 28 * tip * sn;
+          const rise = px < 0.2 && deepIn < 0.5 ? 0.6 * fine[c] / 0.0115 - 1.5 * deepIn : -1, tip = rise > -0.3 ? (1 - rlSmooth(0.12, 0.2, px)) * rlSmooth(0.2, 0.32 + 2.5 * px, rise + 0.5 * noise(wv * 1.9, wu * 1.9)) : 0, a = sn * (1 - 0.85 * tip), dim = s > 0 ? 14 * tip * sn : 0; // at its edge the ribs of the rock stand through
+          r += (RL_SNOW[0] - 16 * ice - 66 * rib - r) * a - dim; gg += (RL_SNOW[1] - 5 * ice - 38 * rib - gg) * a - dim; b += (RL_SNOW[2] - 1 * ice - 18 * rib - b) * a - dim;
           if (s > 0) s *= 1 - 0.6 * a; // or the sun burns every shape out of it
           if (px < 0.7) {
-            const lip = e > WD[i] ? rlSmooth(0.34, 0.6, (4 * h[c] - h[c - 1] - h[c + 1] - h[c - PW] - h[c + PW]) * Z) : 0; // a cornice, where the ground breaks sharply off
-            blue = a * ((fall < 1.3 ? rlDrift(R, wv, wu, s < 0 ? Math.max(px, 0.2) : px) * (1 - rlSmooth(0.5, 1.3, fall)) * (s < 0 ? 0.3 : 1) : 0) - 1.6 * lip);
+            let lip = 0; if (s > 0 && px < 0.2 && e > WD[i] + 0.004) { // a cornice: along a real crest, in the sun, over the lee of it
+              const [ax, ay] = R.wind, up = rlAt(R, R.h, wv - 4 * ax, wu - 4 * ay), on = rlAt(R, R.h, wv, wu), lee = rlAt(R, R.h, wv + 4 * ax, wu + 4 * ay), bend = 2 * on - up - lee;
+              if (bend > 0.012) { const d = 2 * (up - lee) / bend; lip = rlSmooth(0.012, 0.03, bend) * (1 - rlSmooth(0.12, 0.2, px)) * (d < 0 ? 1 - rlSmooth(0.1, 0.15 + px, -d) : -0.6 * (1 - rlSmooth(0.2, 1.4, d))); }
+            }
+            blue = a * (s < 0 ? 0.3 : 1) * ((fall < 1.3 ? rlDrift(R, wv, wu, s < 0 ? Math.max(px, 0.2) : px) * (1 - rlSmooth(0.5, 1.3, fall)) : 0) - lip);
           }
         }
         if (s > 0) { const t = 0.8 * (1 - Math.exp(-s * 2.2)); r += (255 - r) * t; gg += (250 - gg) * t; b += (232 - b) * t * 0.9; } // warm light
         else { const t = 0.62 * (1 - Math.exp(s * 2.6)); r += (70 - r) * t; gg += (78 - gg) * t; b += (104 - b) * t; }             // cool shade
-        if (blue) { const t = blue > 0 ? blue : 0.5 * blue; r -= 46 * t; gg -= 30 * t; b -= 9 * t; } // snow in its own shade is lit by the sky
+        if (blue) { const lit = blue < 0; r -= (lit ? 16 : 46) * blue; gg -= (lit ? 15 : 30) * blue; b -= (lit ? 12 : 9) * blue; } // snow in its own shade is lit by the sky
         const k3 = U ? uAt(c) : 0;
         if (T && !T.crown[c] && F.bank[c0] < 7) { // water lies flat, whatever the ground does; leaves hang over it and shade it
           const wt = rlWater(R, wv, wu, px); if (wt) { const a = wt[0] * amt * (1 - U.cover[k3]), k = T.shade[c] ? 0.86 : 1; r += (wt[1][0] * k - r) * a; gg += (wt[1][1] * k - gg) * a; b += (wt[1][2] * k - b) * a; }

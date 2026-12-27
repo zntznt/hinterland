@@ -358,8 +358,10 @@ const d3 = globalThis.d3;
       const brooks = []; // each led on to the water it was making for: a river, or a brook laid before it, so no two end in each other
       m.brooks.forEach((b, i) => {
         const pts = wound[i], e = pts[pts.length - 1], near = (ls, d) => ls.map(l => [l, Math.min(...l.map(p => Math.hypot(p[0] - e[0], p[1] - e[1])))]).filter(q => q[1] < d).sort((p, q) => p[1] - q[1]).map(q => q[0]);
-        const becks = brooks.map(q => q.pts), rv = near(rivers, 24)[0], o = near(becks, 24)[0];
-        let out = rv && ctJoin(pts, rv, 24) || o && ctJoin(pts, o, 24) || pts;
+        const becks = brooks.map(q => q.pts), wet = [...m.seaShapes, ...m.lakeShapes].some(S => pointInRing(...b.pts[b.pts.length - 1], S.outer));
+        const by = (l) => Math.min(5, ...l.slice(-24).flatMap(p => m.regions.map(r => Math.hypot(p[0] - r.c[0], p[1] - WY + r.c[1])))), room = by(pts); // how near it comes to a town's square
+        const ways = [...near(rivers, 24), ...near(becks, 24)].map(l => ctJoin(pts, l, 24)).filter(Boolean);
+        let out = ways.find(l => by(l) >= room) || !wet && ways[0] || pts;
         for (const l of near([...rivers, ...becks], 40)) for (let k = Math.max(1, out.length - 40); k < out.length - 1; k++) // where its bends would take it over another, it goes in there
           if (l.some((q, j) => j && segInt(out[k - 1], out[k], l[j - 1], q))) { out = ctJoin(out.slice(0, k), l, 24) || out; break; }
         brooks.push({ pts: out, area: b.area });

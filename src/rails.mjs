@@ -3,7 +3,7 @@
 // feed nothing back to it or to the exports.
 
 import { ctD, ctFade, ctSmooth } from './carto.mjs';
-import { rlAt, rlBins, rlDistance, rlEdge, rlHash, rlPlant, rlAerie, rlMine, rlSmooth, rlTown, rlYards } from './relief.mjs';
+import { rlAt, rlBins, rlDistance, rlEdge, rlHash, rlPlant, rlAerie, rlMine, rlSettle, rlSmooth, rlTown, rlYards } from './relief.mjs';
 import { rdJoin, rdNet } from './roads.mjs';
 
     // ---- Rails body ---------------------------------------------------------
@@ -77,7 +77,7 @@ import { rdJoin, rdNet } from './roads.mjs';
       const T = R.sites, F = R.fields, W = R.W, N = R.h.length, grown = T.map(S => ({ ...S, town: S.peak })), rails = [], halts = [], stop = new Map(), at = (x, y) => raCell(R, x, y);
       // what track keeps off: water, the frame, everything a town has ever covered, big works
       const taken = new Uint8Array(N); for (let c = 0; c < N; c++) { if (c % 30000 === 0) yield; const x = c % W, y = c / W | 0, S = T[F.who[c]], e = S && S.peak ? F.eff[c] - S.peak : 9; if (R.water[c] || x < 3 || y < 3 || x > W - 4 || y > R.H - 4 || e < 0 || e < 6 && rlTown(R, F, grown, (x + 0.5) * R.cell, (y + 0.5) * R.cell)) taken[c] = 1; }
-      const solid = taken.slice(); for (const S of T) if (S.peak) for (const [P, r] of [[rlPlant(R, S), 11], [S.aerie && rlAerie(R, S), 9], [rlMine(R, S), 11]]) if (P) for (let y = P.y - r; y <= P.y + r; y += R.cell) for (let x = P.x - r; x <= P.x + r; x += R.cell) if (Math.hypot(x - P.x, y - P.y) <= r) taken[at(x, y)] = 1;
+      yield* rlSettle(R); const solid = taken.slice(); for (const S of T) if (S.peak) for (const [P, r] of [[rlPlant(R, S), 11], [S.aerie && rlAerie(R, S), 9], [rlMine(R, S), 11]]) if (P) for (let y = P.y - r; y <= P.y + r; y += R.cell) for (let x = P.x - r; x <= P.x + r; x += R.cell) if (Math.hypot(x - P.x, y - P.y) <= r) taken[at(x, y)] = 1;
       yield; const clear = rlDistance(taken, W, R.H).d.map(d => d * R.cell); yield;
       // the body of each town: what is left of it when its arms and its hamlets are worn away, as distances from it
       const outside = new Uint8Array(N), core = new Uint8Array(N), wear = T.map(() => 0); for (let c = 0; c < N; c++) { const S = T[F.who[c]]; if (!S || !(F.eff[c] < S.peak)) outside[c] = 1; }

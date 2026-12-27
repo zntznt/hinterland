@@ -606,6 +606,7 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
     // half of it, or a villa's one house would not stand whole; 3 where the plot is itself the lesser part of
     // one, cut by a boulevard; 1 where a village plot has no room for its house, or a grand one for a dome, else 2. With it, times
     // 4, how large the town must be to stand all round it. Asked once of each plot.
+    const rlRound = (R, F, { X, Y }) => Math.round(Math.max(rlAt(R, F.eff, X + 4.5, Y), rlAt(R, F.eff, X - 4.5, Y), rlAt(R, F.eff, X, Y + 4.5), rlAt(R, F.eff, X, Y - 4.5)));
     function rlBuilt(R, F, S, j) {
       const { type, key, X, Y, ca, sa, lu, lv, row, a, b } = _lot; let T = F.lots[j]; if (!T || T.peak !== S.peak) T = F.lots[j] = { peak: S.peak, key: -1, is: 0, all: new Map() };
       if (T.key === key) return T.is; let is = T.all.get(key);
@@ -614,7 +615,7 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
         if (rdClear(R, X, Y, 1) < 0.3) is = 0; else if (rdClear(R, X, Y, 1) < 9) { let all = 0, left = 0; for (let v = -4.5; v < 5; v++) for (let u = -4.5; u < 5; u++) { const q = at(u * lu / 10, v * lv / 10); if (q) all++; if (q > 1) left++; } if (left < Math.max(0.55 * all, 22)) is = 0; }
         if (is && (type === "villa" || row >= 0)) { const [hu, hv, u, v] = rlHouse(a, b, j, row, lu, lv); if (![[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]].every(([p, q]) => { const U = u - lu / 2 + p * hu, V = v - lv / 2 + q * hv; return at(U, V) > 1 && rlEdge(R, X + U * ca - V * sa, Y + U * sa + V * ca) > 0.8; })) is = row < 0 ? 0 : 1; }
         if (is === 2 && type === "grand" && [[1.05, 0], [-1.05, 0], [0, 1.05], [0, -1.05]].some(([p, q]) => at(p, q) < 2)) is = 1;
-        is += 4 * Math.round(Math.max(...[[4.5, 0], [-4.5, 0], [0, 4.5], [0, -4.5]].map(([p, q]) => rlAt(R, F.eff, X + p, Y + q))));
+        is += 4 * rlRound(R, F, { X, Y });
         T.all.set(key, is);
       }
       T.key = key; return T.is = is;
@@ -643,6 +644,7 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
         rlLot(R, F, S, j, x, y); const bd = _lot.bd; ({ type, tint, a, b, X, Y, fu, fv, lu, lv, e, row } = _lot);
         const ring = core && d < core + 1.6; if (ring) e = -1; // the road round the wall
         else { // a plot the road has spoilt is a garden, or at the town's edge left to the country
+          if (rlAt(R, F.eff, X, Y) >= reach && rlRound(R, F, _lot) >= town) return null; // out of the town, whatever it is
           is = rlBuilt(R, F, S, j); const amid = is >> 2 < town; is &= 3; if (is && rd < 9 && rlAcross(R, x, y, X, Y)) is = 0;
           if (is === 3 && !amid) return null;
           if (!is) return !amid ? null : row < 0 && bd < 0 ? street(-1) : { kind: "garden", e: 1, C: RL_GARDEN, up: 0 };
@@ -674,22 +676,24 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
     // it, as there is room. [its own radius, which way from downwind,
     // how far from the houses: a lumen tower stands before the aetherworks]
     const RL_BIG = { plant: [11, 0, 5], aerie: [10, Math.PI, 2.5], mine: [11, 1.9, 2.5] };
-    function rlSettle(R) {
-      const F = R.fields, T = F.towns, W = R.W, N = W * R.H, C = R.cell, grown = T.map(S => ({ ...S, town: S.peak || 0, stood: 0 })), taken = new Uint8Array(N), put = [], out = new Map(T.map(S => [S.x + "," + S.y, {}]));
-      for (let c = 0; c < N; c++) { const S = grown[F.who[c]], e = S && S.town ? F.eff[c] - S.town : 9; if (R.water[c] || e < 0 || (e < 6 || F.hem[c]) && rlTown(R, F, grown, (c % W + 0.5) * C, ((c / W | 0) + 0.5) * C)) taken[c] = 1; }
-      const clear = rlDistance(taken, W, R.H).d, blow = Math.atan2(R.wind[1], R.wind[0]);
-      for (const what in RL_BIG) for (const S of T) { if (!S.peak || what === "aerie" && !S.aerie) continue; const [r, turn, off] = RL_BIG[what]; let best = 1e9, at = null;
+    function* rlSettle(R) { // done when it is first asked after, unless raLay has had it done in turns
+      if (rlSettled(R)) return;
+      const F = R.fields, T = F.towns, W = R.W, N = W * R.H, C = R.cell, grown = T.map(S => ({ ...S, town: S.peak || 0, stood: 0 })), put = [], out = new Map(T.map(S => [S.x + "," + S.y, {}]));
+      out.of = T.map(S => ({ peak: S.peak || 0, aerie: !!S.aerie })); const taken = new Uint8Array(N); rdNet(R); yield;
+      for (let c = 0; c < N; c++) { if (c % 1e4 === 0) yield; const S = grown[F.who[c]], e = S && S.town ? F.eff[c] - S.town : 9; if (R.water[c] || e < 0 || (e < 6 || F.hem[c]) && rlTown(R, F, grown, (c % W + 0.5) * C, ((c / W | 0) + 0.5) * C)) taken[c] = 1; }
+      yield; const clear = rlDistance(taken, W, R.H).d, blow = Math.atan2(R.wind[1], R.wind[0]); yield;
+      for (const what in RL_BIG) for (const S of grown) { if (!S.peak || what === "aerie" && !S.aerie) continue; yield; const [r, turn, off] = RL_BIG[what]; let best = 1e9, at = null;
         for (let D = r + 2; D < 2 * S.peak + 120 && D < best; D += 2) for (let da = -3; da <= 3.1; da += 0.2) {
           const a = blow + turn + da, x = S.x + D * Math.cos(a), y = S.y + D * Math.sin(a), c = (y / C | 0) * W + (x / C | 0); if (x < r + 3 || y < r + 3 || x > W * C - r - 3 || y > R.H * C - r - 3 || clear[c] * C < r + off || F.road[c] < r + 2.5 || F.bank[c] < r + 2.5 || put.some(p => Math.hypot(p.x - x, p.y - y) < p.r + r + 3)) continue;
           const cost = D + 12 * Math.abs(da) + 60 * Math.max(0, Math.hypot(F.gx[c], F.gy[c]) - 0.2); if (cost < best) { best = cost; at = { x, y, r }; }
         }
         if (at) { put.push(at); out.get(S.x + "," + S.y)[what] = at; } }
-      return out;
+      F.spots = out;
     }
-    function rlPut(R, S, what) { // a setting can raise a peak or give a town a landing field, and they are settled again
-      const F = R.fields, T = F.towns; let L = F.spots; // asked for every strip
-      if (!L || L.of.length !== T.length || L.of.some((q, i) => q.peak !== (T[i].peak || 0) || q.aerie !== !!T[i].aerie)) { L = F.spots = rlSettle(R); L.of = T.map(S => ({ peak: S.peak || 0, aerie: !!S.aerie })); }
-      const at = L.get(S.x + "," + S.y); return at && at[what] || null;
+    // a setting can raise a peak or give a town a landing field, and then they are settled again
+    const rlSettled = (R) => { const T = R.fields.towns, L = R.fields.spots; return L && L.of.length === T.length && L.of.every((q, i) => q.peak === (T[i].peak || 0) && q.aerie === !!T[i].aerie); };
+    function rlPut(R, S, what) {
+      if (!rlSettled(R)) rlRun(rlSettle(R)); const at = R.fields.spots.get(S.x + "," + S.y); return at && at[what] || null;
     }
     const rlPlant = (R, S) => rlPut(R, S, "plant"), rlAerie = (R, S) => rlPut(R, S, "aerie"), rlMine = (R, S) => rlPut(R, S, "mine");
     // What people have built on their rivers: { kind, x, y, ux, uy: the way it flows, w: half its
@@ -863,13 +867,13 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
     // point { cut, old: planted long ago, edge, u, v } or null; `u` runs along the rows.
     function rlTimber(R, F, sites) {
       const WX0 = R.W * R.cell, D = 21, seen = new Map(), at = (x, y) => Math.max(0, Math.min(F.ch - 1, y * F.cw / WX0 | 0)) * F.cw + Math.max(0, Math.min(F.cw - 1, x * F.cw / WX0 | 0));
-      const turn = F.lay.map(a => [Math.cos(a + 0.35), Math.sin(a + 0.35)]);
+      const turn = F.lay.map(a => [Math.cos(a + 0.35), Math.sin(a + 0.35)]); let row0, j0, key0 = -1, b0 = 0, L = 0, off = 0; // the last block asked after
       return (x, y) => {
         const near = F.wooded[at(x, y)]; for (let k = 0; k < near.length; k++) {
           const j = near[k], S = sites[j]; if (!S.till) continue;
           const ca = turn[j][0], sa = turn[j][1], bx = x - S.x, by = y - S.y, u = bx * ca + by * sa, v = by * ca - bx * sa;
-          const row = Math.floor(v / D), L = 22 + 20 * rlHash(row, j, 31), off = rlHash(row, j, 32), col = Math.floor(u / L + off), key = ((row + 32) * 64 + col + 32) * 4096 + j;
-          let b = seen.get(key);
+          const row = Math.floor(v / D); if (row !== row0 || j !== j0) { row0 = row; j0 = j; key0 = -1; L = 22 + 20 * rlHash(row, j, 31); off = rlHash(row, j, 32); }
+          const col = Math.floor(u / L + off), key = ((row + 32) * 64 + col + 32) * 4096 + j; let b = key === key0 ? b0 : seen.get(key);
           if (b === undefined) { // asked of the whole block, so it is there or it is not
             const h = rlHash(row, col, j + 33), on = (p, q) => { const lu = (col + p - off) * L, lv = (row + q) * D, X = S.x + lu * ca - lv * sa, Y = S.y + lu * sa + lv * ca, i = at(X, Y), c = Math.max(0, Math.min(R.H - 1, Y / R.cell | 0)) * R.W + Math.max(0, Math.min(R.W - 1, X / R.cell | 0));
               return F.lord[i] === j && F.bio[3][i] > 0.5 && !R.water[c] && R.h[c] < 0.36 && Math.hypot(F.gx[c], F.gy[c]) < 0.7; };
@@ -877,7 +881,7 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
             b = h < 0.3 + 0.3 * S.till && far < reach && on(0.5, 0.5) && on(0.1, 0.1) && on(0.9, 0.1) && on(0.1, 0.9) && on(0.9, 0.9) ? 1 + Math.floor(3 * rlHash(row, col, j + 35)) : 0;
             seen.set(key, b);
           }
-          if (!b) continue; const road = rdClear(R, x, y); if (road < 0) return null; // a road through it has its verge, and the ride runs along that
+          key0 = key; b0 = b; if (!b) continue; const road = rdClear(R, x, y); if (road < 0) return null; // a road through it has its verge, and the ride runs along that
           const fu = u / L + off - col, fv = v / D - row;
           return { cut: b === 1, old: b === 3, edge: Math.min(road, Math.min(fv, 1 - fv) * D, Math.min(fu, 1 - fu) * L), u, v, lip: fv * D, turn: F.lay[j] + 0.35 };
         }
@@ -1278,4 +1282,4 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
     }
 
 // ---- Relief API ------------------------------------------------------------
-export { rlReach, buildRelief, growRelief, growFields, growBorders, shadeRelief, shadeSea, rlContour, rlNoise, rlArea, rlPlant, rlBridges, rlEdge, rlWater, rlRiverworks, rlTimber, rlTrees, growBuilt, rlField, rlTown, rlYards, rlSmooth, rlHash, rlAt, rlBins, rlCore, rlQuarter, rlDistance, rlAerie, rlMine };
+export { rlReach, buildRelief, growRelief, growFields, growBorders, shadeRelief, shadeSea, rlContour, rlNoise, rlArea, rlPlant, rlBridges, rlEdge, rlWater, rlRiverworks, rlTimber, rlTrees, growBuilt, rlField, rlTown, rlYards, rlSmooth, rlHash, rlAt, rlBins, rlCore, rlQuarter, rlDistance, rlAerie, rlMine, rlSettle };

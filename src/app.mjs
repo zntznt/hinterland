@@ -371,7 +371,7 @@ const d3 = globalThis.d3;
         rivers, brooks,
         seas: shapes(m.seaShapes), lakes: shapes(m.lakeShapes) });
     }
-    const sownBy = (C) => (tillFields(C, 0, 0, WX, WY), C.sites).map(s => s.till + "/" + s.was).join(); // what this year's fields are drawn from
+    const sownBy = (C) => (tillFields(C, 0, 0, WX, WY), C.sites).map(s => s.till + "/" + s.was).join() + "|" + C.R.railsKey; // what this year's fields are drawn from, and the lines they make way for
     // the same cart with its ground: terrain, redrawn coast, first raster
     function* growCart(m, plain) {
       const R = yield* growRelief({ seed: hashStr(String(params.seed)), WX, WY, seaLevel: m.seaLevel, grid: plain.geo.reliefGrid,

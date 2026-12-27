@@ -637,7 +637,7 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
     // the sun is there and shadows come from outside the window.
     const n0 = (q) => Math.round(q.x * 8) + 4096 * Math.round(q.y * 8); // a number of its own for a thing at a place
     function* growBuilt(R, F, sites, x0, y0, PW0, PH0, px) {
-      const M = Math.ceil(9 / px), PW = PW0 + M, PH = PH0 + M, N = PW * PH, { noise, wind } = R; x0 -= M * px; y0 -= M * px; if (!F.grown) yield* cnGrow(R, F, sites); if (R.sidings) yield* R.sidings();
+      const M = Math.ceil(9 / px), PW = PW0 + M, PH = PH0 + M, N = PW * PH, { noise, wind } = R; x0 -= M * px; y0 -= M * px; if (!F.grown) yield* cnGrow(R, F, sites);
       const rgb = new Uint8ClampedArray(N * 3), cover = new Float32Array(N), smoke = new Float32Array(N), up = new Float32Array(N), wet = new Uint8Array(N);
       const box = (X, Y, r, f) => { for (let y = Math.max(0, Math.ceil((Y - r - y0) / px)); y <= Math.min(PH - 1, (Y + r - y0) / px); y++) for (let x = Math.max(0, Math.ceil((X - r - x0) / px)); x <= Math.min(PW - 1, (X + r - x0) / px); x++) f(y * PW + x, x0 + x * px, y0 + y * px); };
       const put = (k, C, a, h) => { rgb[k * 3] = C[0]; rgb[k * 3 + 1] = C[1]; rgb[k * 3 + 2] = C[2]; cover[k] = Math.max(cover[k], a); up[k] = h || 0; };
@@ -725,7 +725,7 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
         // the aetherworks: a lit core, six halls round it, and lumen in tanks between them
         const hall = (t) => lay + t * RL_TAU / 6;
         disc(P.x + wind[0] * 2, P.y + wind[1] * 2, 16, (k, d, x, y) => { const q = 1 - rlSmooth(0.62, 1, d + 0.22 * noise(x * 0.1, y * 0.1)); if (q > 0.45 || !cover[k]) put(k, [146, 134, 132], 0.85 * q); });
-        for (let t = 0; t < 4; t++) { const a = Math.atan2(wind[1], wind[0]) + (t - 1.5) * 0.42; disc(P.x + 12.6 * Math.cos(a), P.y + 12.6 * Math.sin(a), 2.1 + 0.7 * rlHash(t, j, 80), (k, d, x, y) => { const g = noise(x * 0.7, y * 0.7); if (d + 0.5 * g < 0.85) put(k, [124 + 14 * g, 112 + 12 * g, 122 + 16 * g], 0.95, 1.6 * (1 - d) + 0.5 * g); }); } // the spoil
+        for (let t = 0; t < 4; t++) { const a = Math.atan2(wind[1], wind[0]) + (t - 1.5) * 0.42; if (R.siding && (R.siding(j) || { pts: [] }).pts.some(p => Math.hypot(p[0] - P.x - 12.6 * Math.cos(a), p[1] - P.y - 12.6 * Math.sin(a)) < 3.4)) continue; disc(P.x + 12.6 * Math.cos(a), P.y + 12.6 * Math.sin(a), 2.1 + 0.7 * rlHash(t, j, 80), (k, d, x, y) => { const g = noise(x * 0.7, y * 0.7); if (d + 0.5 * g < 0.85) put(k, [124 + 14 * g, 112 + 12 * g, 122 + 16 * g], 0.95, 1.6 * (1 - d) + 0.5 * g); }); } // the spoil
         box(P.x, P.y, 11, (k, x, y) => {
           const dx = x - P.x, dy = y - P.y, r = Math.hypot(dx, dy), th = ((Math.atan2(dy, dx) - lay) / RL_TAU + 2) % 1 * 6, off = Math.abs(th - Math.round(th)) * RL_TAU / 6, v = r * Math.sin(off), u = r * Math.cos(off);
           if (Math.abs(r - 9.9) < 0.4) return put(k, [92, 78, 72], 1, 1);

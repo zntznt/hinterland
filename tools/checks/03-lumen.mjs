@@ -3,7 +3,7 @@ import * as d3 from "d3-delaunay"; import { resolve } from "node:path"; import {
 globalThis.d3 = { Delaunay: d3.Delaunay };
 const src = resolve(process.argv[2] || "src"), load = (f) => import(pathToFileURL(src + "/" + f).href);
 const E = await load("engine/engine.mjs"), M = await load("relief.mjs"), L = await load("lumen.mjs"), D = await load("roads.mjs"), C = await load("carto.mjs");
-const RA = await load("rails.mjs"); let bad = 0, railed = 0; const say = (good, text) => { console.log((good ? "ok  : " : "FAIL: ") + text); if (!good) bad++; };
+const RA = await load("rails.mjs"); let bad = 0, railed = 0, crowded = 0, milled = 0, tight = 0; const say = (good, text) => { console.log((good ? "ok  : " : "FAIL: ") + text); if (!good) bad++; };
 const run = (g) => { let r; do r = g.next(); while (!r.done); return r.value; };
 
 // the ink of a drawing, for each unit of its length: width x opacity x contrast with green ground
@@ -61,7 +61,7 @@ for (const { m, wires, flip, S } of worlds) {
   const reach = (p, cap) => p < 60 ? 0 : Math.round(4 + 0.3 * Math.sqrt(p) + (cap ? 6 : 0));
   const at = m.regions.map(r => { const town = reach(last.pop[r.id], r.isCapital), sizes = snaps.map(s => reach(s.pop[r.id], r.isCapital)); return { x: r.c[0], y: 1000 - r.c[1], biome: r.biome, rain: r.rainfall, warm: r.temperature, till: 0.8, was: 0.8, town, peak: Math.max(...sizes), stood: Math.max(...sizes.slice(town ? -4 : 0)), works: r.refining > 0 && town > 0, aerie: r.isSkyport === 1, mine: town > 0 && last.E[r.id] >= 55, port: r.isPort === 1 }; });
   const G = M.buildRelief({ seed: E.hashStr ? E.hashStr(String(S.seed)) : 7, WX: 1600, WY: 1000, seaLevel: m.seaLevel, grid: geo.reliefGrid, seas: rings(m.seaShapes), lakes: rings(m.lakeShapes), rivers, brooks: [], streams: rivers.map(p => p.map(q => [...q, 0.6])), dry: at.map(s => [s.x, s.y]), roads: ways.map(w => w.pts), wind: [Math.cos(wind), -Math.sin(wind)] });
-  G.ways = ways; G.sites = at; const F = run(M.growFields(G, at)); G.wires = wires;
+  G.ways = ways; G.sites = at; const F = run(M.growFields(G, at)); G.wires = wires; RA.raLines(G); const inns = D.rdInns(G, F, at), mills = M.rlRiverworks(G, F, at).filter(q => q.kind === "weir").map(q => { const v = (q.w + 2) * q.side; return [q.x + 0.4 * q.ux - v * q.uy, q.y + 0.4 * q.uy + v * q.ux]; }), rail = [...RA.raTrack(G), ...(RA.raSidings || (() => []))(G)].flatMap(t => t.P.slice(1).map((b, i) => [t.P[i], b]));
   const segs = ways.flatMap(w => w.pts.slice(1).map((b, i) => [w.pts[i], b])), off = (x, y, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy); };
   const plants = at.filter(s => s.works).map(s => M.rlPlant(G, s)).filter(Boolean);
   for (const e of wires) {
@@ -69,6 +69,7 @@ for (const { m, wires, flip, S } of worlds) {
     railed += line.filter(q => RA.raClear(G, q.x, q.y) < 0).length;
     if (L.luStand) for (const p of e.pts) { const d = Math.min(...line.slice(1).map((b, i) => off(p[0], p[1], [line[i].x, line[i].y], [b.x, b.y]))); if (Math.min(...[line[0], line[line.length - 1]].map(q => Math.hypot(q.x - p[0], q.y - p[1]))) > d + 0.01 && d > bow) { bow = d; bent = `${S.seed} ${p.map(v => v.toFixed(0))}`; } }
     for (const q of line) {
+      const m = q.kind === "tower" ? 1.2 : 0.8; if (q.kind === "pylon" || q.kind === "tower") crowded += inns.some(p => Math.hypot(p.x - q.x, p.y - q.y) < 2.4 + m), milled += mills.some(p => Math.hypot(p[0] - q.x, p[1] - q.y) < 3.5); if (q.kind === "tower") tight += rail.some(([a, b]) => off(q.x, q.y, a, b) < 2.8);
       const near = Math.min(...segs.map(([a, b]) => off(q.x, q.y, a, b))), say2 = (k) => where.push(`${S.seed} ${k} ${q.x.toFixed(0)},${q.y.toFixed(0)}`);
       stray = Math.max(stray, Math.min(...e.pts.slice(1).map((b, i) => off(q.x, q.y, e.pts[i], b))));
       if (plants.some(P => Math.hypot(P.x - q.x, P.y - q.y) < 14.5)) { works++; say2("works"); }
@@ -82,6 +83,7 @@ for (const { m, wires, flip, S } of worlds) {
 }
 if (where.length) console.log("      " + where.slice(0, 12).join("; "));
 say(M.rlTown && masts > 300 && !house, `${masts} masts, ${M.rlTown ? house : "unknown how many"} on houses (and at turns without room ${roofs} roof brackets, ${gantries} gantries over a road)`);
+say(!crowded && !milled, `${crowded} stands at an inn, a tollhouse or a depot, and ${milled} at a mill`); say(!tight, `${tight} towers within 2.8 units of a rail`);
 say(!railed, `${railed} stands on a track, a station or its yard`);
 say(!inRoad && !paved, `${inRoad} masts and ${paved} of ${towers} towers in a road`);
 say(!works, `${works} stands in an aetherworks or its spoil`);

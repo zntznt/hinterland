@@ -4,7 +4,8 @@
 
 import { ctD } from './carto.mjs';
 import { raLines, raClear } from './rails.mjs';
-import { rlAt, rlBins, rlEdge, rlPlant, rlTown, rlYards } from './relief.mjs';
+import { rdInns } from './roads.mjs';
+import { rlAt, rlBins, rlEdge, rlPlant, rlRiverworks, rlTown, rlYards } from './relief.mjs';
 
     // ---- Lumen body ---------------------------------------------------------
     // The grid is its own line, never a mark on a road: on the atlas one fine line, ticked where
@@ -28,17 +29,17 @@ import { rlAt, rlBins, rlEdge, rlPlant, rlTown, rlYards } from './relief.mjs';
     // turns and has no room for one, a bracket on a roof holds it, or a gantry across the road.
     function luStand(R, F, sites, e) {
       const P = e.pts, big = e.cls === "trunk", run = [0]; for (let i = 1; i < P.length; i++) run.push(run[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
-      const L = run[run.length - 1], yards = rlYards(R, sites), at = (s) => { let i = 1; while (i < P.length - 1 && run[i] < s) i++; const t = (s - run[i - 1]) / (run[i] - run[i - 1] || 1); return [P[i - 1][0] + t * (P[i][0] - P[i - 1][0]), P[i - 1][1] + t * (P[i][1] - P[i - 1][1])]; };
+      const L = run[run.length - 1], yards = rlYards(R, sites).map(([P, r]) => [P, r, 2.5]).concat(rdInns(R, F, sites).map(q => [q, 2.4, 1]), rlRiverworks(R, F, sites).filter(q => q.kind === "weir").map(q => [{ x: q.x + 0.4 * q.ux - (q.w + 2) * q.side * q.uy, y: q.y + 0.4 * q.uy + (q.w + 2) * q.side * q.ux }, 3.5, 0])), at = (s) => { let i = 1; while (i < P.length - 1 && run[i] < s) i++; const t = (s - run[i - 1]) / (run[i] - run[i - 1] || 1); return [P[i - 1][0] + t * (P[i][0] - P[i - 1][0]), P[i - 1][1] + t * (P[i][1] - P[i - 1][1])]; };
       const wet = ([x, y], m) => rlAt(R, R.water, x, y) > 0.2 || rlEdge(R, x, y) < m;
       const ways = R.luWays = R.luWays || rlBins((R.ways || []).concat(raLines(R)).map(w => w.pts), 3);
       const free = ([x, y], m, plant, among) => { // `m` to each side
-        if (raClear(R, x, y) < 0.5 * m) return false; // sidings, stations and their yards too
+        if (raClear(R, x, y, true) < 0.5 * m) return false; // sidings, stations and their yards too
         for (const [a, b] of ways.get(Math.floor(y / 8) * 4096 + Math.floor(x / 8)) || []) { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); if (Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy) < m + 0.7) return false; }
-        return (plant || !yards.some(([Y, r]) => Math.hypot(x - Y.x, y - Y.y) < r + 2.5 * m)) && (among || ![[0, 0], [-m, -m], [m, -m], [-m, m], [m, m]].some(([p, q]) => rlTown(R, F, sites, x + p, y + q)));
+        return !yards.some(([Y, r, z]) => !(plant && z > 2) && Math.hypot(x - Y.x, y - Y.y) < r + z * m) && (among || ![[0, 0], [-m, -m], [m, -m], [-m, m], [m, m]].some(([p, q]) => rlTown(R, F, sites, x + p, y + q)));
       };
       const edge = (way) => { // along the line from its end, to the last of the town and a little on
         let last = 0; for (let s = 0; s < last + 8 && s < L; s += 0.5) if (rlTown(R, F, sites, ...at(way(s)))) last = s;
-        const spot = (k, ok) => { const s = last + 2 + k * 0.5, q = at(way(s)); return s >= 0 && s < 0.6 * L && !wet(q, 2) && ok(q); }, near = Array.from({ length: 90 }, (_, k) => k);
+        const spot = (k, ok) => { const s = last + 2 + k * 0.5, q = at(way(s)); return s >= 0 && s < 0.6 * L && !wet(q, 2) && raClear(R, ...q, true) > 1.4 && ok(q); }, near = Array.from({ length: 90 }, (_, k) => k);
         let k = near.find(k => spot(k, q => free(q, big ? 1.9 : 1.5, e.from))); if (k === undefined) k = near.map(k => -k).find(k => spot(k, q => free(q, 1.2, e.from, true))); // or on the last of the shore, among the houses
         return way(k === undefined ? 0 : last + 2 + k * 0.5);
       };

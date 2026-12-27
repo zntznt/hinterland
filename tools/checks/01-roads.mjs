@@ -44,6 +44,13 @@ if (resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   say(looked > 60 && !treed, `${treed} of ${looked} road points have a tree over them`);
   say(blocks > 0.85 * whole, `${blocks} points of timber, where a land without roads would have ${whole}`);
   say(mid(shows[0.1]) > 14 && mid(shows[0.35]) > 14, `a track is darker than the ground beside it by ${mid(shows[0.1]).toFixed(0)} levels close up and ${mid(shows[0.35]).toFixed(0)} further off (${shows[0.1].length} places)`);
+  // inns and tollhouses are the same whatever year is looked at first: with no works anywhere, or with them at every town
+  let moved = 0, inns = 0; const { rdInns } = await load("roads.mjs");
+  for (const hash of ["#seed=atlas-3&regions=24&ep=10", "#seed=saltmere&regions=36&ep=10", "#seed=quay&regions=30&ep=10"]) {
+    const w = world(hash), [a, b] = [false, true].map(works => { const sites = w.sites.map(S => ({ ...S, works, mine: works })), R = w.R; R.sites = sites; R.railsKey = R.laid = R.lanes = R.track = null; delete w.F.inns; return rdInns(R, w.F, sites).map(q => q.x.toFixed(1) + "," + q.y.toFixed(1)); });
+    inns += a.length; moved += a.filter(q => !b.includes(q)).length + b.filter(q => !a.includes(q)).length;
+  }
+  say(inns > 60 && !moved, `${moved} of ${inns} inns, tollhouses and depots depend on the year that is looked at first`);
   const draw = (await load("roads.mjs")).rdDraw([{ cls: "highway", traffic: 90, pts: [[0, 0], [9, 9]] }, { cls: "track", traffic: 2, pts: [[0, 0], [9, 0]] }], { u: 0.3, atlas: true, inTown: true }), lines = draw.match(/<path class="road"[^>]*>/g) || [];
   say(lines.length === 2 && lines.every(q => /stroke="#/.test(q) && /stroke-width="0\.[1-9]/.test(q)) && /^<g clip-path="url\(#wetClip\)">.*<\/g>$/.test(draw), "close up the roads are still drawn, clipped to where the painted picture does not reach");
   process.exit(bad ? 1 : 0);

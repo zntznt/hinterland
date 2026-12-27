@@ -648,7 +648,7 @@ const d3 = globalThis.d3;
       // ---- on the land: allegiance ribbons, borders, rivers ----
       const blocOf = (i) => { const r = model.regions[i]; return live.bloc ? live.bloc[r.id] : (RO(r) === 1 ? "dominion" : r.bloc); };
       parts.push(`<g clip-path="url(#landClip)">`);
-      const inTown = atlas && box && cart.R && cam.w / (box.width * (window.devicePixelRatio || 1)) < 0.62; // close enough for streets
+      const inTown = cam.w <= 0.9 * WX && atlas && box && cart.R && cam.w / (box.width * (window.devicePixelRatio || 1)) < 0.62; // close enough for streets, which sharpen() paints
       const wide = Math.max(u, 0.35), becks = cart.brooks.map(b => b.pts.length < 2 ? "" : ribbon(b.pts, t => brookHalf(b.area, t) * wide)), broad = cart.rivers.map((ctr, ri) => ctr.length < 2 ? "" : ribbon(ctr, t => riverHalf(model.rivers[ri].flow, t) * wide));
       // a border that follows a river leaves the water its own colour
       if (inTown) parts.push(`<mask id="dry" maskUnits="userSpaceOnUse" x="0" y="0" width="${WX}" height="${WY}"><rect width="${WX}" height="${WY}" fill="#fff"/><path d="${becks.concat(broad).join("")}" fill="#000" stroke="#000" stroke-width="${(1.2 * u).toFixed(2)}"/></mask>`);
@@ -734,7 +734,7 @@ const d3 = globalThis.d3;
       const towns = model.settlements.concat(fallen.filter(r => epoch < r.abandonedEpoch).map(r => ({ regionId: r.id, name: r.placeName, tier: RP(r) > 2000 ? "works-town" : "frontier-post", x: r.c[0], y: r.c[1] })))
         .map(s => ({ s, reg: model.regions[s.regionId], x: s.x, y: fy(s.y), r: townR(s) }));
       // close enough to see the streets, the dot shrinks to the square and marks and names keep outside the town
-      const streets = atlas && box && cart.R && cam.w / (box.width * (window.devicePixelRatio || 1)) < 0.62;
+      const streets = cam.w <= 0.9 * WX && atlas && box && cart.R && cam.w / (box.width * (window.devicePixelRatio || 1)) < 0.62;
       if (streets) tillFields(cart, 0, 0, WX, WY);
       if (streets) towns.forEach(t => { t.dot = Math.min(t.r, 2.6 * u); t.r = Math.max(t.r, 0.8 * townReach(snaps[epoch].pop[t.reg.id], t.reg.isCapital)); });
       towns.forEach(t => place.mark(t.x, t.y, t.r, t.reg.id));
@@ -831,9 +831,9 @@ const d3 = globalThis.d3;
       const byRank = towns.slice().sort((a, b) => RANK[a.s.tier] - RANK[b.s.tier] || RP(b.reg) - RP(a.reg));
       const showVal = !atlas && SHOW_NUMBERS && !LENS.cats; // a category is read from the legend
       const seatTown = (t) => {
-        const k = RANK[t.s.tier], h = SIZE[k] * u, w = textWidth(t.s.name, SIZE[k], FACE.town) * u * (k < 2 ? 1.1 : 1.04), sit = (out, air) => seatAt({ ...t, own: t.reg.id }, w, h, air, showVal ? 12.5 * u : 0, ctSeats(t.x, t.y, t.r * out, h));
+        const k = RANK[t.s.tier], h = SIZE[k] * u, w = textWidth(t.s.name, SIZE[k], FACE.town) * u * (k < 2 ? 1.1 : 1.04), sit = (out, air) => seatAt({ ...t, own: t.reg.id }, w, h, air, showVal ? 12.5 * u : 0, ctSeats(t.x, t.y, t.r * out, h, w));
         // a town takes a tighter seat before it goes without. The capital is always named: a step further out, or over the clutter if it must
-        const seat = (k < 3 || atlas || zc < 1 ? sit(1, 7) : null) || (k < 3 ? sit(1, 2) || sit(0.8, 2) : null) || (k < 2 ? sit(1, 0.5) || sit(0.8, 0.5) : null) || (k ? null : [1.4, 2, 3, 5, 8].reduce((got, m) => got || sit(m, 2), null)); if (seat || k) return seat;
+        const seat = (k < 3 || atlas || zc < 1 ? sit(1, 7) : null) || (k < 3 ? sit(1, 2) || sit(0.8, 2) || sit(1, 0.5) || sit(0.8, 0.5) : null) || (k ? null : [1.4, 2, 3, 5, 8].reduce((got, m) => got || sit(m, 2), null)); if (seat || k) return seat;
         const left = t.x > WX / 2, x = t.x + (left ? -1 : 1) * (t.r + h * 0.22), y = t.y + h * 0.12; place.reserve(left ? x - w : x, y - h * 0.8, left ? x : x + w, y + h * 0.25);
         return { x, y, anchor: left ? "end" : "start" };
       };
@@ -854,15 +854,25 @@ const d3 = globalThis.d3;
       const letterRanges = () => atlas && model.ridges.forEach((R, i) => {
         if (!(R.name && !R.isSpur || near)) return;
         const c = ease(R.pts.map(flip)), T = cart.R, ashore = (p) => !T || !T.water[clamp(p[1] / T.cell | 0, 0, T.H - 1) * T.W + clamp(p[0] / T.cell | 0, 0, T.W - 1)];
+        const flanks = [5, 20, -12, 30, -22, 42, -34, 56, -48].map(o => aside(c, o));
         // clear of the coloured frontiers first, over them only if it must; in view before out of it
-        [[seen, 0], [seen, 99], ...(seen ? [[null, 0], [null, 99]] : [])].some(([view, most]) => [5, 20, -12, 30, -22, 42, -34, 56, -48].some(o => along("n-relief", "rdg" + i, `${R.name} ${R.kind}`, aside(c, o), 15, 3.4, 0, late, view, frontier, ashore, most)));
+        [[seen, 0], [seen, 99], ...(seen ? [[null, 0], [null, 99]] : [])].some(([view, most]) => flanks.some(q => along("n-relief", "rdg" + i, `${R.name} ${R.kind}`, q, 15, 3.4, 0, late, view, frontier, ashore, most)));
       });
       const upTo = (k) => byRank.filter(t => RANK[t.s.tier] <= k);
-      if (!seen) { // the whole map holds still, so there a range only gives way to the cities
-        const bare = place.held(); seatTowns(upTo(1)); const n = place.held().length;
-        letterRanges(); place.put(bare.concat(place.held().slice(n)));
+      if (seen) { seatTowns(upTo(2)); letterRanges(); }
+      else { // the whole map holds still, so there a range chooses first: clear of where the towns would like to be, or of the cities only, if no town is left bare by it
+        const bare = place.held(), named = () => [...townSeat.values()].filter(Boolean).length;
+        const round = (k) => {
+          place.put(bare); late.length = 0; seatTowns(upTo(k)); const n = place.held().length;
+          letterRanges(); place.put(bare.concat(place.held().slice(n))); seatTowns(upTo(2));
+          return { towns: named(), late: late.slice(), held: place.held(), seats: [...townSeat] };
+        };
+        const wide = round(2);
+        if (atlas && wide.late.length < model.ridges.filter(R => R.name && !R.isSpur).length) {
+          const tight = round(1);
+          if (tight.late.length <= wide.late.length || tight.towns < wide.towns) { place.put(wide.held); late.splice(0, late.length, ...wide.late); wide.seats.forEach(([t, seat]) => townSeat.set(t, seat)); }
+        }
       }
-      seatTowns(upTo(2)); if (seen) letterRanges();
       // the dots: filled where the grid reaches, hollow where it does not
       towns.forEach(({ s, reg, x, y, r: edge, dot }) => {
         const r = dot || edge;
@@ -906,29 +916,39 @@ const d3 = globalThis.d3;
         } else { const n = S.outer.length; best = [S.outer.reduce((a, p) => a + p[0], 0) / n, S.outer.reduce((a, p) => a + fy(p[1]), 0) / n, 0, 200]; }
         if (best) along("n-sea", "sealbl" + si, S.name, [[best[0] - best[3] * 0.6, best[1] + 5 * u], [best[0], best[1] - 5 * u], [best[0] + best[3] * 0.6, best[1] + 5 * u]], 21, 3, 5, parts);
       });
-      const ashore = (pts) => { // a river's stretches on land, longest first: a name out on a lake reads as the lake's
-        const runs = [[]]; for (const p of pts) { if (cart.R && cart.R.water[(p[1] / cart.R.cell | 0) * cart.R.W + (p[0] / cart.R.cell | 0)]) runs.push([]); else runs[runs.length - 1].push(p); }
+      const ashore = (pts, ok) => { // a river's stretches on land, longest first: a name out on a lake reads as the lake's
+        const runs = [[]]; for (const [k, p] of pts.entries()) { if (!ok(k / (pts.length - 1)) || cart.R && cart.R.water[(p[1] / cart.R.cell | 0) * cart.R.W + (p[0] / cart.R.cell | 0)]) runs.push([]); else runs[runs.length - 1].push(p); }
         return runs.filter(r => r.length > 2).sort((a, b) => b.length - a.length);
       };
       // a river's name keeps off every line that people made, on its other bank if need be, and over as few as can be if it must
       const roads = (track) => model.roadEdges.filter(e => (e.cls === "track") === track).map(e => routeOf(e.a, e.b));
       const loud = dots([...cart.wires.map(e => e.pts), ...(cart.R ? raLines(cart.R).map(l => l.pts) : []), ...roads(false)]), made = loud.concat(frontier, dots(roads(true)));
-      const water = cart.rivers.concat(cart.brooks.map(b => b.pts));
+      const water = cart.rivers.concat(cart.brooks.map(b => b.pts)).filter(w => w.length > 1).flatMap(w => dots([w]).map(q => [q[0], q[1], w]));
       if (poi || atlas) cart.rivers.forEach((pts, i) => {
-        const RV = model.rivers[i], runs = ashore(pts).map(r => ease(ease(r))), str = RV.kind === "River" ? "the " + RV.name : RV.name + " " + RV.kind;
-        const bank = Math.max(0, riverHalf(RV.flow, 0.7) * wide / u - 2), all = made.concat(dots(water.filter(w => w !== pts && w.length > 1))); // off the water where it is broad
-        [[seen, all, 0], [seen, made, 0], [seen, loud, 0], [seen, loud, 999], [null, loud, 999]].some(([view, lines, most]) => [-bank, 21 + bank].some(o => runs.some(r => along("n-river", "rvl" + i, str, aside(r, o), 14, 0.6, -5, parts, view, lines, null, most))));
+        const RV = model.rivers[i], str = RV.kind === "River" ? "the " + RV.name : RV.name + " " + RV.kind, half = (t) => riverHalf(RV.flow, t);
+        const bank = Math.max(0, half(0.7) * wide / u - 2), all = made.concat(water.filter(q => q[2] !== pts)); // off the water where it is broad
+        // where it is a river first; its headwaters, a hairline that could be any brook, only for want of that
+        const [main, rest] = [(t) => half(t) >= 0.5 * half(1), () => true].map(ok => { const runs = ashore(pts, ok).map(r => ease(ease(r))); return [-bank, 21 + bank].flatMap(o => runs.map(r => aside(r, o))); }), tries = [[all, 0], [made, 0], [loud, 0], [loud, 999]];
+        [...[main, rest].flatMap(runs => tries.map(t => [runs, seen, ...t])), [main, null, loud, 999], [rest, null, loud, 999]].some(([runs, view, lines, most]) => runs.some(r => along("n-river", "rvl" + i, str, r, 14, 0.6, -5, parts, view, lines, null, most)));
       });
-      if (poi && model.stillName) {
-        const still = model.regions.filter(r => r.stillair === 1);
-        if (still.length) names.push([model.stillName, still.reduce((a, r) => a + r.c[0], 0) / still.length, fy(still.reduce((a, r) => a + r.c[1], 0) / still.length), "minor", null]);
-      }
+      const still = model.regions.filter(r => r.stillair === 1);
+      if (poi && model.stillName && still.length) names.push([model.stillName, still.reduce((a, r) => a + r.c[0], 0) / still.length, fy(still.reduce((a, r) => a + r.c[1], 0) / still.length), "minor", null]);
+      // country has no mark: its name lies on it, far from any town or town's name and off the frontiers, or it is left out
+      const openSeats = (x, y, w, h) => {
+        const rings = still.map(r => r.ring.map(flip)), [X0, X1, Y0, Y1] = [0, 1].flatMap(k => [Math.min, Math.max].map(m => m(...rings.flat().map(p => p[k])))), step = Math.max(10 * u, (X1 - X0) / 20, (Y1 - Y0) / 20), held = place.held(), out = [];
+        for (let sy = Y0; sy < Y1; sy += step) for (let sx = X0; sx < X1; sx += step) if (rings.some(r => pointInRing(sx, sy, r))) out.push([sx, sy, "middle"]);
+        const off = (b, x, y, air) => Math.hypot(Math.max(b[0] - x, x - b[2], 0), Math.max(b[1] - y, y - b[3], 0)) > air;
+        return out.sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y)).filter(([sx, sy]) => {
+          const b = [sx - w / 2, sy - 0.7 * h, sx + w / 2, sy + 0.2 * h];
+          return towns.every(t => off(b, t.x, t.y, t.r + 44 * u)) && frontier.every(q => off(b, q[0], q[1], 11 * u)) && !held.some(o => b[0] < o[2] + 30 * u && b[2] > o[0] - 30 * u && b[1] < o[3] + 30 * u && b[3] > o[1] - 30 * u);
+        });
+      };
       const inTowns = names.filter(n => n[4] === null || towns.some(t => t.reg.id === n[4])), nameSpot = ([str, x, y, cls, own]) => {
-        const h = 12 * u, t = towns.find(t => t.reg.id === own), T = t && townSeat.get(t), k = t && SIZE[RANK[t.s.tier]] * u;
-        // country has no mark: its name lies on it, well clear of all marks. A name for something in a
-        // named town goes under or over the town's, for on the other side of the dot it would be a second town
-        const seats = own === null ? [0, 2, -2, 4, -4].flatMap(d => [0, 3, -3].map(e => [x + e * h, y + d * h, "middle"])) : T ? [[T.x, T.y + 0.22 * k + 4.2 * u + 0.78 * h, T.anchor], [T.x, T.y - 0.78 * k - 4.2 * u - 0.22 * h, T.anchor]] : null;
-        const seat = seatAt({ x, y, r: own === null ? Infinity : t ? t.r : 6 * u, own }, textWidth(str, 12, FACE.town) * u * 1.04, h, own === null ? 12 : 7, 0, seats); if (seat) parts.push(textAt("n-" + cls, str, seat, 12));
+        const h = 12 * u, w = textWidth(str, 12, FACE.town) * u * 1.04, t = towns.find(t => t.reg.id === own), T = t && townSeat.get(t), k = t && SIZE[RANK[t.s.tier]] * u;
+        // a name for something in a named town goes under or over the town's,
+        // for on the other side of the dot it would be a second town
+        const seats = own === null ? openSeats(x, y, w, h) : T ? [[T.x, T.y + 0.22 * k + 4.2 * u + 0.78 * h, T.anchor], [T.x, T.y - 0.78 * k - 4.2 * u - 0.22 * h, T.anchor]] : null;
+        const seat = seatAt({ x, y, r: own === null ? Infinity : t ? t.r : 6 * u, own }, w, h, own === null ? 12 : 7, 0, seats); if (seat) parts.push(textAt("n-" + cls, str, seat, 12));
       };
       names.filter(n => !inTowns.includes(n)).forEach(nameSpot);
       if (!showVal) { seatTowns(posts); posts.forEach(nameTown); }

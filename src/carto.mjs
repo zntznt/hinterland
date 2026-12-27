@@ -118,7 +118,7 @@
     // out, never cut by the frame. `within` asks one call for a seat inside only.
     // `u` is a pixel. A mark has an owner (`own`): its own name may stand close by it.
     function ctPlacer(bounds, view, u = 1) {
-      const boxes = [], marks = [], outside = (b) => b[0] >= view[2] || b[2] <= view[0] || b[1] >= view[3] || b[3] <= view[1];
+      const boxes = [], marks = [], tried = new Map(), outside = (b) => b[0] >= view[2] || b[2] <= view[0] || b[1] >= view[3] || b[3] <= view[1];
       const over = (b, F) => b[0] < F[0] || b[1] < F[1] || b[2] > F[2] || b[3] > F[3];
       const cut = (bs) => view && !bs.every(outside) && bs.some(b => over(b, view));
       const near = (b, air) => boxes.some(o => b[0] < o[2] + air && b[2] > o[0] - air && b[1] < o[3] + air && b[3] > o[1] - air);
@@ -148,16 +148,21 @@
           const L = ctLen(pts); if (L < w * 1.04) return null;
           const step = Math.max(0.0125, 4 * u / L), cum = ctCum(pts), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), far = 2 * h, X0 = Math.min(...xs) - far, X1 = Math.max(...xs) + far, Y0 = Math.min(...ys) - far, Y1 = Math.max(...ys) + far;
           const shun = (avoid || []).filter(q => q[0] > X0 && q[0] < X1 && q[1] > Y0 && q[1] < Y1); let best = null, least = (most || 0) + 1;
-          for (let k = 0; k * step < 1 - w / L; k++) {
-            const c = 0.5 + (k & 1 ? -1 : 1) * ((k + 1) >> 1) * step, s = ctStretch(pts, L * c - w / 2, L * c + w / 2, cum); if (!s) continue;
-            if (within && over([...s[4], ...s[4]], within)) continue;
-            const chord = Math.hypot(s[9][0] - s[0][0], s[9][1] - s[0][1]); if (chord < w * (straight || 0.95) || on && !s.every(on)) continue;
+          const seat = (c) => {
+            const s = ctStretch(pts, L * c - w / 2, L * c + w / 2, cum); if (!s || within && over([...s[4], ...s[4]], within)) return null;
+            const chord = Math.hypot(s[9][0] - s[0][0], s[9][1] - s[0][1]); if (chord < w * (straight || 0.95) || on && !s.every(on)) return null;
             // boxes at the points and halfway between, so no mark slips through a gap
             const bs = s.flatMap((p, i) => i ? [[(p[0] + s[i - 1][0]) / 2, (p[1] + s[i - 1][1]) / 2], p] : [p]).map(p => [p[0] - h * 0.5, p[1] - h * 1.1, p[0] + h * 0.5, p[1] + h * 0.3]);
-            if (cut(bs) || bs.some(b => over(b, within || bounds) || near(b, (most ? 2 : 4) * u) || marks.some(m => gap(b, m[0], m[1], m[2]) < (most ? 1 : 4) * u))) continue;
-            const m = h / 2, x0 = Math.min(...bs.map(b => b[0])) - m, y0 = Math.min(...bs.map(b => b[1])) - m, x1 = Math.max(...bs.map(b => b[2])) + m, y1 = Math.max(...bs.map(b => b[3])) + m;
-            const n = shun.filter(q => q[0] > x0 && q[0] < x1 && q[1] > y0 && q[1] < y1 && bs.some(b => q[0] > b[0] - m && q[0] < b[2] + m && q[1] > b[1] - m && q[1] < b[3] + m)).length;
-            if (n < least) { least = n; best = [s, bs]; if (!n) break; }
+            return cut(bs) || bs.some(b => over(b, within || bounds)) ? null : [s, bs, [0, 1, 2, 3].map(i => (i < 2 ? Math.min : Math.max)(...bs.map(b => b[i])))];
+          };
+          // a line is often tried again with less to avoid: where it could stand is worked out once
+          let seats = tried.get(pts); if (!seats || seats.within !== within || seats.w !== w || seats.h !== h) tried.set(pts, seats = Object.assign([], { within, w, h }));
+          for (let k = 0; k * step < 1 - w / L; k++) {
+            if (seats[k] === undefined) seats[k] = seat(0.5 + (k & 1 ? -1 : 1) * ((k + 1) >> 1) * step); if (!seats[k]) continue;
+            const [, bs, all] = seats[k], air = (most ? 1 : 4) * u, m = h / 2;
+            if (bs.some(b => near(b, (most ? 2 : 4) * u)) || marks.some(m => gap(all, m[0], m[1], m[2]) < air && bs.some(b => gap(b, m[0], m[1], m[2]) < air))) continue;
+            const n = shun.filter(q => q[0] > all[0] - m && q[0] < all[2] + m && q[1] > all[1] - m && q[1] < all[3] + m && bs.some(b => q[0] > b[0] - m && q[0] < b[2] + m && q[1] > b[1] - m && q[1] < b[3] + m)).length;
+            if (n < least) { least = n; best = seats[k]; if (!n) break; }
           }
           if (best) boxes.push(...best[1]); return best && best[0];
         }
@@ -165,8 +170,10 @@
     }
     // the seats about a mark in the order a cartographer tries them: upper right first, the
     // right before the left, and all the near ones before a ring a little further out
-    const ctSeats = (x, y, r, h) => [0.22, 0.7].flatMap(o => [[0.8, -0.6], [1, 0], [0.8, 0.6], [0, -1], [-0.8, -0.6], [-1, 0], [0, 1], [-0.8, 0.6], [0.5, -0.87], [0.5, 0.87], [-0.5, -0.87], [-0.5, 0.87]]
-      .map(([cx, cy]) => [x + cx * (r + o * h), y + cy * (r + o * h) + h * (0.31 + 0.41 * cy), cx > 0 ? "start" : cx ? "end" : "middle"]));
+    // Given the name's width `w`, last of all over or under the mark but slid to one side
+    const ctSeats = (x, y, r, h, w) => [0.22, 0.7].flatMap(o => [[0.8, -0.6], [1, 0], [0.8, 0.6], [0, -1], [-0.8, -0.6], [-1, 0], [0, 1], [-0.8, 0.6], [0.5, -0.87], [0.5, 0.87], [-0.5, -0.87], [-0.5, 0.87]]
+      .map(([cx, cy]) => [x + cx * (r + o * h), y + cy * (r + o * h) + h * (0.31 + 0.41 * cy), cx > 0 ? "start" : cx ? "end" : "middle"]))
+      .concat(!w ? [] : [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([sx, cy]) => [x + 0.2 * w * sx, y + cy * (r + 0.22 * h) + h * (0.31 + 0.41 * cy), "middle"]));
 
     // The symbol set, drawn at ~11 screen px about the origin. `c` is the ink.
     const ctInk = "#22303a";

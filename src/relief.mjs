@@ -12,7 +12,7 @@
 import { rdPaint, rdClear, rdInns } from './roads.mjs';
 import { raPaint, raClear } from './rails.mjs';
 import { luPaint, luClear } from './lumen.mjs';
-import { cnGround } from './country.mjs';
+import { cnGround, cnGrow, cnHeld } from './country.mjs';
 
     // ---- Relief body --------------------------------------------------------
     const RL_CELL = 2;          // world units per height cell
@@ -823,6 +823,7 @@ import { cnGround } from './country.mjs';
         if (R.toWater[c] < 4 && rlStrand(R, x, y)[0] < rlBeach(R, F, x, y) + 0.4 * g) p = 0;
         const b = rlTown(R, F, sites, x, y); if (b) p = b.kind === "park" ? 0.8 : b.kind === "garden" ? 0.3 : b.kind === "gone" ? 0.12 : 0;
         if (rlClear(R, x, y, b) < 0) p = 0;
+        if (p && cnHeld(R, F, x, y)) p = 0; // pools and peat cuttings stay open
         if (yards.some(([P, r]) => Math.abs(x - P.x) < r && Math.abs(y - P.y) < r && Math.hypot(x - P.x, y - P.y) < r)) p = 0;
         if (rlHash(i, j, 23) >= p) continue;
         // sizes run from saplings to the odd giant, smaller at a wood's edge and up at the tree line
@@ -850,7 +851,7 @@ import { cnGround } from './country.mjs';
       // the same rules are asked of the ground itself, with those readings eased from one region
       // to the next. So woods climb the wet side of a hill and thin on the dry one, marsh lies
       // along its river, and nothing stops at a border.
-      const cw = 200, ch = 125, pine = new Float32Array(cw * ch), bio = [0, 1, 2, 3].map(() => new Float32Array(cw * ch)), mix = (c, to, a) => { for (let k = 0; k < 3; k++) c[k] += (to[k] - c[k]) * a; };
+      const cw = 200, ch = 125, pine = new Float32Array(cw * ch), bio = [0, 1, 2, 3].map(() => new Float32Array(cw * ch)), kind = [0, 1, 2].map(() => new Float32Array(cw * ch)), mix = (c, to, a) => { for (let k = 0; k < 3; k++) c[k] += (to[k] - c[k]) * a; };
       for (let y = 0; y < ch; y++) { if (y % 20 === 0) yield; for (let x = 0; x < cw; x++) {
         const wx = (x + 0.5) * WX0 / cw, wy = (y + 0.5) * WX0 / cw, qx = wx + 40 * noise(x * 0.06, y * 0.06 + 30), qy = wy + 40 * noise(x * 0.06 + 30, y * 0.06);
         let rain = 0, warm = 0, fen = 0, crag = 0, all = 0;
@@ -862,8 +863,9 @@ import { cnGround } from './country.mjs';
         const wood = rlSmooth(45, 56, wet) * rlSmooth(27, 37, warm) * (1 - 0.92 * marsh), t = [...RL_LAND.badland];
         mix(t, RL_LAND.steppe, rlSmooth(8, 32, wet)); mix(t, RL_LAND.grassland, rlSmooth(34, 48, wet)); mix(t, RL_LAND.moor, 1 - rlSmooth(27, 37, warm)); mix(t, RL_LAND.alpine, rlSmooth(0.3, 0.7, crag)); mix(t, RL_LAND.marsh, marsh); mix(t, RL_LAND.forest, wood); mix(t, RL_PINE, wood * rlSmooth(0.3, 0.7, pine[i] = rlSmooth(47, 33, warm + 6 * noise(wx * 0.02 + 7, wy * 0.02)) + rlSmooth(0.1, 0.34, R.h[c])));
         bio[0][i] = t[0]; bio[1][i] = t[1]; bio[2][i] = t[2]; bio[3][i] = wood;
+        kind[0][i] = 1 - rlSmooth(8, 32, wet); kind[1][i] = 1 - rlSmooth(27, 37, warm); kind[2][i] = marsh; // desert, moor and marsh, for cnGround
       } }
-      bio.forEach(f => rlBlur(f, cw, ch, 1)); rlBlur(pine, cw, ch, 1);
+      bio.concat(kind).forEach(f => rlBlur(f, cw, ch, 1)); rlBlur(pine, cw, ch, 1);
       yield;
       const dry = Uint8Array.from(R.water, v => v ? 0 : 1);
       // The sea floor. Shallows run out far from low country and drop away under high; rivers
@@ -913,7 +915,9 @@ import { cnGround } from './country.mjs';
       const shore = sites.map(S => { // the nearest open water to a town, and the way out onto it
         let b = null, bd = 60; for (let a = 0; a < RL_TAU; a += 0.1) for (let d = 3; d < bd; d += 1) { const x = S.x + d * Math.cos(a), y = S.y + d * Math.sin(a), k = (y / RC | 0) * W + (x / RC | 0); if (x < 0 || y < 0 || x >= WX0 || y >= H * RC) break; if (R.water[k]) { const o = ((y + 10 * Math.sin(a)) / RC | 0) * W + ((x + 10 * Math.cos(a)) / RC | 0); if (R.water[o]) { bd = d; b = { x, y, dx: Math.cos(a), dy: Math.sin(a) }; } break; } }
         return b; });
-      return R.fields = { eff, who, road: Rd.d, bank: Bk.d, shore, farm, lord, lay, wide, gx, gy, cw, ch, bio, pine, steep, deep, lit, off: off.d };
+      const F = { eff, who, road: Rd.d, bank: Bk.d, shore, farm, lord, lay, wide, gx, gy, cw, ch, bio, kind, pine, steep, deep, lit, off: off.d };
+      yield* cnGrow(R, F, sites);
+      return R.fields = F;
     }
 
     // The borders as people would have settled them: each finds the easiest way between its
@@ -1094,7 +1098,7 @@ import { cnGround } from './country.mjs';
             const pile = t.cut && t.edge > 0.9 && t.lip < 2.6 && ((t.u % 6) + 6) % 6 < 4.2 ? amt : 0, w = 14 * Math.sin(t.lip * 11); r += (216 + w - r) * pile; gg += (180 + w - gg) * pile; b += (128 + w - b) * pile;
             r += (214 - r) * 0.6 * amt * ride; gg += (202 - gg) * 0.6 * amt * ride; b += (166 - b) * 0.6 * amt * ride;
           }
-          else if (!z && !built && !sand && !crag && bank > 1.6 && (t = cnGround(R, F, sites, wv, wu, px, c0, e))) { r += t[0] * amt; gg += t[1] * amt; b += t[2] * amt; s += t[3] * amt; }
+          else if (!z && !built && !sand && !crag && bank > 0 && (t = cnGround(R, F, sites, wv, wu, px, c0, e))) { r += t[0] * amt; gg += t[1] * amt; b += t[2] * amt; s += t[3] * amt; }
           if (sand) { const w = rlSmooth(0.2, 0.7, brim), g = 4 * noise(wv * 0.5, wu * 0.5); r += (208 + 27 * w + g - r) * sand; gg += (194 + 27 * w + g - gg) * sand; b += (158 + 26 * w + g - b) * sand; }
           if (crag) { r += (RL_ROCK[0] - r) * crag; gg += (RL_ROCK[1] - gg) * crag; b += (RL_ROCK[2] - b) * crag; }
           if (U.cover[k2]) { const a = U.cover[k2] * (U.wet[k2] ? 1 : amt); r += (U.rgb[k2 * 3] - r) * a; gg += (U.rgb[k2 * 3 + 1] - gg) * a; b += (U.rgb[k2 * 3 + 2] - b) * a; }

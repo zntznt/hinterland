@@ -532,6 +532,12 @@ import { cnGround } from './country.mjs';
       }
       return out;
     }
+    // what a district is given over to; the map from afar asks the same (see cities.mjs)
+    function rlQuarter(R, F, S, j, sx, sy, id) {
+      const far = rlAt(R, F.eff, sx, sy) / Math.max(1, S.peak || Math.max(S.town || 0, S.stood || 0)), q = rlHash(id, j, 93);
+      if (S.peak < 13) return q < 0.55 ? "villa" : "terrace";
+      return q > 0.955 ? "park" : far > 0.8 ? (q < 0.5 ? "villa" : q < 0.68 ? "mill" : "terrace") : far > 0.5 ? (q < 0.17 ? "mill" : q < 0.34 ? "poor" : q < 0.42 ? "villa" : "terrace") : q < 0.3 ? "grand" : "terrace";
+    }
     // what stands at a point: { kind, C: colour, up: height, e: how far inside its block }
     function rlTown(R, F, sites, x, y) {
       const c0 = Math.max(0, Math.min(R.H - 1, y / R.cell | 0)) * R.W + Math.max(0, Math.min(R.W - 1, x / R.cell | 0)), j = F.who[c0]; if (j < 0) return null;
@@ -551,9 +557,7 @@ import { cnGround } from './country.mjs';
         // the district: the nearest of a jittered lattice of centres, a boulevard where two meet
         const DS = 15, gx = Math.floor(x / DS), gy = Math.floor(y / DS); let d1 = 1e9, d2 = 1e9, sx = 0, sy = 0, id = 0;
         for (let q = -1; q <= 1; q++) for (let p = -1; p <= 1; p++) { const px = (gx + p + 0.2 + 0.6 * rlHash(gx + p, gy + q, 91)) * DS, py = (gy + q + 0.2 + 0.6 * rlHash(gx + p, gy + q, 92)) * DS, dd = Math.hypot(px - x, py - y); if (dd < d1) { d2 = d1; d1 = dd; sx = px; sy = py; id = (gx + p) * 4096 + gy + q; } else if (dd < d2) d2 = dd; }
-        const far = rlAt(R, F.eff, sx, sy) / Math.max(1, S.peak || reach), q = rlHash(id, j, 93), pond = q > 0.955;
-        type = pond ? "park" : far > 0.8 ? (q < 0.5 ? "villa" : q < 0.68 ? "mill" : "terrace") : far > 0.5 ? (q < 0.17 ? "mill" : q < 0.34 ? "poor" : q < 0.42 ? "villa" : "terrace") : q < 0.3 ? "grand" : "terrace";
-        if (S.peak < 13) type = q < 0.55 ? "villa" : "terrace";
+        type = rlQuarter(R, F, S, j, sx, sy, id);
         const ang = Math.atan2(sy - S.y, sx - S.x) + 0.7 * (rlHash(id, j, 94) - 0.5), ca = Math.cos(ang), sa = Math.sin(ang), u = (x - sx) * ca + (y - sy) * sa, v = (y - sy) * ca - (x - sx) * sa;
         [lu, lv] = type === "villa" ? [2.3, 2.1] : type === "mill" ? [6.4, 3.9] : type === "grand" ? [4.4, 3.4] : type === "poor" ? [3.4, 2.4] : [4.2, 2.5];
         a = Math.floor(u / lu); b = Math.floor(v / lv); fu = u - a * lu; fv = v - b * lv; const mu = (a + 0.5) * lu, mv = (b + 0.5) * lv; X = sx + mu * ca - mv * sa; Y = sy + mu * sa + mv * ca; a += id * 31;
@@ -1159,4 +1163,4 @@ import { cnGround } from './country.mjs';
     }
 
 // ---- Relief API ------------------------------------------------------------
-export { rlReach, buildRelief, growRelief, growFields, growBorders, shadeRelief, shadeSea, rlContour, rlNoise, rlArea, rlPlant, rlBridges, rlEdge, rlWater, rlRiverworks, rlTimber, rlTrees, growBuilt, rlField, rlTown, rlYards, rlSmooth, rlHash, rlAt, rlBins };
+export { rlReach, buildRelief, growRelief, growFields, growBorders, shadeRelief, shadeSea, rlContour, rlNoise, rlArea, rlPlant, rlBridges, rlEdge, rlWater, rlRiverworks, rlTimber, rlTrees, growBuilt, rlField, rlTown, rlYards, rlSmooth, rlHash, rlAt, rlBins, rlCore, rlQuarter };

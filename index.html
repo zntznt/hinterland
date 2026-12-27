@@ -767,7 +767,7 @@
   @media (prefers-reduced-motion:reduce) { #plate { transition:none; } }
   .sheet { container-type:inline-size; width:min(100%, calc((100dvh - var(--mast-h) - 28px - 172px) * 1.6 + 28px)); min-width:0;
     background:var(--card); padding:12px 14px 10px; box-shadow:var(--shadow); }
-  .sheet-head { display:flex; justify-content:space-between; align-items:flex-end; gap:12px 28px; min-height:58px; padding-bottom:10px; }
+  .sheet-head { position:relative; display:flex; justify-content:space-between; align-items:flex-end; gap:12px 28px; min-height:58px; padding-bottom:10px; }
   .sheet-title { min-width:0; flex:1 0 auto; max-width:62%; }
   #lensChip { display:block; max-width:100%; padding:0; border:none; background:none; text-align:left; cursor:pointer;
     font:400 clamp(21px,2.75cqi,32px)/1.08 var(--title); color:var(--ink); }
@@ -916,6 +916,19 @@
   .bar.cats { display:flex; gap:4px 12px; flex-wrap:wrap; align-items:center; }
   .swatch { display:inline-flex; align-items:center; gap:4px; font:13.5px var(--sans); color:var(--muted); }
   .swatch i { width:12px; height:12px; display:inline-block; }
+  .swatch svg { flex:none; }
+  .mapkey > summary { font:600 12.5px var(--sans); color:var(--ink); cursor:pointer; padding:1px 8px; border:1px solid var(--track); }
+  .mapkey > summary:hover, .mapkey[open] > summary { background:var(--hover); }
+  /* open, it lies on the top right of the map, clear of the zoom buttons */
+  .mapkey > div { position:absolute; right:0; top:100%; z-index:calc(var(--z-hud) + 1); display:flex; gap:20px; width:max-content; max-width:100%; max-height:min(420px, 38cqi);
+    overflow-y:auto; padding:12px 16px 14px; background:var(--card); border:1px solid var(--track); box-shadow:var(--shadow); }
+  .mapkey section { display:flex; flex-direction:column; gap:3px; }
+  .mapkey section:nth-last-child(-n+2) { display:grid; grid-auto-flow:column; grid-template-rows:auto repeat(var(--n), auto); gap:3px 14px; align-content:start; }
+  .mapkey section b { font:400 16px/1.3 var(--title); color:var(--ink); grid-area:1/1/2/3; }
+  .mapkey .swatch { gap:7px; white-space:nowrap; }
+  /* on a small sheet it wraps, keeps right of the zoom buttons, and leaves allegiance to the row above */
+  @container (max-width:900px) { .sheet-head:has(.mapkey) { flex-wrap:wrap; } .legend-wrap:has(.mapkey) { order:1; flex-basis:100%; } .mapkey, .bar:has(.mapkey) { max-width:none; }
+    .mapkey > div { flex-wrap:wrap; gap:10px 20px; max-width:calc(100% - 52px); max-height:56cqi; } .mapkey section:first-child { display:none; } }
   #pinCap { margin-top:6px; width:100%; padding:6px 8px; font:600 12px var(--sans); color:var(--ink);
     background:var(--card); border:1px solid var(--track); border-radius:0; cursor:pointer; }
   #pinCap.armed { border-color:var(--red); color:var(--red); }
@@ -12783,6 +12796,12 @@
       }
       return out;
     }
+    // what a district is given over to; the map from afar asks the same (see cities.mjs)
+    function rlQuarter(R, F, S, j, sx, sy, id) {
+      const far = rlAt(R, F.eff, sx, sy) / Math.max(1, S.peak || Math.max(S.town || 0, S.stood || 0)), q = rlHash(id, j, 93);
+      if (S.peak < 13) return q < 0.55 ? "villa" : "terrace";
+      return q > 0.955 ? "park" : far > 0.8 ? (q < 0.5 ? "villa" : q < 0.68 ? "mill" : "terrace") : far > 0.5 ? (q < 0.17 ? "mill" : q < 0.34 ? "poor" : q < 0.42 ? "villa" : "terrace") : q < 0.3 ? "grand" : "terrace";
+    }
     // what stands at a point: { kind, C: colour, up: height, e: how far inside its block }
     function rlTown(R, F, sites, x, y) {
       const c0 = Math.max(0, Math.min(R.H - 1, y / R.cell | 0)) * R.W + Math.max(0, Math.min(R.W - 1, x / R.cell | 0)), j = F.who[c0]; if (j < 0) return null;
@@ -12802,9 +12821,7 @@
         // the district: the nearest of a jittered lattice of centres, a boulevard where two meet
         const DS = 15, gx = Math.floor(x / DS), gy = Math.floor(y / DS); let d1 = 1e9, d2 = 1e9, sx = 0, sy = 0, id = 0;
         for (let q = -1; q <= 1; q++) for (let p = -1; p <= 1; p++) { const px = (gx + p + 0.2 + 0.6 * rlHash(gx + p, gy + q, 91)) * DS, py = (gy + q + 0.2 + 0.6 * rlHash(gx + p, gy + q, 92)) * DS, dd = Math.hypot(px - x, py - y); if (dd < d1) { d2 = d1; d1 = dd; sx = px; sy = py; id = (gx + p) * 4096 + gy + q; } else if (dd < d2) d2 = dd; }
-        const far = rlAt(R, F.eff, sx, sy) / Math.max(1, S.peak || reach), q = rlHash(id, j, 93), pond = q > 0.955;
-        type = pond ? "park" : far > 0.8 ? (q < 0.5 ? "villa" : q < 0.68 ? "mill" : "terrace") : far > 0.5 ? (q < 0.17 ? "mill" : q < 0.34 ? "poor" : q < 0.42 ? "villa" : "terrace") : q < 0.3 ? "grand" : "terrace";
-        if (S.peak < 13) type = q < 0.55 ? "villa" : "terrace";
+        type = rlQuarter(R, F, S, j, sx, sy, id);
         const ang = Math.atan2(sy - S.y, sx - S.x) + 0.7 * (rlHash(id, j, 94) - 0.5), ca = Math.cos(ang), sa = Math.sin(ang), u = (x - sx) * ca + (y - sy) * sa, v = (y - sy) * ca - (x - sx) * sa;
         [lu, lv] = type === "villa" ? [2.3, 2.1] : type === "mill" ? [6.4, 3.9] : type === "grand" ? [4.4, 3.4] : type === "poor" ? [3.4, 2.4] : [4.2, 2.5];
         a = Math.floor(u / lu); b = Math.floor(v / lv); fu = u - a * lu; fv = v - b * lv; const mu = (a + 0.5) * lu, mv = (b + 0.5) * lv; X = sx + mu * ca - mv * sa; Y = sy + mu * sa + mv * ca; a += id * 31;
@@ -13344,7 +13361,7 @@
           else if (!z && !built && !sand && !crag && bank > 1.6 && (t = cnGround(R, F, sites, wv, wu, px, c0, e))) { r += t[0] * amt; gg += t[1] * amt; b += t[2] * amt; s += t[3] * amt; }
           if (sand) { const w = rlSmooth(0.2, 0.7, brim), g = 4 * noise(wv * 0.5, wu * 0.5); r += (208 + 27 * w + g - r) * sand; gg += (194 + 27 * w + g - gg) * sand; b += (158 + 26 * w + g - b) * sand; }
           if (crag) { r += (RL_ROCK[0] - r) * crag; gg += (RL_ROCK[1] - gg) * crag; b += (RL_ROCK[2] - b) * crag; }
-          if (U.cover[k2]) { const a = U.cover[k2] * amt; r += (U.rgb[k2 * 3] - r) * a; gg += (U.rgb[k2 * 3 + 1] - gg) * a; b += (U.rgb[k2 * 3 + 2] - b) * a; }
+          if (U.cover[k2]) { const a = U.cover[k2] * (U.wet[k2] ? 1 : amt); r += (U.rgb[k2 * 3] - r) * a; gg += (U.rgb[k2 * 3 + 1] - gg) * a; b += (U.rgb[k2 * 3 + 2] - b) * a; }
           if (z) { const a = 0.78 * amt, C = RL_LEAF[T.leaf[c] >> 3], l = 4 * (T.leaf[c] & 7) - 14; r += (C[0] + l - r) * a; gg += (C[1] + l - gg) * a; b += (C[2] + l * 0.6 - b) * a; }
           else if (T.shade[c]) { const a = 0.2 * amt; r += (70 - r) * a; gg += (84 - gg) * a; b += (84 - b) * a; }
         }
@@ -13901,26 +13918,119 @@
     const cnGround = (R, F, sites, x, y, px, c0, e) => null;
 
     // ---- Cities body --------------------------------------------------------
-    // From afar a city is its outline: where it reaches this year. `key` changes with the
-    // towns, and `C` (the cart) keeps the shapes until it does.
-    function ciDraw(C, key, o) {
-      if (!C.shapes || C.shapes.key !== key) {
-        const F = C.R.fields, { W, H, cell } = C.R, f = Float32Array.from(F.eff, (v, c) => F.who[c] < 0 || C.R.water[c] ? -1 : Math.max(-1, Math.min(1, C.sites[F.who[c]].town - v)));
-        C.shapes = { key, d: rlContour(f, W, H, cell, 0).filter(rg => Math.abs(rlArea(rg)) > 24).map(rg => ctD(ctSmooth(rg, 1, true), true)).join("") };
+    // From afar a city is its outline, where it reaches this year, and inside it the same
+    // old town, avenues and districts that rlTown paints close up, as flat tints. Its
+    // villages are a handful of roofs each.
+    const CI_TINT = { park: "#aebd8a", villa: "#c6bf94", mill: "#a5a29f", poor: "#c09a7c", grand: "#d3bd98" }, CI_ROW = ["#d3bd98", "#c99d7b", "#b9afa2", "#d0ac82"]; // terraces by their roofs
+    const ciIn = (p, rg) => { let q = false; for (let i = 0, j = rg.length - 1; i < rg.length; j = i++) if ((rg[i][1] > p[1]) !== (rg[j][1] > p[1]) && p[0] < (rg[j][0] - rg[i][0]) * (p[1] - rg[i][1]) / (rg[j][1] - rg[i][1]) + rg[i][0]) q = !q; return q; };
+    // how big a town's mark is, in pixels: smaller among its streets, but never too small to see that it is hollow
+    const ciMark = (tier, close) => { const r = { metropolis: 6.4, city: 4.9, "works-town": 3 }[tier] || 2; return close ? 1.4 + 0.5 * r : r; };
+    // the districts as { type, tint, pts }: the ground nearer one centre of rlTown's lattice than any other.
+    // They lie the same in every year, so all that the towns could ever reach are found once: `eff` says when.
+    function ciQuarters(R, sites) {
+      const F = R.fields, DS = 15, out = [], hub = (p, q) => [(p + 0.2 + 0.6 * rlHash(p, q, 91)) * DS, (q + 0.2 + 0.6 * rlHash(p, q, 92)) * DS];
+      for (let q = 0; q * DS < R.H * R.cell; q++) for (let p = 0; p * DS < R.W * R.cell; p++) {
+        const [x, y] = hub(p, q), c = Math.min(R.H - 1, y / R.cell | 0) * R.W + Math.min(R.W - 1, x / R.cell | 0), j = F.who[c], S = sites[j], id = p * 4096 + q;
+        if (!S || !S.peak || F.eff[c] > S.peak + 25) continue;
+        let P = [[x - 25, y - 25], [x + 25, y - 25], [x + 25, y + 25], [x - 25, y + 25]];
+        for (let n = -2; n <= 2; n++) for (let m = -2; m <= 2; m++) if (m || n) {
+          const [X, Y] = hub(p + m, q + n), side = (a) => (a[0] - (x + X) / 2) * (X - x) + (a[1] - (y + Y) / 2) * (Y - y);
+          P = P.flatMap((a, i) => { const b = P[(i + 1) % P.length], s = side(a), t = side(b), cut = [a[0] + (b[0] - a[0]) * s / (s - t), a[1] + (b[1] - a[1]) * s / (s - t)]; return s <= 0 ? (t > 0 ? [a, cut] : [a]) : t < 0 ? [cut] : []; });
+        }
+        const type = rlQuarter(R, F, S, j, x, y, id); out.push({ S, eff: F.eff[c], type, tint: CI_TINT[type] || CI_ROW[Math.floor(rlHash(id, j, 95) * 4)], d: ctD(P, true) });
       }
-      return `<path class="cities" d="${C.shapes.d}" fill="#d8b98e" fill-opacity="0.92" fill-rule="evenodd" stroke="#7a573a" stroke-width="${(0.8 * o.u).toFixed(2)}" stroke-linejoin="round"/>`;
+      return out;
+    }
+    function ciShapes(C) {
+      const { W, H, cell, water, fields: F } = C.R, f = Float32Array.from(F.eff, (v, c) => F.who[c] < 0 || water[c] ? -1 : Math.max(-1, Math.min(1, C.sites[F.who[c]].town - v)));
+      const rings = rlContour(f, W, H, cell, 0).filter(rg => Math.abs(rlArea(rg)) > 24), live = C.sites.map((S, j) => ({ S, j })).filter(q => q.S.town);
+      // a ring with a town's square in it is the town, and so are the gaps in it; the rest are villages
+      const main = rings.filter(rg => live.some(({ S }) => ciIn([S.x, S.y], rg))), inTown = (rg) => main.includes(rg) || main.some(m => ciIn(rg[0], m));
+      const line = (rgs) => rgs.map(rg => ctD(ctSmooth(rg, 1, true), true)).join(""), tints = {}, peaks = C.sites.map(S => S.peak).join();
+      if (!C.quarters || C.quarters.peaks !== peaks) C.quarters = { peaks, all: ciQuarters(C.R, C.sites) };
+      const quarters = C.quarters.all.filter(q => q.S.town && q.eff <= q.S.town + 25);
+      for (const q of quarters) tints[q.tint] = (tints[q.tint] || "") + q.d;
+      const ring = (S, r) => `M${(S.x - r).toFixed(1)},${S.y.toFixed(1)}a${r.toFixed(1)},${r.toFixed(1)} 0 1 0 ${(2 * r).toFixed(1)},0a${r.toFixed(1)},${r.toFixed(1)} 0 1 0 ${(-2 * r).toFixed(1)},0Z`, old = live.filter(q => rlCore(q.S));
+      const roofs = rings.filter(rg => !inTown(rg)).map(rg => { // rows of houses, turned each its own way
+        const X = rg.map(p => p[0]), Y = rg.map(p => p[1]), x = (Math.min(...X) + Math.max(...X)) / 2, y = (Math.min(...Y) + Math.max(...Y)) / 2, a = 3 * rlHash(x | 0, y | 0, 7), ca = Math.cos(a), sa = Math.sin(a); let d = "";
+        for (let v = -5; v <= 5; v++) for (let u = -5; u <= 5; u++) {
+          const p = (u + 0.4 * rlHash(u + 9, v + 9, x | 0)) * 3, q = v * 2.8, at = [x + p * ca - q * sa, y + p * sa + q * ca];
+          if (ciIn(at, rg) && rlHash(u + 9, v + 9, y | 0) < 0.8) d += `M${at[0].toFixed(1)},${at[1].toFixed(1)}l${(1.8 * ca).toFixed(1)},${(1.8 * sa).toFixed(1)}`;
+        }
+        return d;
+      }).join("");
+      return { d: line(rings.filter(inTown)), hamlets: line(rings.filter(rg => !inTown(rg))), roofs, tints, quarters: quarters.map(q => q.d).join(""),
+        core: old.map(q => ring(q.S, rlCore(q.S))).join(""), wall: old.map(q => ring(q.S, rlCore(q.S) + 0.8)).join(""),
+        avenues: old.map(({ S, j }) => Array.from({ length: 8 }, (_, k) => { const a = F.lay[j] + k * Math.PI / 4, r = rlCore(S); return `M${S.x.toFixed(1)},${S.y.toFixed(1)}l${(r * Math.cos(a)).toFixed(1)},${(r * Math.sin(a)).toFixed(1)}`; }).join("")).join("") };
+    }
+    // `key` changes with the towns, and `C` (the cart) keeps the shapes until it does
+    function ciDraw(C, key, o) {
+      if (!C.shapes || C.shapes.key !== key) C.shapes = { key, ...ciShapes(C) };
+      const s = C.shapes, far = Math.max(0, Math.min(1, (o.u - 0.6) / 0.3)), /* 1 on the whole map, where a village is a speck and its roofs too small to draw */ w = (units, px) => Math.max(units, px * o.u).toFixed(2), street = (d, k, a) => `<path d="${d}" fill="none" stroke="#efe3c8" stroke-width="${k}" stroke-opacity="${a}"/>`;
+      return `<clipPath id="ciClip"><path d="${s.d}" clip-rule="evenodd"/></clipPath>` +
+        `<path class="village" d="${s.hamlets}" fill="#d9bb8d" fill-opacity="${(0.55 + 0.37 * far).toFixed(2)}" fill-rule="evenodd" stroke="#93694a" stroke-width="${(0.6 * o.u).toFixed(2)}" stroke-opacity="${(0.9 * far).toFixed(2)}"/>` +
+        (far < 1 ? `<path d="${s.roofs}" fill="none" stroke="#9c7759" stroke-width="${w(1.1, 1)}" stroke-opacity="${(1 - far).toFixed(2)}"/>` : "") +
+        `<path class="cities" d="${s.d}" fill="#d0b28a" fill-rule="evenodd"/><g clip-path="url(#ciClip)">` + Object.entries(s.tints).map(([c, d]) => `<path d="${d}" fill="${c}"/>`).join("") + street(s.quarters, w(0.8, 0.5), 0.6) +
+        `<path d="${s.core}" fill="#b0906c"/>` + street(s.avenues, w(0.7, 0.5), 0.8) + street(s.wall, w(1, 0.7), 0.9) + `</g>` +
+        `<path d="${s.d}" fill="none" stroke="#694a35" stroke-width="${(0.8 * o.u).toFixed(2)}" stroke-linejoin="round"/>`;
     }
 
     // ---- Key body -----------------------------------------------------------
-    // borders inside the atlas: `minor` between regions of one allegiance, `rival` between two
-    const kyBorders = (minor, rival, u) => `<path d="${minor}" fill="none" stroke="#54483f" stroke-width="${(0.8 * u).toFixed(2)}" stroke-dasharray="${(4 * u).toFixed(1)} ${(2.4 * u).toFixed(1)}" opacity="0.5"/>` +
-      `<path d="${rival}" fill="none" stroke="#54483f" stroke-width="${(1.1 * u).toFixed(2)}" opacity="0.75" stroke-linejoin="round"/>`;
-    const kySkylane = (d, u) => `<path class="skylane" d="${d}" fill="none" stroke="#6a4a9a" stroke-width="${(1 * u).toFixed(2)}" stroke-dasharray="${(5 * u).toFixed(1)} ${(3.5 * u).toFixed(1)}" opacity="0.6"/>`;
-    // the atlas legend. `blocs` are [name, colour]; `has` says which lines are on the map; `o` as in roads.mjs
+    // One system: roads are solid reds, tracks fine dots, railways ticked, lumen teal. A border
+    // is dash and dot in a purple-brown no ground has, on a pale band that lifts it off dark woods.
+    const KY_BORDER = "#62354f", KY_SKY = "#6a4a9a";
+    const kyDash = (u, ...n) => `stroke-dasharray="${n.map(v => (v * u).toFixed(3)).join(" ")}"`;
+    // borders inside the atlas: `minor` between regions of one allegiance, `rival` between two;
+    // `near` among the trees, where a fine line needs more ink
+    const kyBorders = (minor, rival, u, near) => {
+      const line = (d, w, o, dash) => d && `<path d="${d}" fill="none" stroke="${dash ? KY_BORDER : "#e6c9e0"}" stroke-width="${(w * u).toFixed(3)}" opacity="${o}" stroke-linejoin="round"${dash || ""}/>`;
+      return line(minor, 6, near ? 0.28 : 0.18) + line(minor, near ? 1.1 : 1, near ? 0.8 : 0.66, ` stroke-linecap="round" ${kyDash(u, 7, 3.6, 0.01, 3.6)}`) +
+        line(rival, 1.5, 0.85, ` stroke-linecap="round" ${kyDash(u, 9, 4, 0.01, 4, 0.01, 4)}`);
+    };
+    // `d` is one arc, "Mx,yQcx,cy x,y". Its ships stand at halves, quarters, eighths, so zooming
+    // in adds some and moves none. `bare` leaves them to the ones painted close up.
+    const kySkylane = (d, u, bare) => {
+      const [x0, y0, cx, cy, x1, y1] = d.match(/-?[\d.]+/g).map(Number);
+      const n = 2 ** Math.min(6, Math.max(1, Math.round(Math.log2(Math.hypot(x1 - x0, y1 - y0) / (340 * u))))), ships = [];
+      for (let i = 1; i < n && !bare; i++) {
+        const t = i / n, s = 1 - t, dx = s * (cx - x0) + t * (x1 - cx), dy = s * (cy - y0) + t * (y1 - cy), east = dx < 0 ? -1 : 1;
+        ships.push(`<path transform="translate(${(s * s * x0 + 2 * s * t * cx + t * t * x1).toFixed(2)},${(s * s * y0 + 2 * s * t * cy + t * t * y1).toFixed(2)}) rotate(${(Math.atan2(dy * east, dx * east) * 180 / Math.PI).toFixed(1)}) scale(${u.toFixed(4)})" d="M7.5,0C4,-3 -2,-3 -5.4,-0.9L-8,-2.8V2.8L-5.4,0.9C-4,1.7 -2.6,2.2 -1.2,2.3V4H2.4V2.2C4.4,1.8 6,1.2 7.5,0Z" fill="${KY_SKY}" stroke="#f6f1e6" stroke-width="1.6" paint-order="stroke" stroke-linejoin="round" opacity="0.9"/>`);
+      }
+      return `<path class="skylane" d="${d}" fill="none" stroke="${KY_SKY}" stroke-width="${(0.9 * u).toFixed(3)}" ${kyDash(u, 16, 2.5)} opacity="0.6"/>` + ships.join("");
+    };
+
+    // ---- the legend ----
+    // the marks that stand in a town; any other is a place of its own
+    const KY_BUILDINGS = ["counting_house", "temple", "keep", "library", "guildhall", "market", "gar", "healer", "waterworks", "wardstation", "camp", "still", "evt"];
+    const kyPic = (w, body) => `<svg width="${w}" height="16" viewBox="0 0 ${w} 16" aria-hidden="true">${body.replace(/ class="[^"]*"/g, "")}</svg>`;
+    // the lines as [name, sample]. Close up a road is painted ground, so its sample is too.
+    function kyLines(has, o) {
+      const D = "M2,8H38", at = { u: 1, atlas: true, inTown: false }, L = (c, w, dash) => `<path d="${D}" fill="none" stroke="${c}" stroke-width="${w}"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`;
+      const near = { highway: L("#8a7a62", 6) + L("#e6dcc4", 4.2), road: L("#8a7050", 4) + L("#dcc497", 2.6), track: L("#c3cda6", 2.4) + `<path d="M2,6.8H38M2,9.2H38" fill="none" stroke="#8a7050" stroke-width="0.9"/>` };
+      const road = (cls, traffic) => has.roads.has(cls) && [{ highway: "Highway", road: "Road", track: "Track" }[cls], o.inTown ? near[cls] : rdDraw([{ cls, traffic, pts: [[2, 8], [38, 8]] }], at)];
+      const band = (c, y) => `<rect x="2" y="${y}" width="36" height="5" fill="${c}" opacity="0.42"/>`;
+      return [
+        road("highway", 55), road("road", 20), road("track", 5),
+        has.rail && ["Railway", L("#3d3a38", 1.2) + L("#3d3a38", 5, "1 4")],
+        has.lumen && ["Lumen line", luDraw([{ cls: "road", pts: [[2, 8], [20, 8], [38, 8]] }], [], at)],
+        has.sky && ["Sky lane", kySkylane("M2,9Q20,6 38,9", 1)],
+        has.rival && ["Frontier between powers", band(has.rival[0], 3) + band(has.rival[1], 8) + kyBorders("", D, 1)],
+        has.minor && ["Border within one power", kyBorders(D, "", 1)]
+      ].filter(Boolean);
+    }
+    // the atlas legend. `blocs` are [name, colour]; `has` says what is on the map: roads (a set of
+    // classes), rail, lumen, sky, minor, rival (two of its colours), towns ([name, sample]) and
+    // marks ([symbol, name, colour]); `o` as in roads.mjs
     function kyLegend(blocs, has, o) {
-      const ink = rdInk(o);
-      return blocs.map(([k, c]) => `<span class="swatch"><i style="background:${c}"></i>${k}</span>`).join("") +
-        [["road", o.inTown ? "#8a7050" : ink, o.inTown ? ink : "none", 1], ["lumen line", "#0e4f4b", "#7ff0e0", has.lumen]].filter(q => q[3]).map(([t, edge, core]) => `<span class="swatch wired"><svg width="30" height="12" viewBox="0 0 30 12" aria-hidden="true"><path d="M1,6H29" stroke="${edge}" stroke-width="${core === "none" ? 1.8 : 4}"/><path d="M1,6H29" stroke="${core}" stroke-width="1.8"/></svg>${t}</span>`).join("");
+      const cap = (t) => t[0].toUpperCase() + t.slice(1), entry = (pic, t) => `<span class="swatch">${pic}${t}</span>`;
+      const chips = blocs.map(([k, c]) => [k, `<i style="background:${c}"></i>`]), lines = kyLines(has, o);
+      const marks = (own) => has.marks.filter(m => KY_BUILDINGS.includes(m[0]) === own).map(([k, n, c]) => [cap(n), kyPic(18, `<g transform="translate(9,8)">${ctSymbol(k, "", 0, 0, 1, c)}</g>`)]);
+      const group = (t, list) => list.length ? `<section style="--n:${Math.ceil(list.length / 2)}"><b>${t}</b>${list.map(([n, pic]) => entry(pic, n)).join("")}</section>` : "";
+      return chips.map(([k, pic]) => entry(pic, k)).join("") +
+        lines.filter(([n]) => /^(Road|Railway|Lumen line)$/.test(n)).map(([n, pic]) => entry(kyPic(40, pic), n.toLowerCase())).join("") +
+        `<details class="mapkey"><summary>Key</summary><div>` +
+        group("Allegiance", chips.map(([k, pic]) => [cap(k), pic])) + group("Lines", lines.map(([n, pic]) => [n, kyPic(40, pic)])) +
+        group("Places", has.towns.map(([n, pic]) => [n, kyPic(18, pic)]).concat(marks(false))) + group("Buildings, seen close up", marks(true)) + `</div></details>`;
     }
 
     // ---- Rendering (SVG, responsive) ----------------------------------------
@@ -14420,7 +14530,16 @@
       const T = cart.tile, all = `M-20,-20H${WX + 20}V${WY + 20}H-20Z`;
       return mapMode === "atlas" && T && T.land && T.w / T.land.width < 0.62 ? all + `M${T.x},${T.y}h${T.w}v${T.h}h${-T.w}Z` : all;
     }
-    const clipWet = () => { const p = document.querySelector("#wetClip path"); if (p) p.setAttribute("d", wetD()); };
+    // whether that picture is all the view shows, so that the towns need no tints under it
+    function painted() {
+      const T = cart.tile, e = T && T.land ? T.w / T.land.width : 1; // give or take a pixel: its height is a whole number of them
+      return !!(mapMode === "atlas" && cam && e < 0.62 && T.x <= Math.max(0, cam.x) + e && T.y <= Math.max(0, cam.y) + e && T.x + T.w >= Math.min(WX, cam.x + cam.w) - e && T.y + T.h >= Math.min(WY, cam.y + cam.h) - e);
+    }
+    let tints = () => ""; // the towns from afar, as the last render would draw them
+    const clipWet = () => {
+      const p = document.querySelector("#wetClip path"), g = document.getElementById("tints"); if (p) p.setAttribute("d", wetD());
+      if (g && !g.firstChild) g.innerHTML = tints(); // left out while the picture covered the view, and now it may not
+    };
     // keep the rasters under the vector map at any pan or zoom
     function placeBase() {
       if (!cam || !HAS_CANVAS) return;
@@ -14469,6 +14588,7 @@
     // the marks actually drawn this frame, in world coords: what you can see is
     // exactly what you can click
     let drawnMarks = [];
+    let keyPane = { open: false, top: 0 }; // the legend's key, as the reader left it: a redraw does not shut it
     const SYM_COLOR = { port: "#1c5679", refinery: "#22303a", gar: "#22303a", tower: "#5a3a78", ruin: "#4b4f52", deadhold: "#7a6f66", pass: "#6b4a2c", bridge: "#3b4650", peak: "#3a3532",
       sanct: "#6a4a9a", skyport: "#6a4a9a", dominion: "#3a3532", maelstrom: "#1c5679", freeport: "#22303a", sanctuary: "#8a6a10", camp: "#6b4a2c", still: "#66717a", evt: "#b3560c",
       healer: "#1f7a4d", waterworks: "#1f6f9e", wardstation: "#5b4a9a", counting_house: "#5b2a86", temple: "#6a4a9a", keep: "#22303a", library: "#38406e", guildhall: "#8a5426", market: "#96700a" };
@@ -14504,7 +14624,6 @@
           maxDensity: Math.max(...model.regions.map(dens), 1e-9) };
       };
       const C = mkC(live), { RP, RG, SE, RO } = C;
-      const maxPop = Math.max(...model.regions.map(RP), 1);
       const cellValue = (reg) => LENS.value(reg, C);
       ensureCart(model);
       ensureCam();
@@ -14568,7 +14687,7 @@
           parts.push(`<clipPath id="bl-${bloc}">${ids.map(i => `<path d="${cart.cellD[i]}"/>`).join("")}</clipPath>`);
           parts.push(`<path class="ribbon" clip-path="url(#bl-${bloc})" d="${es.map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="${BLOC_COLORS[bloc]}" stroke-width="${(17 * u).toFixed(1)}" opacity="0.42" stroke-linejoin="round" stroke-linecap="round"/>`);
         }
-        parts.push(kyBorders(inner.filter(e => !rival.includes(e)).map(e => ctCurve([e.pts])).join(""), rival.map(e => ctCurve([e.pts])).join(""), u));
+        parts.push(kyBorders(inner.filter(e => !rival.includes(e)).map(e => ctCurve([e.pts])).join(""), rival.map(e => ctCurve([e.pts])).join(""), u, inTown));
       } else {
         parts.push(`<path d="${inner.map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="#fff" stroke-width="${(1.5 * u).toFixed(2)}" opacity="0.85" stroke-linejoin="round"/>`);
         if (lensId !== "bloc") parts.push(`<path d="${rival.map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="#2c3a42" stroke-width="${(0.9 * u).toFixed(2)}" opacity="0.6" stroke-dasharray="${(6 * u).toFixed(1)} ${(2.5 * u).toFixed(1)}"/>`);
@@ -14578,7 +14697,11 @@
       // is a surface between two banks; from afar it is a line of ink
       const wet = inTown ? "#8cbccf" : atlas ? "#4387a8" : "#5b93ae";
       const brim = inTown ? ` stroke="#4f88a3" stroke-width="${(1.2 * u).toFixed(2)}"` : "";
-      parts.push(`<clipPath id="wetClip"><path d="${wetD()}" clip-rule="evenodd"/></clipPath><g clip-path="url(#wetClip)">`, `<g fill="${wet}" opacity="${inTown ? 1 : 0.75}"${brim}>` + becks.map(d => d && `<path class="brook" d="${d}"/>`).join("") + `</g>`);
+      parts.push(`<clipPath id="wetClip"><path d="${wetD()}" clip-rule="evenodd"/></clipPath><g clip-path="url(#wetClip)">`);
+      // the towns as tints, until the painting has their streets, and the water over them
+      tints = () => !(atlas && cart.R && cart.R.fields) || painted() ? "" : ciDraw(cart, tillFields(cart, 0, 0, WX, WY), { u });
+      parts.push(`<g id="tints">${tints()}</g>`);
+      parts.push(`<g fill="${wet}" opacity="${inTown ? 1 : 0.75}"${brim}>` + becks.map(d => d && `<path class="brook" d="${d}"/>`).join("") + `</g>`);
       // rivers: one tapered ribbon, spring thin and mouth broad, scaled by discharge
       broad.forEach(d => parts.push(`<path class="river" d="${d}" fill="${wet}"${brim}/>`));
       parts.push(`</g></g>`);
@@ -14594,14 +14717,17 @@
 
       // ---- lines people made: roads by flow, the railways, the grid as a lit one ----
       const ink = { u, atlas, inTown }, ways = waysOf(model);
-      if (atlas && !inTown && cart.R && cart.R.fields) parts.push(ciDraw(cart, tillFields(cart, 0, 0, WX, WY), ink));
       const spurs = !(inTown && live.edgeCount) ? [] : cart.sites.flatMap(S => { const P = S.works && S.town && rlPlant(cart.R, S); return P ? [[[P.x, P.y], [S.x, S.y]]] : []; }); // where the lumen comes from
       parts.push(rdDraw(ways, ink), atlas && cart.R ? raDraw(cart.R, ink) : "", luDraw(cart.wires, spurs, ink));
       const arc = (p, q, k) => `M${X(p[0])},${X(p[1])}Q${X((p[0] + q[0]) / 2 + (q[1] - p[1]) * k)},${X((p[1] + q[1]) / 2 - (q[0] - p[0]) * k)} ${X(q[0])},${X(q[1])}`;
       if (atlas || view === "sky") { // S1: the skyway, a flight line over every wall
         const sp = model.regions.filter(r => r.isSkyport === 1);
+        // growBuilt paints ships of its own on the longer lanes between living towns, wherever sharpen
+        // paints a closer view (the same two limits): the drawn ones leave the sky to them
+        const painted = atlas && box && cart.R && box.width * (window.devicePixelRatio || 1) / cam.w >= 1.04 * RELIEF_W / WX && cam.w <= 0.9 * WX;
+        const flies = (p, q) => painted && Math.hypot(q.x - p.x, q.y - p.y) >= 130 && p.town && q.town, site = (r) => cart.sites[model.regions.indexOf(r)];
         for (let i = 0; i < sp.length; i++) for (let j = i + 1; j < sp.length; j++)
-          parts.push(kySkylane(arc(at(sp[i]), at(sp[j]), 0.12), u));
+          parts.push(kySkylane(arc(at(sp[i]), at(sp[j]), 0.12), u, flies(site(sp[i]), site(sp[j]))));
       }
       if (view === "injustice" && !atlas) { // A1: the twins, same distance, different fate
         const F2 = getFindings(model);
@@ -14621,7 +14747,7 @@
         o = o || {}; const s = u * (o.size || 1);
         const ring = o.held && o.held !== "none" ? `<circle class="gatering" r="7.4" fill="none" stroke="${BLOC_COLORS[o.held]}" stroke-width="1.3"/>` : "";
         const worn = o.worn ? `<circle r="6.6" fill="none" stroke="#b0432e" stroke-width="1.2" stroke-dasharray="2.4 2.4"/>` : "";
-        parts.push(ctSymbol(sym, (o.cls || sym) + (o.worn ? " decayed" : ""), x, y, s, o.worn ? "#b0432e" : SYM_COLOR[sym], o.rot, ring + worn));
+        parts.push(ctSymbol(sym, (o.cls || sym) + (o.worn ? " decayed" : ""), x, y, s, o.worn ? "#b0432e" : SYM_COLOR[sym], o.rot, ring + worn + (o.tip ? `<ellipse rx="7" ry="7" fill="#fff" fill-opacity="0" data-region="${o.at}"><title>${o.tip}</title></ellipse>` : "")));
         if (kind) drawnMarks.push({ kind, id, x, y });
         place.reserve(x - 6 * s, y - 6 * s, x + 6 * s, y + 6 * s);
       };
@@ -14630,7 +14756,7 @@
       const names = []; // [text, x, y, r, px, style] queued by importance
 
       // settlements first: everything else yields to them
-      const townR = (s) => { const q = Math.sqrt(RP(model.regions[s.regionId]) / maxPop); return (s.tier === "metropolis" ? 6.2 : s.tier === "city" ? 3.4 + 1.6 * q : s.tier === "works-town" ? 2.6 + 1.2 * q : 2.3) * u; };
+      const townR = (s) => ciMark(s.tier) * u;
       const epoch = Math.min(scrubEpoch, snaps.length - 1), fallen = model.regions.filter(r => !r.settled && r.abandonedEpoch >= 0);
       // a town that has since died still stands in the years it was lived in
       const towns = model.settlements.concat(fallen.filter(r => epoch < r.abandonedEpoch).map(r => ({ regionId: r.id, name: r.placeName, tier: RP(r) > 2000 ? "works-town" : "frontier-post", x: r.c[0], y: r.c[1] })))
@@ -14638,7 +14764,7 @@
       // close enough to see the streets, the dot shrinks to the square and marks and names keep outside the town
       const streets = atlas && box && cart.R && cam.w / (box.width * (window.devicePixelRatio || 1)) < 0.62;
       if (streets) tillFields(cart, 0, 0, WX, WY);
-      if (streets) towns.forEach(t => { t.dot = Math.min(t.r, 2.6 * u); t.r = Math.max(t.r, 0.8 * townReach(snaps[epoch].pop[t.reg.id], t.reg.isCapital)); });
+      if (streets) towns.forEach(t => { t.dot = ciMark(t.s.tier, true) * u; t.r = Math.max(t.r, 0.8 * townReach(snaps[epoch].pop[t.reg.id], t.reg.isCapital)); });
       towns.forEach(t => place.reserve(t.x - t.r, t.y - t.r, t.x + t.r, t.y + t.r));
       const plants = new Map(); // the aetherworks as drawn, for the mark and the names to keep off
       if (streets) cart.sites.forEach((s, i) => { const P = s.works && rlPlant(cart.R, s); if (P) { plants.set(model.regions[i].id, P); place.reserve(P.x - 11, P.y - 11, P.x + 11, P.y + 11); } });
@@ -14711,21 +14837,25 @@
       if (atlas || poi || view === "sky") model.regions.filter(r => r.isSkyport === 1).forEach(reg => { const [x, y] = beside(townOf(reg), 1); mark("skyport", "skyport", reg.id, x, y); });
       if (model.dominion) { const f = townOf(model.regions[model.dominion.foothold]); mark("dominion", null, 0, f.x + 4 * u, f.y - f.r - 8 * u); }
 
-      // two steps in, a town is its buildings: one tidy row under the dot
+      // two steps in, a town is its buildings: a short row under the dot, the rarest first,
+      // and each says its name when pointed at
       const inst = lensId === "sitechar" || lensId === "finance";
       if ((poi && near) || (inst && !atlas)) towns.forEach(t => {
         const reg = t.reg, row = [];
         if (poi && near) model.facilities.filter(f => f.regionId === reg.id).forEach(f => row.push([f.type, "fac", null]));
         if (poi && near && model.garrisons.some(g => g.regionId === reg.id)) row.push(["gar", "gar", "garrison"]);
         const have = reg.structures || [];
-        ["counting_house", "temple", "keep", "library", "guildhall", "market"].filter(k => have.includes(k)).slice(0, near ? 6 : 3).forEach(k => row.push([k, "struct", null]));
+        ["counting_house", "temple", "keep", "library", "guildhall", "market"].filter(k => have.includes(k)).forEach(k => row.push([k, "struct", null]));
         if (poi && near) {
           if (model.camps.some(c => c.regionId === reg.id)) row.push(["camp", "camp", "camp"]);
           if (reg.stillair === 1) row.push(["still", "still", "still"]);
           if (reg.eventType !== "none" && reg.eventEpoch <= Math.min(scrubEpoch, snaps.length - 1)) row.push(["evt", "evt", "event"]);
         }
+        const telling = ["counting_house", "temple", "library", "guildhall", "still", "gar", "keep", "evt", "healer", "wardstation", "waterworks", "camp", "market"];
+        if (!atlas && !inst) telling.unshift("healer", "waterworks", "wardstation", "gar"); // on a data plate, the services it was asked for
+        row.sort((a, b) => telling.indexOf(a[0]) - telling.indexOf(b[0])).splice(near ? 4 : 3);
         const P = plants.get(reg.id), foot = t.r * (streets ? 1.3 : 1) + (streets ? 9 : 19) * u, over = P && Math.abs(P.x - t.x) < 11 + 7 * u * row.length && Math.abs(t.y + foot - P.y) < 13 + 6 * u; // over the town when its works stand below it
-        row.forEach(([sym, cls, kind], i) => mark(sym, kind, reg.id, t.x + (i - (row.length - 1) / 2) * 14 * u, t.y + (over ? -foot : foot), { cls }));
+        row.forEach(([sym, cls, kind], i) => mark(sym, kind, reg.id, t.x + (i - (row.length - 1) / 2) * 13 * u, t.y + (over ? -foot : foot), { cls, size: 0.85, at: reg.id, tip: MARK_NAMES[sym][0].toUpperCase() + MARK_NAMES[sym].slice(1) }));
       });
 
       const RANK = { metropolis: 0, city: 1, "works-town": 2, "frontier-post": 3 }, SIZE = [21, 16.5, 14, 12.5], CLS = ["cap", "city", "town", "post"];
@@ -14748,11 +14878,13 @@
         [[seen, frontier], [seen], ...(seen ? [[null, frontier], [null]] : [])].some(([view, shy]) => [5, 20, -12, 30, -22, 42, -34, 56, -48].some(o => along("n-relief", "rdg" + i, `${R.name} ${R.kind}`, aside(c, o), 15, 3.4, 0, late, view, shy, ashore)));
       });
       // the dots: filled where the grid reaches, hollow where it does not
+      // and of four ranks: a star in a ring, a ringed dot, a dot, a small dot
       towns.forEach(({ s, reg, x, y, r: edge, dot }) => {
-        const r = dot || edge;
-        const on = RG(reg), cap = s.tier === "metropolis";
-        parts.push(`<circle class="settle" cx="${X(x)}" cy="${X(y)}" r="${r.toFixed(2)}" fill="${cap || !on ? "#fff" : "#22303a"}" stroke="#22303a" stroke-width="${((cap ? 1.5 : 1.3) * u).toFixed(2)}"/>`);
-        if (cap && !dot) parts.push(`<path d="M0,-4.4L1.25,-1.4L4.4,-1.3L1.9,0.7L2.8,3.9L0,2.1L-2.8,3.9L-1.9,0.7L-4.4,-1.3L-1.25,-1.4Z" transform="translate(${X(x)},${X(y)}) scale(${u.toFixed(3)})" fill="#b14a36"/>`);
+        const k = (dot || edge) / townR(s), on = RG(reg), cap = s.tier === "metropolis", city = s.tier === "city", w = (cap ? 1.5 : s.tier === "works-town" ? 1.3 : 1) * k * u;
+        const disc = (cls, r, fill) => parts.push(`<circle${cls} cx="${X(x)}" cy="${X(y)}" r="${r.toFixed(2)}" fill="${fill}" stroke="#22303a" stroke-width="${w.toFixed(2)}"/>`);
+        if (city) disc(` class="ring"`, 4.9 * k * u, "#fbf5e6");
+        disc(` class="settle"`, city ? 2.9 * k * u : dot || edge, cap || !on ? "#fff" : "#22303a");
+        if (cap) parts.push(`<path d="M0,-4.4L1.25,-1.4L4.4,-1.3L1.9,0.7L2.8,3.9L0,2.1L-2.8,3.9L-1.9,0.7L-4.4,-1.3L-1.25,-1.4Z" transform="translate(${X(x)},${X(y)}) scale(${(k * u).toFixed(3)})" fill="#b14a36"/>`);
       });
 
       // ---- names, by importance; a name without clear ground is left off ----
@@ -14828,11 +14960,27 @@
         const bar = document.getElementById("legendBar"), lab = document.getElementById("legendLabel");
         const sw = (c, t) => `<span class="swatch"><i style="background:${c}"></i>${t}</span>`;
         document.querySelector(".poictl").style.visibility = atlas ? "hidden" : ""; // the atlas always shows them
+        const was = bar.querySelector("details"), held = !!was && was.contains(document.activeElement);
+        if (was) keyPane = { open: was.open, top: was.lastChild.scrollTop };
         bar.className = "bar " + (atlas || LENS.cats ? "cats" : "steps");
         if (atlas) {
           lab.textContent = "Who rules";
           const here = new Set(model.regions.map((_, i) => blocOf(i)));
-          bar.innerHTML = kyLegend(Object.entries(BLOC_COLORS).filter(([k]) => here.has(k)), { lumen: live.edgeCount > 0, rail: !!cart.R && raLines(cart.R).length > 0 }, ink);
+          const on = (q) => !!stage.querySelector("#map " + q), blocs = Object.entries(BLOC_COLORS).filter(([k]) => here.has(k)), S = model.settlements, year = Math.min(scrubEpoch, snaps.length - 1);
+          const inside = new Set([...model.facilities.map(f => f.type), ...model.regions.flatMap(r => (r.structures || []).concat(r.stillair === 1 ? "still" : [], r.eventType !== "none" && r.eventEpoch <= year ? "evt" : [])), model.garrisons.length && "gar", model.camps.length && "camp"]); // in the towns, drawn from two steps in
+          const dot = (r, fill, more) => `<circle cx="9" cy="8" r="${r}" fill="${fill}" stroke="#22303a" stroke-width="1.3"/>${more || ""}`, tier = (t) => S.some(s => s.tier === t);
+          const hues = blocs.filter(([k]) => k !== "ungoverned").map(b => b[1]);
+          bar.innerHTML = kyLegend(blocs, {
+            roads: new Set(ways.map(e => e.cls)), lumen: live.edgeCount > 0, rail: !!cart.R && raLines(cart.R).length > 0, sky: on(".skylane"),
+            minor: rival.length < inner.length, rival: rival.length && [hues[0], hues[1] || hues[0]],
+            towns: [tier("metropolis") && ["Capital", dot(6.2, "#fff", `<path d="M0,-4.4L1.25,-1.4L4.4,-1.3L1.9,0.7L2.8,3.9L0,2.1L-2.8,3.9L-1.9,0.7L-4.4,-1.3L-1.25,-1.4Z" transform="translate(9,8)" fill="#b14a36"/>`)],
+              tier("city") && ["City", dot(4.8, "#22303a")], tier("works-town") && ["Works town", dot(3.2, "#22303a")], tier("frontier-post") && ["Outpost", dot(2.3, "#22303a")],
+              towns.some(t => !RG(t.reg)) && ["Town off the grid", dot(3.2, "#fff")],
+              on(".gatering") && ["Gate held by a power", `<circle cx="9" cy="8" r="6.8" fill="none" stroke="${hues[0]}" stroke-width="1.3"/>`],
+              on(".decayed") && ["In disrepair", `<circle cx="9" cy="8" r="6.6" fill="none" stroke="#b0432e" stroke-width="1.2" stroke-dasharray="2.4 2.4"/>`]].filter(Boolean),
+            marks: Object.keys(MARK_NAMES).filter(k => inside.has(k) || on("g." + k)).map(k => [k, MARK_NAMES[k], SYM_COLOR[k]])
+          }, ink);
+          const key = bar.querySelector("details"); key.open = keyPane.open; key.lastChild.scrollTop = keyPane.top; if (held) key.querySelector("summary").focus({ preventScroll: true });
         } else if (LENS.cats) {
           lab.textContent = LENS.catLabel;
           bar.innerHTML = Object.entries(LENS.cats).map(([k, c]) => sw(wash(c), k)).join("");

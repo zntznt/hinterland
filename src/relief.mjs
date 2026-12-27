@@ -772,7 +772,7 @@ import { cnGround } from './country.mjs';
     }
 
     // how far a point is outside the ground that roads, railways and lumen lines keep clear
-    const rlClear = (R, x, y) => Math.min(rdClear(R, x, y), raClear(R, x, y), luClear(R, x, y));
+    const rlClear = (R, x, y, town) => Math.min(rdClear(R, x, y), raClear(R, x, y), town ? 9 : luClear(R, x, y)); // lumen lines end at a town, so its parks keep their trees
 
     // Trees, close enough to count: each crown is a small height added to the ground, so
     // the same sun lights it. Placed by world position, so strips and pans agree. Broad
@@ -814,7 +814,7 @@ import { cnGround } from './country.mjs';
         if (bank < 3.6) p = bank < 0.45 * g ? 0 : Math.max(p, high * rlSmooth(3.6, 1.6, bank) * rlSmooth(-0.35, 0.35, noise(x * 0.06, y * 0.06 + 20)) * 0.8);
         if (R.toWater[c] < 4 && rlStrand(R, x, y)[0] < rlBeach(R, F, x, y) + 0.4 * g) p = 0;
         const b = rlTown(R, F, sites, x, y); if (b) p = b.kind === "park" ? 0.8 : b.kind === "garden" ? 0.3 : b.kind === "gone" ? 0.12 : 0;
-        if (!b && rlClear(R, x, y) < 0) p = 0;
+        if (rlClear(R, x, y, b) < 0) p = 0;
         if (yards.some(([P, r]) => Math.abs(x - P.x) < r && Math.abs(y - P.y) < r && Math.hypot(x - P.x, y - P.y) < r)) p = 0;
         if (rlHash(i, j, 23) >= p) continue;
         // sizes run from saplings to the odd giant, smaller at a wood's edge and up at the tree line

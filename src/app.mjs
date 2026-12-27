@@ -508,7 +508,7 @@ const d3 = globalThis.d3;
       k *= Math.min(1, Math.sqrt(2.4e6 / (w * h * k * k))); // ponytail: 2.4 Mpx a view; move to a worker if 4K screens want more
       const OW = Math.round(w * k), OH = Math.round(h * OW / w);
       const T = C.tile && ["x", "y", "w"].every((q, i) => Math.abs(C.tile[q] - [x, y, w][i]) < 1e-6) && (C.tile.sea || C.tile.calm).width === OW ? C.tile : null;
-      const sown = tillFields(C, x, y, w, h) + "|" + C.wires.filter(e => e.pts.some(p => p[0] > x - 20 && p[0] < x + w + 20 && p[1] > y - 20 && p[1] < y + h + 20)).length; // a new lumen line repaints too
+      const sown = tillFields(C, x, y, w, h) + "|" + C.wires.filter(e => e.pts.some(p => p[0] > x - 20 && p[0] < x + w + 20 && p[1] > y - 20 && p[1] < y + h + 20)).map(e => e.a + ":" + e.b + e.cls).join(); // and the lumen lines it can see
       if (T && T[kind] && (kind === "grey" || T.sown === sown)) return;
       inTurns(shadeTile(C, { x, y, w, h: OH * w / OW, ...T, ...(kind === "land" && { sown }) }, kind, OW, OH), () => job === _sharpen && C === cart, (t) => { C.tile = t; show(); });
     }

@@ -3,7 +3,7 @@
 // the model's and are exported, so they are drawn here and never moved.
 
 import { ctD } from './carto.mjs';
-import { raClear } from './rails.mjs';
+import { raClear, raLines } from './rails.mjs';
 import { rlAt, rlBins, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYards } from './relief.mjs';
 
     // ---- Roads body ---------------------------------------------------------
@@ -43,11 +43,14 @@ import { rlAt, rlBins, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYards } from
           for (const k of new Set([-0.5, 0.5].flatMap(v => [-0.5, 0.5].map(h => bin(p[0] + h, p[1] + v))))) laid.has(k) ? laid.get(k).push(p) : laid.set(k, [p]);
         }
       });
+      for (const l of R.lanes || []) { let s = 0; const out = l.map((p, i) => [p[0], p[1], s += i ? Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0, 1, 1e5 + lines.length]); out.lane = true; lines.push(out); }
       lines.bins = rlBins(lines, 4);
       const by = lines.by = new Uint8Array(R.W * R.H); // the cells within 4 of a road, so that most ground is asked nothing more
       for (const l of lines) for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], C = R.cell; for (let y = Math.max(0, (Math.min(a[1], b[1]) - 4) / C | 0); y <= Math.min(R.H - 1, (Math.max(a[1], b[1]) + 4) / C); y++) by.fill(1, y * R.W + Math.max(0, (Math.min(a[0], b[0]) - 4) / C | 0), y * R.W + Math.min(R.W, ((Math.max(a[0], b[0]) + 4) / C | 0) + 1)); }
       return R.laid = lines;
     }
+    // the roads from the stations, once the railways are laid: `lanes` as lists of [x, y]
+    function rdJoin(R, lanes) { R.lanes = lanes; R.laid = null; }
     // how far a point is outside the ground the roads keep clear of trees; below 0 is on it
     function rdClear(R, x, y, bare) {
       const net = rdNet(R); let e = 9; if (!net.by[(y / R.cell | 0) * R.W + (x / R.cell | 0)]) return e; for (const [a, b] of net.bins.get(Math.floor(y / 8) * 4096 + Math.floor(x / 8)) || []) e = Math.min(e, rdGap(a, b, x, y) - RD_HALF[a[3]] - (bare ? 0 : RD_VERGE[a[3]]));
@@ -57,11 +60,11 @@ import { rlAt, rlBins, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYards } from
     // What stands by the road between towns: { kind, x, y, ux, uy: the way the road goes, side, half:
     // half the road }. Settled for the whole run, by the largest each town and its fields ever get.
     function rdInns(R, F, sites) {
-      const key = sites.map(S => S.peak || 0).join(); if (F.inns && F.inns.key === key) return F.inns;
+      const key = sites.map(S => S.peak || 0).join(); if (F.inns && F.inns.key === key) return F.inns; raLines(R);
       const most = sites.map(S => ({ ...S, till: 1, was: 1, town: S.peak || 0, stood: 0 })), yards = rlYards(R, most.map((S, i) => ({ ...sites[i], works: S.peak > 0, mine: S.peak > 0 }))), out = [];
-      const free = (x, y, r) => { const c = (y / R.cell | 0) * R.W + (x / R.cell | 0); return x > 4 && y > 4 && x < R.W * R.cell - 4 && y < R.H * R.cell - 4 && R.toWater[c] * R.cell > 5 && rlEdge(R, x, y) > r + 1 && R.h[c] < 0.45 && Math.hypot(F.gx[c], F.gy[c]) < 0.45 && raClear(R, x, y) > r && !out.some(q => Math.hypot(q.x - x, q.y - y) < 24) && !yards.some(([P, m]) => Math.hypot(x - P.x, y - P.y) < m + r)
+      const free = (x, y, r) => { const c = (y / R.cell | 0) * R.W + (x / R.cell | 0); return x > 4 && y > 4 && x < R.W * R.cell - 4 && y < R.H * R.cell - 4 && R.toWater[c] * R.cell > 5 && rlEdge(R, x, y) > r + 1 && R.h[c] < 0.45 && Math.hypot(F.gx[c], F.gy[c]) < 0.45 && raClear(R, x, y, true) > r && !out.some(q => Math.hypot(q.x - x, q.y - y) < 24) && !yards.some(([P, m]) => Math.hypot(x - P.x, y - P.y) < m + r)
         && [[0, 0], [r, r], [r, -r], [-r, r], [-r, -r]].every(([p, q]) => !rlTown(R, F, most, x + p, y + q)) && !((rlField(F, most, R.W * R.cell, R.noise, x, y) || { edge: 0 }).edge > 2); };
-      for (const l of rdNet(R)) { const c = l[0][3], n = l[0][4], gap = c ? 84 : 56; if (c > 1) continue;
+      for (const l of rdNet(R)) { const c = l[0][3], n = l[0][4], gap = c ? 84 : 56; if (c > 1 || l.lane) continue;
         for (let k = 0; k * gap < l[l.length - 1][2]; k++) {
           const h = (m) => rlHash(n, k, 100 + m); if (h(0) > 0.8) continue;
           for (const o of [0, 5, -5, 10, -10, 15]) {
@@ -76,7 +79,7 @@ import { rlAt, rlBins, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYards } from
 
     // what stands on and beside the roads close up, painted into growBuilt's picture `B`
     function* rdPaint(B, R, F, sites) {
-      const { px, x0, y0, PW, PH, box, put } = B, { noise } = R, net = rdNet(R), N = PW * PH, half = [Math.max(RD_HALF[0], 1.25 * px), Math.max(RD_HALF[1], px), Math.max(RD_HALF[2], 0.62 * px)];
+      raLines(R); const { px, x0, y0, PW, PH, box, put } = B, { noise } = R, net = rdNet(R), N = PW * PH, half = [Math.max(RD_HALF[0], 1.25 * px), Math.max(RD_HALF[1], px), Math.max(RD_HALF[2], 0.62 * px)];
       const segs = []; for (const l of net) for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; if (x < x0 - 7 || y < y0 - 7 || x > x0 + PW * px + 7 || y > y0 + PH * px + 7) continue;
         const c = Math.max(0, Math.min(R.H - 1, y / R.cell | 0)) * R.W + Math.max(0, Math.min(R.W - 1, x / R.cell | 0)); // look far aside only where there is a slope or another road
         segs.push([a, b, a[3] > 1 ? 1 : Math.hypot(F.gx[c], F.gy[c]) > 0.18 ? 2.4 : (net.bins.get(Math.floor(y / 8) * 4096 + Math.floor(x / 8)) || []).some(([p, q]) => p[4] !== a[4] && p[3] < 2 && Math.min(rdGap(p, q, ...a), rdGap(p, q, ...b), rdGap(a, b, ...p), rdGap(a, b, ...q)) < 3.4) ? 1.7 : 1]); }
@@ -165,4 +168,4 @@ import { rlAt, rlBins, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYards } from
     const rdNum = (q) => Math.round(q.x * 8) + Math.round(q.y * 8);
 
 // ---- Roads API -------------------------------------------------------------
-export { rdDraw, rdInk, rdPaint, rdClear, rdInns, rdNet };
+export { rdDraw, rdInk, rdPaint, rdClear, rdInns, rdNet, rdJoin };

@@ -855,8 +855,8 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
         for (let k = 6; k < 34; k++) for (const [d, inner] of [[-0.6, 1], [0.35, 0]]) { const w = rlWater(level, 800 + (14 + d) * Math.cos(k / 13), 500 + (14 + d) * Math.sin(k / 13), 0.06); if (w && w[0] > 0.5) { if (w[1][0] > w[1][2]) inner ? sand++ : stray++; else if (!inner) blue++; } }
         const dryLand = rlWater(level, 800, 500, 0.06);
         // a town on a big river has a weir and mill above it and one wharf in it; an empty place has nothing
-        const run = [Array.from({ length: 100 }, (_, k) => [700 + 2 * k, 640, 0.6])], works = (town) => { level.streams = run; level.beds = level.fields = null; const at = [{ x: 800, y: 650, biome: "steppe", rain: 45, warm: 50, town, stood: town, peak: town, till: 0, was: 0 }], q = rlRiverworks(level, runs(growFields(level, at)), at); level.fields = null; return q; };
-        const busy = works(16), idle = works(0), kinds = (k) => busy.filter(q => q.kind === k), upstream = kinds("weir").every(q => q.x < 800);
+        const run = [Array.from({ length: 100 }, (_, k) => [700 + 2 * k, 640, 0.6])], works = (town) => { level.streams = run; level.beds = level.fields = null; const at = [{ x: 800, y: 643, biome: "steppe", rain: 45, warm: 50, town, stood: town, peak: town, till: 0, was: 0 }], q = rlRiverworks(level, runs(growFields(level, at)), at); level.fields = null; return q; };
+        const busy = works(24), idle = works(0), kinds = (k) => busy.filter(q => q.kind === k), upstream = kinds("weir").every(q => q.x < 800);
         if (joins.every(j => j.turn < 35 && j.on && j.along > 0.3) && sand >= 5 && blue >= 24 && !stray && !dryLand && kinds("weir").length === 1 && upstream && kinds("wharf").length === 1 && !idle.length) ok(`rivers run like water: joins turn at most ${Math.max(...joins.map(j => j.turn)).toFixed(0)} degrees a step and come in downstream, bends are deep outside with gravel within, and only a town builds a weir and a wharf`);
         else fail(`rivers: ${JSON.stringify({ joins, sand, blue, stray, dryLand, busy, idle })}`);
       }

@@ -24,22 +24,25 @@ import { rdNet } from './roads.mjs';
     // { x, y, h: heading, cost }. It is felt out in short pieces, each straight on or a little to
     // one side and never tighter than `turn`, so it comes out as track, and meets what is there
     // already head on. `price(x, y)` is what the ground costs, or 0 where no track may lie.
-    // Answers for each goal { cost, from, pts } or undefined.
-    function* raSeek(R, from, goals, price, turn, reach) {
-      const bend = Math.PI / 8, step = 1.08 * turn * bend, X = [], Y = [], H = [], C = [], back = [], root = [], heap = [], done = new Set(), out = []; let top = Infinity, n = 0;
+    // Answers for each goal { cost, from, pts } or undefined; given `fine(pts)`, it stops once it has the cheapest that is.
+    function* raSeek(R, from, goals, price, turn, reach, fine) {
+      const bend = Math.PI / 8, step = 1.08 * turn * bend, X = [], Y = [], H = [], C = [], back = [], root = [], heap = [], done = new Set(), out = []; let top = Infinity, n = 0; if (!goals.length) return out;
+      const g = 0.72 * step, keyOf = (x, y, h) => (Math.floor(y / g) * 4096 + Math.floor(x / g)) * 16 + (Math.round(h / bend) % 16 + 16) % 16;
+      const xs = goals.map(q => q.x), ys = goals.map(q => q.y), gx0 = Math.min(...xs) - 2 * turn, gx1 = Math.max(...xs) + 2 * turn, gy0 = Math.min(...ys) - 2 * turn, gy1 = Math.max(...ys) + 2 * turn;
+      const way = (q) => { const P = []; for (let i = q.end; i >= 0; i = back[i]) { P.push([X[i], Y[i]]); const b = back[i]; if (b >= 0) for (const t of [0.75, 0.5, 0.25]) { const a = H[b] + (H[i] - H[b]) * t / 2; P.push([X[b] + t * step * Math.cos(a), Y[b] + t * step * Math.sin(a)]); } } return P.reverse().concat(q.pts.slice(1)); };
       const add = (x, y, h, c, b, r) => { const k = c | 0; (heap[k] = heap[k] || []).push(X.length); X.push(x); Y.push(y); H.push(h); C.push(c); back.push(b); root.push(r); };
       from.forEach((q, i) => add(q.x, q.y, q.h, q.cost, -1, i));
-      for (let k = 0; k < heap.length && k < Math.min(top + 90, reach); k++) if (heap[k]) for (const i of heap[k]) {
-        const x = X[i], y = Y[i], h = H[i], g = 0.72 * step, key = (Math.floor(y / g) * 4096 + Math.floor(x / g)) * 16 + (Math.round(h / bend) % 16 + 16) % 16; if (done.has(key)) continue; done.add(key); if (++n % 500 === 0) yield;
-        goals.forEach((q, j) => { // close by and well aimed, it can run straight in
+      for (let k = 0; k < heap.length && k < Math.min(top + 90, reach); k++) if (heap[k]) { if (fine && out.some(q => q.cost <= k && (q.fine ??= fine(way(q))))) break; for (const i of heap[k]) { // what is still to come costs more than k
+        const x = X[i], y = Y[i], h = H[i], key = keyOf(x, y, h); if (done.has(key)) continue; done.add(key); if (++n % 500 === 0) yield;
+        if (x > gx0 && x < gx1 && y > gy0 && y < gy1) goals.forEach((q, j) => { // close by and well aimed, it can run straight in
           const dx = q.x - x, dy = q.y - y; if (Math.abs(dx) > 2 * turn || Math.abs(dy) > 2 * turn) return; const L = Math.hypot(dx, dy); if (L > 2 * turn || L < 0.5 * turn || dx * Math.cos(h) + dy * Math.sin(h) < 0.8 * L || dx * Math.cos(q.h) + dy * Math.sin(q.h) < 0.8 * L || out[j] && out[j].cost <= C[i] + L || q.not && q.not(from[root[i]])) return;
           const pts = Array.from({ length: 11 }, (_, m) => { const t = m / 10, a = t * (1 - t) ** 2 * L, b = t * t * (1 - t) * L, w = t * t * (3 - 2 * t); return [x + dx * w + a * Math.cos(h) - b * Math.cos(q.h), y + dy * w + a * Math.sin(h) - b * Math.sin(q.h)]; }); let c = C[i];
           for (let m = 1; m < 11; m++) { if (m < 10 && raTurn(pts, m, 1) < turn) return; const p = price(...pts[m]); if (!p) return; c += p * Math.hypot(pts[m][0] - pts[m - 1][0], pts[m][1] - pts[m - 1][1]); }
           if (!out[j] || c < out[j].cost) { out[j] = { cost: c, from: root[i], end: i, pts }; top = Math.min(top, c + (q.cost || 0)); } });
         const e = rlAt(R, R.h, x, y);
-        for (const t of [0, -1, 1]) { let c = C[i], nx, ny, k = 1; for (; k < 5; k++) { const l = k * step / 4, a = h + t * bend * k / 8, p = price(nx = x + l * Math.cos(a), ny = y + l * Math.sin(a)); if (!p) break; c += p * step / 4; } if (k > 4) add(nx, ny, h + t * bend, c + 90 * Math.abs(rlAt(R, R.h, nx, ny) - e) + (t ? 1 : 0), i, root[i]); }
-      }
-      for (const q of out) if (q) { const P = []; for (let i = q.end; i >= 0; i = back[i]) { P.push([X[i], Y[i]]); const b = back[i]; if (b >= 0) for (const t of [0.75, 0.5, 0.25]) { const a = H[b] + (H[i] - H[b]) * t / 2; P.push([X[b] + t * step * Math.cos(a), Y[b] + t * step * Math.sin(a)]); } } q.pts = P.reverse().concat(q.pts.slice(1)); }
+        for (const t of [0, -1, 1]) { const to = h + t * bend / 2; if (done.has(keyOf(x + step * Math.cos(to), y + step * Math.sin(to), h + t * bend))) continue; let c = C[i], nx, ny, k = 1; for (; k < 5; k++) { const l = k * step / 4, a = h + t * bend * k / 8, p = price(nx = x + l * Math.cos(a), ny = y + l * Math.sin(a)); if (!p) break; c += p * step / 4; } if (k > 4) add(nx, ny, h + t * bend, c + 90 * Math.abs(rlAt(R, R.h, nx, ny) - e) + (t ? 1 : 0), i, root[i]); }
+      } }
+      for (const q of out) if (q) q.pts = way(q);
       return out;
     }
     // that way eased into long curves between its two ends, which keep their place and direction
@@ -145,12 +148,12 @@ import { rdNet } from './roads.mjs';
         const P = rlPlant(R, T[j]), S = R.halts.find(h => h.j === j); if (!P || !S) return null; const from = [];
         for (const l of rails) l.pts.forEach((p, i) => { const b = l.pts[i + 1], a = l.pts[i - 1], d = Math.hypot(p[0] - P.x, p[1] - P.y); if (!a || !b || d > 95 || halts.some(h => Math.hypot(h.x - p[0], h.y - p[1]) < RA_STOP + 1)) return; const h = Math.atan2(b[1] - a[1], b[0] - a[0]); from.push({ x: p[0], y: p[1], h, cost: 0 }, { x: p[0], y: p[1], h: h + Math.PI, cost: 0 }); });
         const goals = Array.from({ length: 24 }, (_, i) => { const a = i * Math.PI / 12, x = P.x + 13 * Math.cos(a), y = P.y + 13 * Math.sin(a); return { x, y, h: a + Math.PI, a, cost: 0 }; }), yard = halts.filter(h => h.yard).map(h => h.yard);
-        const price = (x, y) => { const c = at(x, y), d = Math.hypot(x - P.x, y - P.y); if (yard.some(q => Math.hypot(q.x - x, q.y - y) < 8)) return 0; if (clear[c] > 4.5) return 1 + (F.bank[c] < 2 ? 2 : 0); return d > 11.5 && d < 18 && ![0, 1, -1, 2, -2, W, -W, 2 * W, -2 * W].some(o => solid[c + o]) ? 1 : 0; };
-        const got = yield* raSeek(R, from, goals.filter(g => price(g.x, g.y)), price, 8, 150); const open = goals.filter(g => price(g.x, g.y)); let best = null; got.forEach((q, i) => { if (q && !rails.some(l => cuts(q.pts.slice(4), l.pts)) && (!best || q.cost < best.cost)) best = { ...q, g: open[i] }; }); if (!best) return null;
+        const price = (x, y) => { const c = at(x, y), d = Math.hypot(x - P.x, y - P.y); if (clear[c] <= 4.5 && (d <= 11.5 || d >= 18) || yard.some(q => Math.hypot(q.x - x, q.y - y) < 8)) return 0; if (clear[c] > 4.5) return 1 + (F.bank[c] < 2 ? 2 : 0); return d > 11.5 && d < 18 && ![0, 1, -1, 2, -2, W, -W, 2 * W, -2 * W].some(o => solid[c + o]) ? 1 : 0; };
+        const uncut = (P) => !rails.some(l => cuts(P.slice(4), l.pts)), got = yield* raSeek(R, from, goals.filter(g => price(g.x, g.y)), price, 8, 150, uncut); const open = goals.filter(g => price(g.x, g.y)); let best = null; got.forEach((q, i) => { if (q && (!best || q.cost < best.cost) && (q.fine ?? uncut(q.pts))) best = { ...q, g: open[i] }; }); if (!best) return null;
         const pts = raEase(best.pts, from[best.from].h, best.g.h, (x, y) => price(x, y) > 0, 7.5); return pts ? { pts: [...pts, [P.x + 10.2 * Math.cos(best.g.a), P.y + 10.2 * Math.sin(best.g.a)]], live: [true, true] } : null;
       };
       R.siding = (j) => { if (!sidings.has(j)) { const g = siding(j); let r; do r = g.next(); while (!r.done); sidings.set(j, r.value); } return sidings.get(j); };
-      for (let j = 0; j < T.length; j++) if (T[j].works) sidings.set(j, yield* siding(j));
+      R.sidings = function* () { for (let j = 0; j < T.length; j++) if (T[j].works && !sidings.has(j)) sidings.set(j, yield* siding(j)); }; // for a picture close enough to show them
       return rails;
     }
 

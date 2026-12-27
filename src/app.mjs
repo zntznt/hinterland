@@ -379,20 +379,22 @@ const d3 = globalThis.d3;
       const all = [...plain.rivers, ...plain.brooks.map(b => b.pts)], ends = all.map((l, i) => { const e = l[l.length - 1]; return !e || (i < plain.rivers.length ? m.rivers[i].confluenceInto >= 0 : all.some((o, j) => j < i && o.some(p => Math.hypot(p[0] - e[0], p[1] - e[1]) < 0.6))); }), reach = (l, i) => ends[i] ? l : rlReach(R, l, i < plain.rivers.length);
       R.streams = R.streams.map(reach); R.ways = waysOf(m); R.sites = plain.sites;
       const c = waterPaths({ ...plain, R, rivers: plain.rivers.map(reach), brooks: plain.brooks.map((b, i) => ({ ...b, pts: reach(b.pts, plain.rivers.length + i) })), roads: new Map(), seas: R.sea.length ? [R.sea.map(rg => ctSmooth(rg, 1, true))] : [], lakes: R.lakes.map(rg => [ctSmooth(rg, 1, true)]) });
-      yield* growFields(R, c.sites); tillFields(c, 0, 0, WX, WY); yield* raLay(R);
+      yield* growFields(R, c.sites, true); tillFields(c, 0, 0, WX, WY); yield* raLay(R);
       c.borders = yield* growBorders(R, c.sites, c.borders); c.cellD = ctRings(c.borders.walks).map(rg => ctCurve(rg, true));
       c.whole = yield* shadeTile(c, { x: 0, y: 0, w: WX, h: WY }, mapMode === "atlas" ? "land" : "grey", RELIEF_W, RELIEF_H);
       return c;
     }
     // Long work in short turns between frames, dropped as soon as nobody wants it.
+    // A message comes back at once, where a timer would keep each turn waiting 4 ms.
     function inTurns(job, wanted, done) {
+      const { port1, port2 } = new MessageChannel(), next = () => port2.postMessage(0), stop = () => port1.close(); port1.onmessage = () => turn();
       const turn = () => {
-        if (!wanted()) return;
+        if (!wanted()) return stop();
         const t = performance.now(); let r;
         do r = job.next(); while (!r.done && performance.now() - t < 12);
-        if (r.done) done(r.value); else setTimeout(turn, 0);
+        if (r.done) { stop(); done(r.value); } else next();
       };
-      setTimeout(turn, 0);
+      next();
     }
     function ensureCart(m) {
       if (cart && cart.geo === geo) return;

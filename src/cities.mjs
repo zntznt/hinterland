@@ -28,7 +28,7 @@ import { ctD, ctSmooth } from './carto.mjs';
       return out;
     }
     function ciShapes(C) {
-      const { W, H, cell, water, fields: F } = C.R, f = Float32Array.from(F.eff, (v, c) => F.who[c] < 0 || water[c] ? -1 : Math.max(-1, Math.min(1, C.sites[F.who[c]].town - v)));
+      const { W, H, cell, water, fields: F } = C.R, f = F.eff.map((v, c) => F.who[c] < 0 || water[c] ? -1 : Math.max(-1, Math.min(1, C.sites[F.who[c]].town - v)));
       const rings = rlContour(f, W, H, cell, 0).filter(rg => Math.abs(rlArea(rg)) > 24), live = C.sites.map((S, j) => ({ S, j })).filter(q => q.S.town);
       // a ring with a town's square in it is the town, and so are the gaps in it; the rest are villages
       const main = rings.filter(rg => live.some(({ S }) => ciIn([S.x, S.y], rg))), inTown = (rg) => main.includes(rg) || main.some(m => ciIn(rg[0], m));

@@ -485,12 +485,15 @@ import { cnGround } from './country.mjs';
       return e;
     }
     // The coast is redrawn after the engine laid its rivers, so a course can stop short of the
-    // water: this leads one on over the last of the land, the nearest way, and just into it.
-    function rlReach(R, line) {
-      const out = line.slice(); let [x, y, ...w] = line[line.length - 1], d = rlAt(R, R.toWater, x, y) * R.cell; if (d < 0.5 || d > 40) return out;
-      for (let k = 0; k < 40 && d > 0.2; k++) {
-        const gx = rlAt(R, R.toWater, x + 1, y) - rlAt(R, R.toWater, x - 1, y), gy = rlAt(R, R.toWater, x, y + 1) - rlAt(R, R.toWater, x, y - 1), g = Math.hypot(gx, gy) || 1;
-        x -= 1.5 * gx / g; y -= 1.5 * gy / g; d = rlAt(R, R.toWater, x, y) * R.cell; out.push([x, y, ...w]);
+    // water: this leads one on over the last of the land and just into it, a river the nearest
+    // way. A brook far out bends with the falling ground, and takes the nearest way at the last.
+    function rlReach(R, line, river) {
+      const out = line.slice(); let [x, y, ...w] = line[line.length - 1], d = rlAt(R, R.toWater, x, y) * R.cell; if (d < 0.5 || d > (river ? 40 : 60)) return out;
+      const down = (f, s) => { const gx = rlAt(R, f, x + s, y) - rlAt(R, f, x - s, y), gy = rlAt(R, f, x, y + s) - rlAt(R, f, x, y - s), g = Math.hypot(gx, gy) || 1; return [-gx / g, -gy / g]; };
+      const from = line[Math.max(0, line.length - 4)]; let vx = x - from[0], vy = y - from[1], v = Math.hypot(vx, vy) || 1; vx /= v; vy /= v; // it goes on the way it was going, and turns by degrees
+      for (let k = 0; k < 90 && d > 0.2; k++) {
+        const [ax, ay] = down(R.toWater, 1), far = river ? 0 : rlSmooth(6, 16, d), [bx, by] = far ? down(R.h, 5) : [0, 0], sway = far * 0.8 * R.noise(x * 0.09, y * 0.09 + 17), ux = ax + 0.6 * far * bx - sway * ay + 4 * far * vx, uy = ay + 0.6 * far * by + sway * ax + 4 * far * vy, l = Math.hypot(ux, uy) || 1;
+        vx = ux / l; vy = uy / l; x += 1.5 * vx; y += 1.5 * vy; d = rlAt(R, R.toWater, x, y) * R.cell; out.push([x, y, ...w]);
         if (R.busy) R.busy[Math.max(0, Math.min(R.H - 1, y / R.cell | 0)) * R.W + Math.max(0, Math.min(R.W - 1, x / R.cell | 0))] = 1; // or nobody would look for water here
       }
       return out;
@@ -973,13 +976,27 @@ import { cnGround } from './country.mjs';
       return B;
     }
 
-    // How much of a spot is under snow: the higher the more, but it slides off steep rock, lies
-    // long in gullies and in the shade, and has an edge.
-    function rlSnow(R, F, lie, e, wide, steep, s, px, x, y) {
+    // How deep a spot lies in snow, 0 at its edge and `w` where it covers: the higher the more,
+    // but it slides off steep rock, lies long in gullies and in the shade.
+    function rlSnow(R, lie, e, wide, steep, s, w, x, y) {
       const v = (e - 0.68) / 0.11 - 0.8 * Math.max(-1.6, Math.min(1.6, lie)) + 9 * Math.max(-0.05, Math.min(0.05, wide - e)) - 0.9 * rlSmooth(0.7, 1.5, steep) - 0.5 * Math.max(-0.7, Math.min(0.5, s));
-      const w = 0.12 + 0.5 * rlSmooth(0.1, 1, px); if (Math.abs(v) > w + 1.2) return v > 0 ? 1 : 0; // past what the noise can turn
-      return rlSmooth(-w, w, v + 0.8 * R.noise(x * 0.05, y * 0.05) + 0.3 * R.noise(x * 0.23, y * 0.23));
+      if (Math.abs(v) > w + 1.2) return v; // past what the noise can turn
+      return v + 0.8 * R.noise(x * 0.05, y * 0.05) + 0.3 * R.noise(x * 0.23, y * 0.23);
     }
+    // What the wind makes of it: long drifts down the wind, and close up the sastrugi cut into
+    // their backs, each a slow rise to a sharp lip with the blue shade under it. They come and
+    // go, and lie smooth in between. Answers the shade, below 0 on a lit lip.
+    function rlDrift(R, x, y, px) {
+      const [ax, ay] = R.wind, n = R.noise, a = x * ax + y * ay, k = ax > ay ? 1 : -1, b = k * (y * ax - x * ay) + 2.2 * n(x * 0.045 + 60, y * 0.045); let q = 0;
+      for (const [D, L, sway, near, far, amp] of RL_DRIFT) {
+        if (px >= far) continue;
+        const u = b / D + sway * n(a / L, b / D * 0.35 + D), m = Math.floor(u), f = u - m, some = rlSmooth(-0.1, 0.4, n(a / L * 0.8 + 30, m * 0.37 + D)); if (!some) continue; // each has its own beginning and end
+        const rim = Math.min(1, f * D / px / 1.5); // the lip is a pixel soft
+        q += amp * some * (1 - rlSmooth(near, far, px)) * (rim * (1 - f) ** 3 - 0.5 * (1 - rim) - 0.5 * f ** 8);
+      }
+      return q;
+    }
+    const RL_DRIFT = [[4.6, 17, 1.3, 0.35, 0.7, 1], [0.95, 5, 0.45, 0.09, 0.2, 0.8]]; // apart, long, how far they stray, seen in full from, not seen from, how strong
 
     // Light and colour, as an opaque RGBA buffer of OW x OH: full colour, or neutral
     // grey (128 = flat) when `neutral`. `view` = {x, y, w, h} in world units, default
@@ -1023,6 +1040,7 @@ import { cnGround } from './country.mjs';
       const WD = rlResize(F.wide, W, H, OW, OH, win);
       const land = new Uint8ClampedArray(N * 4);
       const Z = 62 / px, L1 = [-0.60, -0.60, 0.53], L2 = [-0.95, 0.10, 0.30], L3 = [0.05, -0.95, 0.30]; // NW sun, W and N fill
+      const sw = 0.12 + 0.5 * rlSmooth(0.1, 1, px); // how soft the snow's edge is
       const flat = 0.66 * L1[2] + 0.17 * L2[2] + 0.17 * L3[2];
       for (let y = 0; y < OH; y++) for (let x = 0; x < OW; x++) {
         const i = y * OW + x, c = (y + 1) * PW + x + 1;
@@ -1051,7 +1069,8 @@ import { cnGround } from './country.mjs';
         const o = i * 4; land[o + 3] = 255;
         if (neutral) { const v = 128 + (s > 0 ? 120 : 150) * s; land[o] = land[o + 1] = land[o + 2] = v; continue; }
         const k1 = e < 0.16 ? 0 : rlSmooth(0.22, 0.62, e + 0.05 * noise(wv * 0.03, wu * 0.03)), steep = rlSmooth(0.35, 1.2, Math.hypot(gx, gy)) * rlSmooth(0.12, 0.35, e);
-        const k = Math.min(1, k1 * 0.85 + steep * 0.4), sn = e < 0.5 ? 0 : rlSnow(R, F, fine[c] / 0.0115, e, WD[i], Math.sqrt(gx * gx + gy * gy), s, px, wv, wu); // noise stays within 1.07, so lower ground has no rock and no snow
+        let deepIn = 0, fall = 0, blue = 0;
+        const k = Math.min(1, k1 * 0.85 + steep * 0.4), sn = e < 0.5 ? 0 : rlSmooth(-sw, sw, deepIn = rlSnow(R, fine[c] / 0.0115, e, WD[i], fall = Math.sqrt(gx * gx + gy * gy), s, sw, wv, wu)); // noise stays within 1.07, so lower ground has no rock and no snow
         const mot = 5 * noise(wv * 0.012, wu * 0.012 + 80) + 3 * noise(wv * 0.05, wu * 0.05 + 80);
         let r = BR[i] + (RL_ROCK[0] - BR[i]) * k + mot, gg = BG[i] + (RL_ROCK[1] - BG[i]) * k + mot, b = BB[i] + (RL_ROCK[2] - BB[i]) * k + mot * 0.6;
         if (k1 > 0.1 && px < 0.5) { // dark in the creases of the rock, and loose stone where it runs out
@@ -1079,12 +1098,21 @@ import { cnGround } from './country.mjs';
           else if (T.shade[c]) { const a = 0.2 * amt; r += (70 - r) * a; gg += (84 - gg) * a; b += (84 - b) * a; }
         }
         if (sn > 0) {
-          const ice = rlSmooth(0.0, 0.035, WD[i] - e) * rlSmooth(0.6, 0.72, e), rib = ice && ice * (1 - rlSmooth(0.12, 0.3, px)) * rlSmooth(0.1, 0.4, noise(wv * 0.16, wu * 0.16 + 21)) * rlSmooth(0.6, 0.95, Math.sin(e * 800 + 4 * noise(wv * 0.12, wu * 0.12))); // old ice in the hollows, cracked across its flow
-          r += (RL_SNOW[0] - 16 * ice - 34 * rib - r) * sn; gg += (RL_SNOW[1] - 5 * ice - 20 * rib - gg) * sn; b += (RL_SNOW[2] - 1 * ice - 10 * rib - b) * sn;
-          if (s > 0) s *= 1 - 0.6 * sn; // or the sun burns every shape out of it
+          const ice = rlSmooth(0.0, 0.035, WD[i] - e) * rlSmooth(0.6, 0.72, e), split = ice && px < 0.3 ? rlSmooth(0.1, 0.3, noise(wv * 0.5, wu * 0.5 + 21)) : 0, rib = split && split * ice * (1 - rlSmooth(0.12, 0.3, px)) * rlSmooth(0.75, 0.95, Math.sin(e * 800 + 5 * noise(wv * 0.3, wu * 0.3))); // old ice in the hollows, with short cracks across its flow
+          const rise = px < 0.2 && deepIn < 0.5 ? 0.6 * fine[c] / 0.0115 - 1.5 * deepIn : -1, tip = rise > -0.3 ? (1 - rlSmooth(0.12, 0.2, px)) * rlSmooth(0.2, 0.32 + 2.5 * px, rise + 0.5 * noise(wv * 1.9, wu * 1.9)) : 0, a = sn * (1 - 0.85 * tip), dim = s > 0 ? 14 * tip * sn : 0; // at its edge the ribs of the rock stand through
+          r += (RL_SNOW[0] - 16 * ice - 66 * rib - r) * a - dim; gg += (RL_SNOW[1] - 5 * ice - 38 * rib - gg) * a - dim; b += (RL_SNOW[2] - 1 * ice - 18 * rib - b) * a - dim;
+          if (s > 0) s *= 1 - 0.6 * a; // or the sun burns every shape out of it
+          if (px < 0.7) {
+            let lip = 0; if (s > 0 && px < 0.2 && e > WD[i] + 0.004) { // a cornice: along a real crest, in the sun, over the lee of it
+              const [ax, ay] = R.wind, up = rlAt(R, R.h, wv - 4 * ax, wu - 4 * ay), on = rlAt(R, R.h, wv, wu), lee = rlAt(R, R.h, wv + 4 * ax, wu + 4 * ay), bend = 2 * on - up - lee;
+              if (bend > 0.012) { const d = 2 * (up - lee) / bend; lip = rlSmooth(0.012, 0.03, bend) * (1 - rlSmooth(0.12, 0.2, px)) * (d < 0 ? 1 - rlSmooth(0.1, 0.15 + px, -d) : -0.6 * (1 - rlSmooth(0.2, 1.4, d))); }
+            }
+            blue = a * ((s > -0.08 && fall < 1.1 ? rlDrift(R, wv, wu, px) * rlSmooth(-0.08, 0.04, s) * (1 - rlSmooth(0.5, 1.1, fall)) : 0) - lip); // in full shade they do not show
+          }
         }
         if (s > 0) { const t = 0.8 * (1 - Math.exp(-s * 2.2)); r += (255 - r) * t; gg += (250 - gg) * t; b += (232 - b) * t * 0.9; } // warm light
         else { const t = 0.62 * (1 - Math.exp(s * 2.6)); r += (70 - r) * t; gg += (78 - gg) * t; b += (104 - b) * t; }             // cool shade
+        if (blue) { const lit = blue < 0; r -= (lit ? 16 : 46) * blue; gg -= (lit ? 15 : 30) * blue; b -= (lit ? 12 : 9) * blue; } // snow in its own shade is lit by the sky
         const k3 = U ? uAt(c) : 0;
         if (T && !T.crown[c] && F.bank[c0] < 7) { // water lies flat, whatever the ground does; leaves hang over it and shade it
           const wt = rlWater(R, wv, wu, px); if (wt) { const a = wt[0] * amt * (1 - U.cover[k3]), k = T.shade[c] ? 0.86 : 1; r += (wt[1][0] * k - r) * a; gg += (wt[1][1] * k - gg) * a; b += (wt[1][2] * k - b) * a; }

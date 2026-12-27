@@ -573,6 +573,7 @@ const d3 = globalThis.d3;
     // the marks actually drawn this frame, in world coords: what you can see is
     // exactly what you can click
     let drawnMarks = [];
+    let keyPane = { open: false, top: 0 }; // the legend's key, as the reader left it: a redraw does not shut it
     const SYM_COLOR = { port: "#1c5679", refinery: "#22303a", gar: "#22303a", tower: "#5a3a78", ruin: "#4b4f52", deadhold: "#7a6f66", pass: "#6b4a2c", bridge: "#3b4650", peak: "#3a3532",
       sanct: "#6a4a9a", skyport: "#6a4a9a", dominion: "#3a3532", maelstrom: "#1c5679", freeport: "#22303a", sanctuary: "#8a6a10", camp: "#6b4a2c", still: "#66717a", evt: "#b3560c",
       healer: "#1f7a4d", waterworks: "#1f6f9e", wardstation: "#5b4a9a", counting_house: "#5b2a86", temple: "#6a4a9a", keep: "#22303a", library: "#38406e", guildhall: "#8a5426", market: "#96700a" };
@@ -672,7 +673,7 @@ const d3 = globalThis.d3;
           parts.push(`<clipPath id="bl-${bloc}">${ids.map(i => `<path d="${cart.cellD[i]}"/>`).join("")}</clipPath>`);
           parts.push(`<path class="ribbon" clip-path="url(#bl-${bloc})" d="${es.map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="${BLOC_COLORS[bloc]}" stroke-width="${(17 * u).toFixed(1)}" opacity="0.42" stroke-linejoin="round" stroke-linecap="round"/>`);
         }
-        parts.push(kyBorders(inner.filter(e => !rival.includes(e)).map(e => ctCurve([e.pts])).join(""), rival.map(e => ctCurve([e.pts])).join(""), u));
+        parts.push(kyBorders(inner.filter(e => !rival.includes(e)).map(e => ctCurve([e.pts])).join(""), rival.map(e => ctCurve([e.pts])).join(""), u, inTown));
       } else {
         parts.push(`<path d="${inner.map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="#fff" stroke-width="${(1.5 * u).toFixed(2)}" opacity="0.85" stroke-linejoin="round"/>`);
         if (lensId !== "bloc") parts.push(`<path d="${rival.map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="#2c3a42" stroke-width="${(0.9 * u).toFixed(2)}" opacity="0.6" stroke-dasharray="${(6 * u).toFixed(1)} ${(2.5 * u).toFixed(1)}"/>`);
@@ -704,8 +705,12 @@ const d3 = globalThis.d3;
       const arc = (p, q, k) => `M${X(p[0])},${X(p[1])}Q${X((p[0] + q[0]) / 2 + (q[1] - p[1]) * k)},${X((p[1] + q[1]) / 2 - (q[0] - p[0]) * k)} ${X(q[0])},${X(q[1])}`;
       if (atlas || view === "sky") { // S1: the skyway, a flight line over every wall
         const sp = model.regions.filter(r => r.isSkyport === 1);
+        // growBuilt paints ships of its own on the longer lanes between living towns, wherever sharpen
+        // paints a closer view (the same two limits): the drawn ones leave the sky to them
+        const painted = atlas && box && cart.R && box.width * (window.devicePixelRatio || 1) / cam.w >= 1.04 * RELIEF_W / WX && cam.w <= 0.9 * WX;
+        const flies = (p, q) => painted && Math.hypot(q.x - p.x, q.y - p.y) >= 130 && p.town && q.town, site = (r) => cart.sites[model.regions.indexOf(r)];
         for (let i = 0; i < sp.length; i++) for (let j = i + 1; j < sp.length; j++)
-          parts.push(kySkylane(arc(at(sp[i]), at(sp[j]), 0.12), u));
+          parts.push(kySkylane(arc(at(sp[i]), at(sp[j]), 0.12), u, flies(site(sp[i]), site(sp[j]))));
       }
       if (view === "injustice" && !atlas) { // A1: the twins, same distance, different fate
         const F2 = getFindings(model);
@@ -932,11 +937,27 @@ const d3 = globalThis.d3;
         const bar = document.getElementById("legendBar"), lab = document.getElementById("legendLabel");
         const sw = (c, t) => `<span class="swatch"><i style="background:${c}"></i>${t}</span>`;
         document.querySelector(".poictl").style.visibility = atlas ? "hidden" : ""; // the atlas always shows them
+        const was = bar.querySelector("details"), held = !!was && was.contains(document.activeElement);
+        if (was) keyPane = { open: was.open, top: was.lastChild.scrollTop };
         bar.className = "bar " + (atlas || LENS.cats ? "cats" : "steps");
         if (atlas) {
           lab.textContent = "Who rules";
           const here = new Set(model.regions.map((_, i) => blocOf(i)));
-          bar.innerHTML = kyLegend(Object.entries(BLOC_COLORS).filter(([k]) => here.has(k)), { lumen: live.edgeCount > 0, rail: !!cart.R && raLines(cart.R).length > 0 }, ink);
+          const on = (q) => !!stage.querySelector("#map " + q), blocs = Object.entries(BLOC_COLORS).filter(([k]) => here.has(k)), S = model.settlements, year = Math.min(scrubEpoch, snaps.length - 1);
+          const inside = new Set([...model.facilities.map(f => f.type), ...model.regions.flatMap(r => (r.structures || []).concat(r.stillair === 1 ? "still" : [], r.eventType !== "none" && r.eventEpoch <= year ? "evt" : [])), model.garrisons.length && "gar", model.camps.length && "camp"]); // in the towns, drawn from two steps in
+          const dot = (r, fill, more) => `<circle cx="9" cy="8" r="${r}" fill="${fill}" stroke="#22303a" stroke-width="1.3"/>${more || ""}`, tier = (t) => S.some(s => s.tier === t);
+          const hues = blocs.filter(([k]) => k !== "ungoverned").map(b => b[1]);
+          bar.innerHTML = kyLegend(blocs, {
+            roads: new Set(ways.map(e => e.cls)), lumen: live.edgeCount > 0, rail: !!cart.R && raLines(cart.R).length > 0, sky: on(".skylane"),
+            minor: rival.length < inner.length, rival: rival.length && [hues[0], hues[1] || hues[0]],
+            towns: [tier("metropolis") && ["Capital", dot(6.2, "#fff", `<path d="M0,-4.4L1.25,-1.4L4.4,-1.3L1.9,0.7L2.8,3.9L0,2.1L-2.8,3.9L-1.9,0.7L-4.4,-1.3L-1.25,-1.4Z" transform="translate(9,8)" fill="#b14a36"/>`)],
+              tier("city") && ["City", dot(4.8, "#22303a")], tier("works-town") && ["Works town", dot(3.2, "#22303a")], tier("frontier-post") && ["Outpost", dot(2.3, "#22303a")],
+              towns.some(t => !RG(t.reg)) && ["Town off the grid", dot(3.2, "#fff")],
+              on(".gatering") && ["Gate held by a power", `<circle cx="9" cy="8" r="6.8" fill="none" stroke="${hues[0]}" stroke-width="1.3"/>`],
+              on(".decayed") && ["In disrepair", `<circle cx="9" cy="8" r="6.6" fill="none" stroke="#b0432e" stroke-width="1.2" stroke-dasharray="2.4 2.4"/>`]].filter(Boolean),
+            marks: Object.keys(MARK_NAMES).filter(k => inside.has(k) || on("g." + k)).map(k => [k, MARK_NAMES[k], SYM_COLOR[k]])
+          }, ink);
+          const key = bar.querySelector("details"); key.open = keyPane.open; key.lastChild.scrollTop = keyPane.top; if (held) key.querySelector("summary").focus({ preventScroll: true });
         } else if (LENS.cats) {
           lab.textContent = LENS.catLabel;
           bar.innerHTML = Object.entries(LENS.cats).map(([k, c]) => sw(wash(c), k)).join("");

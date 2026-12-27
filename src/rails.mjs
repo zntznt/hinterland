@@ -62,13 +62,16 @@ import { rdNet } from './roads.mjs';
     // railway joins yet are run together into long lines, laid first; the rest are branches. A
     // town has one station, at the edge of its houses, and every line that calls there goes
     // through it or turns out of its track. What cannot be laid well is not laid.
-    const raKey = (R) => { let k = 0; for (const S of R.sites) k = k * 31 + S.peak | 0; return k; }; // a longer history can raise a town's peak, and its edge moves out
+    // What they hang on: how large each town gets, its landing ground, and the rank and traffic of the roads. When a
+    // setting changes that, app.mjs lays them again in its own time, and until then the old ones stand.
+    const raKey = (R) => R.sites.map(S => S.peak + (S.aerie ? "a" : "")).concat(R.ways.map(w => w.cls + w.traffic)).join();
     function raLines(R) {
       if (!R.sites || !R.fields || !R.ways || R.sites.some(S => !(S.peak >= 0))) return [];
-      if (R.railsKey !== raKey(R)) { const g = raLay(R); while (!g.next().done); }
+      if (!R.rails) { const g = raLay(R); while (!g.next().done); }
       return R.rails;
     }
     function* raLay(R) {
+      const key = raKey(R);
       const T = R.sites, F = R.fields, W = R.W, N = R.h.length, grown = T.map(S => ({ ...S, town: S.peak })), rails = [], halts = [], stop = new Map(), at = (x, y) => raCell(R, x, y);
       // what track keeps off: water, the frame, everything a town has ever covered, big works
       const taken = new Uint8Array(N); for (let c = 0; c < N; c++) { if (c % 30000 === 0) yield; const x = c % W, y = c / W | 0, S = T[F.who[c]], e = S && S.peak ? F.eff[c] - S.peak : 9; if (R.water[c] || x < 3 || y < 3 || x > W - 4 || y > R.H - 4 || e < 0 || e < 6 && rlTown(R, F, grown, (x + 0.5) * R.cell, (y + 0.5) * R.cell)) taken[c] = 1; }
@@ -140,7 +143,7 @@ import { rdNet } from './roads.mjs';
       }
       const beside = (l) => { const [i, j] = [l.pts[0], l.pts[l.pts.length - 1]].map(e => l.road.reduce((b, p, k) => Math.hypot(p[0] - e[0], p[1] - e[1]) < Math.hypot(l.road[b][0] - e[0], l.road[b][1] - e[1]) ? k : b, 0)); return raLong(l.road.slice(Math.min(i, j), Math.max(i, j) + 1)); };
       const good = rails.filter(l => l.met || raLong(l.pts) <= 1.45 * beside(l)); // a line that meets no other must not go far round
-      R.rails = good; R.halts = halts.filter(h => good.includes(h.line)); R.track = R.railNear = null; R.railsKey = raKey(R);
+      R.rails = good; R.halts = halts.filter(h => good.includes(h.line)); R.track = R.railNear = null; R.railsKey = key;
       yield; raTrack(R); yield; raHalts(R); yield;
 
       // a siding from the nearest track to a town's aetherworks, up to a gate in the ring wall; or null
@@ -292,4 +295,4 @@ import { rdNet } from './roads.mjs';
     }
 
 // ---- Rails API -------------------------------------------------------------
-export { raLines, raLay, raDraw, raPaint, raClear, raTrack };
+export { raLines, raLay, raKey, raDraw, raPaint, raClear, raTrack };

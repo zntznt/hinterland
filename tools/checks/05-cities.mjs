@@ -53,4 +53,30 @@ else {
     if (!(+of(village, "stroke-width") < +of(edge, "stroke-width") && sum(rgb(of(village, "stroke"))) > sum(rgb(of(edge, "stroke"))))) bad.push("a village's edge is as strong as a town's");
   }
 }
+// The printed ink fades over the painting by the reader's pixel, whatever the screen's: drawn in a page 1000 wide on
+// a canvas that keeps nothing, for the lines are set before the painting is done
+{
+  const { JSDOM } = await import("jsdom"), d3 = await import("d3-delaunay"), { readFileSync } = await import("node:fs"), html = readFileSync(root + "/index.html", "utf8"), seen = {};
+  for (const dpr of [1, 2]) {
+    const dom = new JSDOM(html, { runScripts: "dangerously", url: "https://h.test/#seed=quay&regions=30&ep=10&mode=atlas", beforeParse(w) {
+      w.d3 = { Delaunay: d3.Delaunay, Voronoi: d3.Voronoi }; w.devicePixelRatio = dpr; w.ResizeObserver = class { observe() {} };
+      w.ImageData = class { constructor(data, width) { Object.assign(this, { data, width }); } }; w.Path2D = w.CanvasRenderingContext2D = class {};
+      w.HTMLCanvasElement.prototype.getContext = () => new Proxy({}, { get: (_, k) => k === "measureText" ? (s) => ({ width: 7 * s.length }) : () => {}, set: () => true });
+      w.Element.prototype.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 1050, bottom: 656, width: 1050, height: 656 });
+    } }), w = dom.window, doc = w.document;
+    for (let t = 0; t < 1200 && !doc.querySelector("#map.lit"); t++) await new Promise(r => setTimeout(r, 100));
+    for (const u of [0.7, 0.5, 0.35, 0.25]) {
+      const wheel = new w.Event("wheel", { cancelable: true }); wheel.deltaY = Math.log(u * 1050 / +doc.querySelector("#map").getAttribute("viewBox").split(" ")[2]) / 0.0015; doc.querySelector("#map").dispatchEvent(wheel); await new Promise(r => setTimeout(r, 1500));
+      const svg = doc.querySelector("#map"), at = +svg.getAttribute("viewBox").split(" ")[2] / 1050;
+      if (Math.abs(at - u) > 0.01) { bad.push(`the view for ${u} is at ${at}`); continue; }
+      // what shows over the painting: whatever is not under the clip that keeps lines off it
+      const over = (sel) => { const shows = (e) => { let o = 1; for (; e && e !== svg; e = e.parentElement) { if (/wetClip/.test(e.getAttribute("clip-path"))) return 0; o *= +(e.getAttribute("opacity") ?? 1); } return o; };
+        const e = svg.querySelector(sel); if (!e) return 0; const own = shows(e), used = [...svg.querySelectorAll("use")].filter(q => svg.querySelector(q.getAttribute("href"))?.contains(e)); return Math.max(own, ...used.map(shows), 0) * +(e.getAttribute("stroke-width")) / u; };
+      const ink = [over("path.road"), over("path.rail")]; (seen[u] ||= []).push(ink.map(v => v.toFixed(2)).join(" and "));
+      if (u > 0.3 ? ink.some(v => !(v > 0.2)) : ink.some(v => v > 0)) bad.push(`at ${u} units to the pixel, on a screen of ${dpr}, roads and railways have ${ink.map(v => v.toFixed(2)).join(" and ")} px of ink over the painting`);
+    }
+    w.close();
+  }
+  for (const u in seen) { console.log(`at ${u} units to the pixel, roads and railways over the painting: ${seen[u].join(" px; ")} px`); if (new Set(seen[u]).size > 1) bad.push(`at ${u} the two kinds of screen show different maps`); }
+}
 bad.forEach(b => console.error("FAIL: " + b)); console.log(bad.length ? "FAILED" : "ok"); process.exit(bad.length ? 1 : 0);

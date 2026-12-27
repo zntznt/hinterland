@@ -7,6 +7,10 @@
     const ctHash = (a, b, c) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return (s - Math.floor(s)) * 2 - 1; };
     const ctD = (pts, closed) => pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + "," + p[1].toFixed(1)).join("") + (closed ? "Z" : "");
 
+    // How much of the printed ink is left over the painting at `u` world units to the reader's pixel: all of
+    // it on the whole map, none among the streets. By the reader's pixel, never the screen's, so all screens show one map
+    const ctFade = (u) => { const t = Math.max(0, Math.min(1, (u - 0.28) / 0.42)); return t * (2 - t); };
+
     // the same lines drawn as curves through the midpoints of their segments: smooth
     // at any zoom for no extra points. Each line keeps its two ends; a ring is its edges.
     const ctCurve = (lines, closed) => lines.map((p, k) => (k && closed ? "L" : "M") + p[0][0].toFixed(1) + "," + p[0][1].toFixed(1) +
@@ -215,4 +219,4 @@
     }
 
 // ---- Carto API -------------------------------------------------------------
-export { ctCurve, ctHash, ctD, ctSmooth, ctBorders, ctRings, ctRivers, ctJoin, ctStretch, ctLen, ctPlacer, ctSeats, ctSymbol, CT_SYM, ctInk };
+export { ctFade, ctCurve, ctHash, ctD, ctSmooth, ctBorders, ctRings, ctRivers, ctJoin, ctStretch, ctLen, ctPlacer, ctSeats, ctSymbol, CT_SYM, ctInk };

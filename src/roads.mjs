@@ -2,7 +2,7 @@
 // `ways` are { a, b, cls: "highway" | "road" | "track", traffic: 0..100, pts }; the routes are
 // the model's and are exported, so they are drawn here and never moved.
 
-import { ctD } from './carto.mjs';
+import { ctD, ctFade } from './carto.mjs';
 import { raClear } from './rails.mjs';
 import { rlAt, rlBins, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYards } from './relief.mjs';
 
@@ -10,19 +10,22 @@ import { rlAt, rlBins, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYards } from
     // the roads as lines on the map. `o` = { u: world units per pixel, atlas, inTown: close enough for streets }
     const rdInk = (o) => o.atlas ? "#b14a36" : "#5f6a70";
     function rdDraw(ways, o) {
-      const { u, atlas, inTown } = o, cased = [], drawn = [];
+      const { u, atlas, inTown } = o, f = atlas ? ctFade(u) : 1, cased = [], drawn = [];
       ways.forEach(e => {
-        const d = ctD(e.pts), w = ((atlas ? 0.75 : 0.5) + (e.traffic || 0) * (atlas ? 0.022 : 0.012)) * u;
+        const d = ctD(e.pts), bed = 1.5 * RD_HALF[RD_CLS.indexOf(e.cls)], w = bed + (((atlas ? 0.75 : 0.5) + (e.traffic || 0) * (atlas ? 0.022 : 0.012)) * u - bed) * f; // as the ink goes, it settles between the kerbs of the painted road
         const dash = e.cls === "track" ? ` stroke-dasharray="${(1.5 * u).toFixed(1)} ${(3 * u).toFixed(1)}"` : e.cls === "road" ? ` stroke-dasharray="${(7 * u).toFixed(1)} ${(1.8 * u).toFixed(1)}"` : "";
-        if (atlas && e.cls === "highway") cased.push(`<path d="${d}" fill="none" stroke="#fff" stroke-width="${(w + 2 * u).toFixed(2)}" opacity="0.7"/>`);
+        if (atlas && e.cls === "highway") cased.push(`<path d="${d}" fill="none" stroke="#fff" stroke-width="${(w + 1.5 * u).toFixed(2)}" opacity="0.7"/>`);
         drawn.push(`<path class="road" d="${d}" fill="none" stroke="${rdInk(o)}" stroke-width="${w.toFixed(2)}" opacity="${atlas ? 0.9 : 0.55}" stroke-linejoin="round" stroke-linecap="${e.cls === "track" ? "butt" : "round"}"${dash}/>`);
       });
-      return (inTown ? '<g clip-path="url(#wetClip)">' : "<g>") + cased.join("") + drawn.join("") + "</g>"; // close up they are painted, and drawn only where that picture does not reach yet
+      return (inTown ? '<g clip-path="url(#wetClip)">' : "<g>") + '<g id="inkRoads">' + cased.join("") + drawn.join("") + "</g></g>"; // close up they are painted, and drawn only where that picture does not reach yet
     }
 
     // Close up a road is a surface on the ground. Half its width, and the verge kept clear of
     // trees beside it: highway, road, track.
     const RD_CLS = ["highway", "road", "track"], RD_HALF = [0.62, 0.42, 0.25], RD_VERGE = [1.6, 1.4, 0.9];
+    // a stretch of each as the painting shows it about zoom 6, for the key: `d` is its path, `u` 1
+    const rdBed = (cls, d) => { const w = 2 * RD_HALF[RD_CLS.indexOf(cls)] / 0.25, L = (c, w) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w.toFixed(1)}"/>`;
+      return cls === "track" ? L("#9a805a", 1.6) : L(cls === "highway" ? "#92806a" : "#9c8867", w) + L(cls === "highway" ? "#ede3ca" : "#e3d7b8", w - 1.8); };
     const rdGap = (a, b, x, y) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy); };
     // The roads as they lie on the ground: the great ones first, and where a lesser one runs
     // along one already laid it is let go, and led into it. Lines of [x, y, way along it, class, its number].
@@ -165,4 +168,4 @@ import { rlAt, rlBins, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYards } from
     const rdNum = (q) => Math.round(q.x * 8) + Math.round(q.y * 8);
 
 // ---- Roads API -------------------------------------------------------------
-export { rdDraw, rdInk, rdPaint, rdClear, rdInns, rdNet };
+export { rdDraw, rdBed, rdInk, rdPaint, rdClear, rdInns, rdNet };

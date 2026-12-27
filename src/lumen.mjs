@@ -11,6 +11,7 @@ import { rlAt, rlBins, rlEdge, rlPlant, rlTown, rlYards } from './relief.mjs';
     // pylons stand, and where the grid is the subject a dark pipe with the light in it. `spurs`
     // are short lines from an aetherworks to its town. Close up all of it is painted (luPaint),
     // and drawn only where that picture does not reach yet.
+    const LU_INK = "#2a706d";
     function luDraw(wires, spurs, o) {
       const { u, atlas, inTown } = o, all = wires.concat(spurs.map(pts => ({ cls: "trunk", pts })));
       const line = (d, C, w, more = "") => `<path${more} d="${d}" fill="none" stroke="${C}" stroke-width="${(w * u).toFixed(2)}" stroke-linejoin="round" stroke-linecap="round"/>`, conduit = ' class="conduit"';
@@ -18,7 +19,7 @@ import { rlAt, rlBins, rlEdge, rlPlant, rlTown, rlYards } from './relief.mjs';
       const ticks = (e) => { const r = (e.cls === "trunk" ? 1.5 : 1.3) * u, step = Math.max(1, Math.round(13 * u / 17)); return e.pts.map(([x, y], i) => {
         if (!i || i === e.pts.length - 1 || i % step) return ""; const a = e.pts[i - 1], b = e.pts[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, X = r * (a[1] - b[1]) / l, Y = r * (b[0] - a[0]) / l;
         return `M${(x - X).toFixed(1)},${(y - Y).toFixed(1)}L${(x + X).toFixed(1)},${(y + Y).toFixed(1)}`; }).join(""); };
-      return `<g opacity="0.83"${inTown ? ' clip-path="url(#wetClip)"' : ""}>` + all.map(e => line(ctD(e.pts), "#2f7874", e.cls === "trunk" ? 1 : 0.82, conduit)).join("") + line(all.map(ticks).join(""), "#2f7874", 0.5) + `</g>`;
+      return `<g${inTown ? ' clip-path="url(#wetClip)"' : ""}><g id="inkLumen" opacity="0.83">` + all.map(e => line(ctD(e.pts), LU_INK, e.cls === "trunk" ? 1.2 : 1.05, conduit)).join("") + line(all.map(ticks).join(""), LU_INK, 0.65) + `</g></g>`;
     }
 
     // What stands along a line this year: { x, y, ux, uy: the way it runs, big, kind }, in order.

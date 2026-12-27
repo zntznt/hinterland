@@ -35,7 +35,8 @@ for (const h of ["atlas-3&regions=24", "fresh12&regions=40", "quay&regions=30", 
   const at = (i) => { const r = m.regions[i]; return [r.c[0], 1000 - r.c[1]]; }, by = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1;
   wires.forEach((e, i) => { const d = drawn[i], A = at(e.a), B = at(e.b); if (!d || !(by(d[0], A) && by(d[d.length - 1], B) || by(d[0], B) && by(d[d.length - 1], A))) loose++; });
 }
-say(loud <= 1.5 * road, `the strongest wire lays down ${loud.toFixed(0)} of ink, ${(loud / road).toFixed(2)} of the weakest road's (at most 1.5)`);
+// 1.5 was too thin to follow through woods and beside a river
+say(loud <= 1.8 * road, `the strongest wire lays down ${loud.toFixed(0)} of ink, ${(loud / road).toFixed(2)} of the weakest road's (at most 1.8)`);
 say(trunk > plain, `a trunk line is stronger than the others (${trunk.toFixed(0)} against ${plain.toFixed(0)})`);
 say(faint > 1.5, `where the grid is the subject it is drawn at least ${faint.toFixed(1)} times as strong`);
 say(count > 80 && !loose, `${count} wires in 4 worlds, ${loose} of them short of a town`);

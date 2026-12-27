@@ -21,9 +21,9 @@ import { growRelief, growFields, growBorders, shadeRelief, shadeSea, rlContour, 
 import { rdDraw } from './roads.mjs';
 import { raLines, raLay, raDraw } from './rails.mjs';
 import { luDraw } from './lumen.mjs';
-import { ciDraw, ciMark } from './cities.mjs';
+import { ciDraw, ciMark, ciDot } from './cities.mjs';
 import { kyBorders, kySkylane, kyLegend } from './key.mjs';
-import { ctCurve, ctD, ctSmooth, ctBorders, ctRings, ctRivers, ctJoin, ctPlacer, ctSeats, ctSymbol } from './carto.mjs';
+import { ctFade, ctCurve, ctD, ctSmooth, ctBorders, ctRings, ctRivers, ctJoin, ctPlacer, ctSeats, ctSymbol } from './carto.mjs';
 
 const d3 = globalThis.d3;
 
@@ -458,11 +458,11 @@ const d3 = globalThis.d3;
     }
     // Shade one kind of raster for the ground `T` covers, strip by strip.
     function* shadeTile(C, T, kind, OW, OH) {
-      const px = T.w / OW, rows = Math.max(8, Math.ceil(3e4 / OW)), shade = rasterOf(OW, OH), wet = kind === "grey" && px < 0.78 ? "calm" : "sea", sea = T[wet] && kind === "grey" ? null : rasterOf(OW, OH); // close up the atlas has ships on its sea, and data has not
-      const U = kind === "land" && px < 0.78 ? yield* growBuilt(C.R, C.R.fields, C.sites, T.x - 0.5 * px, T.y - 0.5 * px, OW + 2, OH + 2, px) : null; // the town once for the tile, not once a strip
+      const px = T.w / OW, rows = Math.max(8, Math.ceil(3e4 / OW)), shade = rasterOf(OW, OH), wet = kind === "grey" && px < BUILT ? "calm" : "sea", sea = T[wet] && kind === "grey" ? null : rasterOf(OW, OH); // close up the atlas has ships on its sea, and data has not
+      const U = kind === "land" && px < BUILT ? yield* growBuilt(C.R, C.R.fields, C.sites, T.x - 0.5 * px, T.y - 0.5 * px, OW + 2, OH + 2, px) : null; // the town once for the tile, not once a strip
       // close up, the bare ground and open water of a view outlast the year: kept on this cart
       // for the last view only, strip by strip, so a dragged slider keeps what it finished
-      const view = [T.x, T.y, T.w, OW, OH].join(), K = px >= 0.78 ? null : C.keep && C.keep.view === view ? C.keep : (C.keep = { view, strips: {} });
+      const view = [T.x, T.y, T.w, OW, OH].join(), K = px >= BUILT ? null : C.keep && C.keep.view === view ? C.keep : (C.keep = { view, strips: {} });
       for (let at = 0; at < OH; at += rows) {
         const n = Math.min(rows, OH - at), V = { x: T.x, y: T.y + at * px, w: T.w, h: n * px };
         const keep = K && (K.strips[at] = K.strips[at] || {});
@@ -501,6 +501,16 @@ const d3 = globalThis.d3;
           : s.aerie && s.town ? "sky" : ""; // and a far landing ground still sends ships over
       }).join();
     }
+    // Pixels to the unit in the picture sharpen() makes of the view, 0 when it makes none. Finer than BUILT
+    // it has streets, roads and water in it, which the lines on the map must then give way to.
+    const BUILT = 0.78;
+    function sharpness(box) {
+      if (!box || !cam) return 0;
+      const w = Math.min(WX, cam.x + cam.w) - Math.max(0, cam.x), h = Math.min(WY, cam.y + cam.h) - Math.max(0, cam.y), k = box.width * (window.devicePixelRatio || 1) / cam.w;
+      // the whole map keeps its plain drawing, however fine the screen
+      if (k < 1.04 * RELIEF_W / WX || cam.w > 0.9 * WX) return 0;
+      return k * Math.min(1, Math.sqrt(2.4e6 / (w * h * k * k))); // ponytail: 2.4 Mpx a view; move to a worker if 4K screens want more
+    }
     let _sharpen = 0;
     function sharpen(cv, kind, atlas, fillOf) {
       const job = ++_sharpen, C = cart, box = mapBox();
@@ -508,10 +518,8 @@ const d3 = globalThis.d3;
       if (C.tile && C.tile[kind]) show(); // still true ground, even if the view has moved on
       if (!box || !cam) return;
       const x = Math.max(0, cam.x), y = Math.max(0, cam.y), w = Math.min(WX, cam.x + cam.w) - x, h = Math.min(WY, cam.y + cam.h) - y;
-      let k = box.width * (window.devicePixelRatio || 1) / cam.w;
-      // the whole map keeps its plain drawing, however fine the screen
-      if (k < 1.04 * RELIEF_W / WX || cam.w > 0.9 * WX) { C.tile = C.keep = null; cv.style.display = "none"; clipWet(); return; }
-      k *= Math.min(1, Math.sqrt(2.4e6 / (w * h * k * k))); // ponytail: 2.4 Mpx a view; move to a worker if 4K screens want more
+      const k = sharpness(box);
+      if (!k) { C.tile = C.keep = null; cv.style.display = "none"; clipWet(); return; }
       const OW = Math.round(w * k), OH = Math.round(h * OW / w);
       const T = C.tile && ["x", "y", "w"].every((q, i) => Math.abs(C.tile[q] - [x, y, w][i]) < 1e-6) && (C.tile.sea || C.tile.calm).width === OW ? C.tile : null;
       const sown = tillFields(C, x, y, w, h) + "|" + C.wires.filter(e => e.pts.some(p => p[0] > x - 20 && p[0] < x + w + 20 && p[1] > y - 20 && p[1] < y + h + 20)).map(e => e.a + ":" + e.b + e.cls).join(); // and the lumen lines it can see
@@ -519,15 +527,15 @@ const d3 = globalThis.d3;
       inTurns(shadeTile(C, { x, y, w, h: OH * w / OW, ...T, ...(kind === "land" && { sown }) }, kind, OW, OH), () => job === _sharpen && C === cart, (t) => { C.tile = t; show(); });
     }
     // Close up the water is painted with the land. Its line is drawn only where that picture
-    // does not reach, or is too coarse to show a brook.
+    // does not reach.
     function wetD() {
       const T = cart.tile, all = `M-20,-20H${WX + 20}V${WY + 20}H-20Z`;
-      return mapMode === "atlas" && T && T.land && T.w / T.land.width < 0.62 ? all + `M${T.x},${T.y}h${T.w}v${T.h}h${-T.w}Z` : all;
+      return mapMode === "atlas" && T && T.land && T.w / T.land.width < BUILT ? all + `M${T.x},${T.y}h${T.w}v${T.h}h${-T.w}Z` : all;
     }
-    // whether that picture is all the view shows, so that the towns need no tints under it
+    // whether that picture is all the view shows, edge to edge
     function painted() {
       const T = cart.tile, e = T && T.land ? T.w / T.land.width : 1; // give or take a pixel: its height is a whole number of them
-      return !!(mapMode === "atlas" && cam && e < 0.62 && T.x <= Math.max(0, cam.x) + e && T.y <= Math.max(0, cam.y) + e && T.x + T.w >= Math.min(WX, cam.x + cam.w) - e && T.y + T.h >= Math.min(WY, cam.y + cam.h) - e);
+      return !!(mapMode === "atlas" && cam && e < BUILT && T.x <= Math.max(0, cam.x) + e && T.y <= Math.max(0, cam.y) + e && T.x + T.w >= Math.min(WX, cam.x + cam.w) - e && T.y + T.h >= Math.min(WY, cam.y + cam.h) - e);
     }
     let tints = () => ""; // the towns from afar, as the last render would draw them
     const clipWet = () => {
@@ -665,7 +673,10 @@ const d3 = globalThis.d3;
       // ---- on the land: allegiance ribbons, borders, rivers ----
       const blocOf = (i) => { const r = model.regions[i]; return live.bloc ? live.bloc[r.id] : (RO(r) === 1 ? "dominion" : r.bloc); };
       parts.push(`<g clip-path="url(#landClip)">`);
-      const inTown = cam.w <= 0.9 * WX && atlas && box && cart.R && cam.w / (box.width * (window.devicePixelRatio || 1)) < 0.62; // close enough for streets, which sharpen() paints
+      // The printed ink lies over the painting and gives way to it by degrees: `fade` is how much is left. Only
+      // then do the lines need the clip, which keeps them whole where the painting has not come yet
+      const built = atlas && !!cart.R && sharpness(box) > 1 / BUILT, fade = built ? ctFade(u) : 1, inTown = fade < 1;
+      const over = (o, ...ids) => inTown && fade > 0.01 ? ids.map(id => `<use href="#${id}" opacity="${o.toFixed(3)}"/>`).join("") : "";
       const wide = Math.max(u, 0.35), becks = cart.brooks.map(b => b.pts.length < 2 ? "" : ribbon(b.pts, t => brookHalf(b.area, t) * wide)), broad = cart.rivers.map((ctr, ri) => ctr.length < 2 ? "" : ribbon(ctr, t => riverHalf(model.rivers[ri].flow, t) * wide));
       // a border that follows a river leaves the water its own colour
       if (inTown) parts.push(`<mask id="dry" maskUnits="userSpaceOnUse" x="0" y="0" width="${WX}" height="${WY}"><rect width="${WX}" height="${WY}" fill="#fff"/><path d="${becks.concat(broad).join("")}" fill="#000" stroke="#000" stroke-width="${(1.2 * u).toFixed(2)}"/></mask>`);
@@ -679,7 +690,7 @@ const d3 = globalThis.d3;
           const es = rival.filter(e => e.regions.some(i => blocOf(i) === bloc));
           if (!es.length || bloc === "ungoverned") continue;
           parts.push(`<clipPath id="bl-${bloc}">${ids.map(i => `<path d="${cart.cellD[i]}"/>`).join("")}</clipPath>`);
-          parts.push(`<path class="ribbon" clip-path="url(#bl-${bloc})" d="${es.map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="${BLOC_COLORS[bloc]}" stroke-width="${(17 * u).toFixed(1)}" opacity="0.42" stroke-linejoin="round" stroke-linecap="round"/>`);
+          parts.push(`<path class="ribbon" clip-path="url(#bl-${bloc})" d="${es.map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="${BLOC_COLORS[bloc]}" stroke-width="${(17 * u).toFixed(1)}" opacity="${(0.3 + 0.12 * fade).toFixed(2)}" stroke-linejoin="round" stroke-linecap="round"/>`);
         }
         parts.push(kyBorders(inner.filter(e => !rival.includes(e)).map(e => ctCurve([e.pts])).join(""), rival.map(e => ctCurve([e.pts])).join(""), u, inTown));
       } else {
@@ -689,16 +700,16 @@ const d3 = globalThis.d3;
       parts.push(`</g>`);
       // brooks: the small water that feeds them, and drains everywhere else. Up close water
       // is a surface between two banks; from afar it is a line of ink
-      const wet = inTown ? "#8cbccf" : atlas ? "#4387a8" : "#5b93ae";
-      const brim = inTown ? ` stroke="#4f88a3" stroke-width="${(1.2 * u).toFixed(2)}"` : "";
-      parts.push(`<clipPath id="wetClip"><path d="${wetD()}" clip-rule="evenodd"/></clipPath><g clip-path="url(#wetClip)">`);
+      const wet = atlas ? "#" + [[0x8c, 0x43], [0xbc, 0x87], [0xcf, 0xa8]].map(([a, b]) => Math.round(a + (b - a) * fade).toString(16)).join("") : "#5b93ae";
+      const brim = inTown ? ` stroke="#4f88a3" stroke-width="${(1.2 * u * (1 - fade)).toFixed(2)}"` : "";
+      parts.push(`<clipPath id="wetClip"><path d="${wetD()}" clip-rule="evenodd"/></clipPath>${over(fade * fade, "tints") + over(fade, "inkWater")}<g${inTown ? ' clip-path="url(#wetClip)"' : ""}>`); // the tints go first, for the streets under them are finer than any line
       // the towns as tints, until the painting has their streets, and the water over them
-      tints = () => !(atlas && cart.R && cart.R.fields) || painted() ? "" : ciDraw(cart, tillFields(cart, 0, 0, WX, WY), { u });
-      parts.push(`<g id="tints">${tints()}</g>`);
-      parts.push(`<g fill="${wet}" opacity="${inTown ? 1 : 0.75}"${brim}>` + becks.map(d => d && `<path class="brook" d="${d}"/>`).join("") + `</g>`);
+      tints = () => !(atlas && cart.R && cart.R.fields) || inTown && fade <= 0.01 && painted() ? "" : ciDraw(cart, tillFields(cart, 0, 0, WX, WY), { u });
+      parts.push(`<g id="tints">${tints()}</g><g id="inkWater">`);
+      parts.push(`<g fill="${wet}" opacity="${(1 - 0.25 * fade).toFixed(2)}"${brim}>` + becks.map(d => d && `<path class="brook" d="${d}"/>`).join("") + `</g>`);
       // rivers: one tapered ribbon, spring thin and mouth broad, scaled by discharge
       broad.forEach(d => parts.push(`<path class="river" d="${d}" fill="${wet}"${brim}/>`));
-      parts.push(`</g></g>`);
+      parts.push(`</g></g></g>`);
 
       // the shore: one fine line, drawn once
       cart.seaD.forEach(d => parts.push(`<path class="sea" d="${d}" fill="none" fill-rule="evenodd" stroke="#3f7f9d" stroke-width="${(1 * u).toFixed(2)}" stroke-linejoin="round"/>`));
@@ -706,22 +717,22 @@ const d3 = globalThis.d3;
 
       if (inTown && lit) { // the streets go over the water
         const deck = (more) => rlBridges(cart.R, cart.sites).map(([x, y, r, a]) => `M${(x - (r + more) * Math.cos(a)).toFixed(2)},${(y - (r + more) * Math.sin(a)).toFixed(2)}L${(x + (r + more) * Math.cos(a)).toFixed(2)},${(y + (r + more) * Math.sin(a)).toFixed(2)}`).join("");
-        parts.push(`<path transform="translate(0.35,0.35)" d="${deck(-0.6)}" fill="none" stroke="#2f4f66" stroke-width="0.9" opacity="0.45"/><path class="span" d="${deck(0)}" fill="none" stroke="#94805f" stroke-width="0.95"/><path d="${deck(0.05)}" fill="none" stroke="#e6d8b6" stroke-width="0.6"/>`);
+        parts.push(`<g opacity="${(1 - fade).toFixed(2)}"><path transform="translate(0.35,0.35)" d="${deck(-0.6)}" fill="none" stroke="#2f4f66" stroke-width="0.9" opacity="0.45"/><path class="span" d="${deck(0)}" fill="none" stroke="#94805f" stroke-width="0.95"/><path d="${deck(0.05)}" fill="none" stroke="#e6d8b6" stroke-width="0.6"/></g>`);
       }
 
       // ---- lines people made: roads by flow, the railways, the grid as a lit one ----
       const ink = { u, atlas, inTown }, ways = waysOf(model);
       const spurs = !(inTown && live.edgeCount) ? [] : cart.sites.flatMap(S => { const P = S.works && S.town && rlPlant(cart.R, S); return P ? [[[P.x, P.y], [S.x, S.y]]] : []; }); // where the lumen comes from
-      parts.push(rdDraw(ways, ink), atlas && cart.R ? raDraw(cart.R, ink) : "", luDraw(cart.wires, spurs, ink));
+      parts.push(rdDraw(ways, ink), atlas && cart.R ? raDraw(cart.R, ink) : "", luDraw(cart.wires, spurs, ink), over(fade, "inkRoads", "inkRails", "inkLumen"));
       const arc = (p, q, k) => `M${X(p[0])},${X(p[1])}Q${X((p[0] + q[0]) / 2 + (q[1] - p[1]) * k)},${X((p[1] + q[1]) / 2 - (q[0] - p[0]) * k)} ${X(q[0])},${X(q[1])}`;
       if (atlas || view === "sky") { // S1: the skyway, a flight line over every wall
         const sp = model.regions.filter(r => r.isSkyport === 1);
-        // growBuilt paints ships of its own on the longer lanes between living towns, wherever sharpen
-        // paints a closer view (the same two limits): the drawn ones leave the sky to them
-        const painted = atlas && box && cart.R && box.width * (window.devicePixelRatio || 1) / cam.w >= 1.04 * RELIEF_W / WX && cam.w <= 0.9 * WX;
-        const flies = (p, q) => painted && Math.hypot(q.x - p.x, q.y - p.y) >= 130 && p.town && q.town, site = (r) => cart.sites[model.regions.indexOf(r)];
+        // growBuilt paints ships of its own on the longer lanes between living towns: once they
+        // are big enough to see, the drawn ones leave the sky to them
+        const flies = (p, q) => built && u < 0.62 && Math.hypot(q.x - p.x, q.y - p.y) >= 130 && p.town && q.town, site = (r) => cart.sites[model.regions.indexOf(r)];
+        const lived = model.settlements.map(s => ({ x: s.x, y: fy(s.y), r: ciMark(s.tier) * u }));
         for (let i = 0; i < sp.length; i++) for (let j = i + 1; j < sp.length; j++)
-          parts.push(kySkylane(arc(at(sp[i]), at(sp[j]), 0.12), u, flies(site(sp[i]), site(sp[j]))));
+          parts.push(kySkylane(arc(at(sp[i]), at(sp[j]), 0.12), u, flies(site(sp[i]), site(sp[j])), lived));
       }
       if (view === "injustice" && !atlas) { // A1: the twins, same distance, different fate
         const F2 = getFindings(model);
@@ -738,6 +749,11 @@ const d3 = globalThis.d3;
       const seen = zc < 1 ? [cam.x, cam.y, cam.x + cam.w, cam.y + cam.h] : null, place = ctPlacer([0, 0, WX, WY], seen, u);
       // a name for the mark `of`, in view if the mark is
       const seatAt = (of, w, h, air, below, seats) => { const q = seats || ctSeats(of.x, of.y, of.r, h); return (seen && of.x > seen[0] && of.x < seen[2] && of.y > seen[1] && of.y < seen[3] && place.point(q, w, h, of, air, below, seen)) || place.point(q, w, h, of, air, below); };
+      // a mark of the town `t` at x, y, or as far round the town as it takes to stand on land and clear of other marks
+      const stood = [], dry = (x, y) => !cart.R || !cart.R.water[clamp(y / cart.R.cell | 0, 0, cart.R.H - 1) * cart.R.W + clamp(x / cart.R.cell | 0, 0, cart.R.W - 1)];
+      const onLand = (t, x, y) => { if (atlas) for (const [e, r] of [[5, 11], [2, 9], [0, 0]]) for (const a of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6].map(k => k * Math.PI / 6)) {
+        const dx = x - t.x, dy = y - t.y, X = t.x + dx * Math.cos(a) - dy * Math.sin(a), Y = t.y + dx * Math.sin(a) + dy * Math.cos(a);
+        if (X > 8 * u && Y > 8 * u && X < WX - 8 * u && Y < WY - 8 * u && [[0, 0], [e, 0], [-e, 0], [0, e], [0, -e]].every(([p, q]) => dry(X + p * u, Y + q * u)) && !stood.some(q => Math.hypot(q[0] - X, q[1] - Y) < r * u)) return [X, Y]; } return [x, y]; };
       const mark = (sym, kind, id, x, y, o) => {
         o = o || {}; const s = u * (o.size || 1);
         const ring = o.held && o.held !== "none" ? `<circle class="gatering" r="7.4" fill="none" stroke="${BLOC_COLORS[o.held]}" stroke-width="1.3"/>` : "";
@@ -745,6 +761,7 @@ const d3 = globalThis.d3;
         parts.push(ctSymbol(sym, (o.cls || sym) + (o.worn ? " decayed" : ""), x, y, s, o.worn ? "#b0432e" : SYM_COLOR[sym], o.rot, ring + worn + (o.tip ? `<ellipse rx="7" ry="7" fill="#fff" fill-opacity="0" data-region="${o.at}"><title>${o.tip}</title></ellipse>` : "")));
         if (kind) drawnMarks.push({ kind, id, x, y });
         place.mark(x, y, 6 * s, o.own === undefined ? kind + id : o.own); // a town's own marks carry its region
+        stood.push([x, y]);
       };
       const zoomer = box && document.querySelector(".hud-zoom"); // no name hides under the zoom buttons
       if (zoomer) { const z = zoomer.getBoundingClientRect(), k = cam.w / box.width; place.reserve(cam.x + (z.left - box.left) * k, cam.y + (z.top - box.top) * k, cam.x + (z.right - box.left) * k, cam.y + (z.bottom - box.top) * k); }
@@ -757,10 +774,11 @@ const d3 = globalThis.d3;
       const towns = model.settlements.concat(fallen.filter(r => epoch < r.abandonedEpoch).map(r => ({ regionId: r.id, name: r.placeName, tier: RP(r) > 2000 ? "works-town" : "frontier-post", x: r.c[0], y: r.c[1] })))
         .map(s => ({ s, reg: model.regions[s.regionId], x: s.x, y: fy(s.y), r: townR(s) }));
       // close enough to see the streets, the dot shrinks to the square and marks and names keep outside the town
-      const streets = cam.w <= 0.9 * WX && atlas && box && cart.R && cam.w / (box.width * (window.devicePixelRatio || 1)) < 0.62;
+      const streets = built && u < 0.62;
       if (streets) tillFields(cart, 0, 0, WX, WY);
-      if (streets) towns.forEach(t => { t.dot = ciMark(t.s.tier, true) * u; t.r = Math.max(t.r, 0.8 * townReach(snaps[epoch].pop[t.reg.id], t.reg.isCapital)); });
+      if (streets) towns.forEach(t => { t.dot = (ciMark(t.s.tier, true) * (1 - fade) + ciMark(t.s.tier) * fade) * u; t.r = Math.max(t.r, 0.8 * townReach(snaps[epoch].pop[t.reg.id], t.reg.isCapital)); });
       towns.forEach(t => place.mark(t.x, t.y, t.r, t.reg.id));
+      if (atlas && cart.R) (cart.R.halts || []).forEach(h => cart.sites[h.j].town && place.mark(h.x, h.y, 4 * u, model.regions[h.j].id)); // the stations
       const plants = new Map(); // the aetherworks as drawn, for the mark and the names to keep off
       if (streets) cart.sites.forEach((s, i) => { const P = s.works && rlPlant(cart.R, s); if (P) { plants.set(model.regions[i].id, P); place.mark(P.x, P.y, 11, model.regions[i].id); } });
       const FACE = { town: "'Alegreya Sans'", relief: "Marcellus" };
@@ -795,17 +813,22 @@ const d3 = globalThis.d3;
         if (cart.R) for (const q of cart.shoreline) { if (q[0] < 1 || q[1] < 1 || q[0] > WX - 1 || q[1] > WY - 1) continue; const d = Math.hypot(q[0] - P[0], q[1] - fy(P[1])); if (d < bd) { bd = d; p = q; } }
         return p;
       };
+      // from afar a town has at most two marks besides its dot, the rarest first; close up it has them all
+      const works = worksIn(epoch), few = (reg, kind) => !atlas || near || [model.sanctuary && model.sanctuary.regionId === reg.id && "sanctuary", works.has(reg.id) && "refinery", reg.isSkyport === 1 && "skyport", model.dominion && model.dominion.foothold === reg.id && "dominion", reg.isPort === 1 && "port"].filter(Boolean).slice(0, 2).includes(kind);
       model.regions.filter(r => r.isPort === 1).forEach((reg, i) => {
         let p = toShore(reg.shorePt);
         const t = townOf(reg), away = Math.hypot(p[0] - t.x, p[1] - t.y), need = t.r + 8 * u;
-        if (away < need) p = [t.x + (p[0] - t.x || 1) / (away || 1) * need, t.y + (p[1] - t.y) / (away || 1) * need];
+        if (!few(reg, "port")) return;
+        if (away < need) p = onLand(t, t.x + (p[0] - t.x || 1) / (away || 1) * need, t.y + (p[1] - t.y) / (away || 1) * need);
         mark("port", "port", i, clamp(p[0], 8 * u, WX - 8 * u), clamp(p[1], 8 * u, WY - 8 * u), { held: reg.heldBy, own: reg.id });
       });
       if (poi) {
         model.bridges.forEach((b, i) => { // the span stands on the bed, square to the stream
           const c = cart.rivers[model.rivers.findIndex(rv => rv.id === b.riverId)] || [];
           let k = -1, bd = Infinity; c.forEach((q, j) => { const d = Math.hypot(q[0] - b.x, q[1] - fy(b.y)); if (d < bd) { bd = d; k = j; } });
-          const p = k >= 0 ? c[k] : [b.x, fy(b.y)], a = c[Math.max(0, k - 1)] || p, z = c[Math.min(c.length - 1, k + 1)] || p;
+          const p = k >= 0 ? c[k] : [b.x, fy(b.y)], F = cart.R && cart.R.fields, q = F && Math.min(cart.R.H - 1, p[1] / cart.R.cell | 0) * cart.R.W + Math.min(cart.R.W - 1, p[0] / cart.R.cell | 0);
+          if (atlas && !near && F && F.who[q] >= 0 && F.eff[q] < cart.sites[F.who[q]].town) return; // in a town it is one of its streets
+          const a = c[Math.max(0, k - 1)] || p, z = c[Math.min(c.length - 1, k + 1)] || p;
           mark("bridge", "bridge", i, p[0], p[1], { held: b.heldBy, worn: b.condition !== undefined && b.condition < 0.7, size: 0.8, rot: Math.atan2(z[1] - a[1], z[0] - a[0]) * 180 / Math.PI + 90 });
         });
         model.regions.filter(r => r.hasTower === 1).forEach((reg, i) => mark("tower", "tower", i, reg.towerPt[0], fy(reg.towerPt[1])));
@@ -826,12 +849,11 @@ const d3 = globalThis.d3;
         }
       }
       // beside the town: the works, the aerie, the Dominion's flag
-      const works = worksIn(epoch);
       model.regions.filter(r => works.has(r.id)).forEach(reg => {
-        const P = plants.get(reg.id), [x, y] = P ? [P.x, P.y - 11 - 9 * u] : beside(townOf(reg), 0); mark("refinery", "refinery", reg.id, x, y, { own: reg.id });
+        const P = plants.get(reg.id), t = townOf(reg), [x, y] = P ? [P.x, P.y - 11 - 9 * u] : onLand(t, ...beside(t, 0)); if (few(reg, "refinery")) mark("refinery", "refinery", reg.id, x, y, { own: reg.id });
       });
-      if (atlas || poi || view === "sky") model.regions.filter(r => r.isSkyport === 1).forEach(reg => { const [x, y] = beside(townOf(reg), 1); mark("skyport", "skyport", reg.id, x, y, { own: reg.id }); });
-      if (model.dominion) { const f = townOf(model.regions[model.dominion.foothold]); mark("dominion", null, 0, f.x + 4 * u, f.y - f.r - 8 * u, { own: model.dominion.foothold }); }
+      if (atlas || poi || view === "sky") model.regions.filter(r => r.isSkyport === 1).forEach(reg => { const t = townOf(reg), [x, y] = onLand(t, ...beside(t, 1)); if (few(reg, "skyport")) mark("skyport", "skyport", reg.id, x, y, { own: reg.id }); });
+      if (model.dominion && few(model.regions[model.dominion.foothold], "dominion")) { const f = townOf(model.regions[model.dominion.foothold]); mark("dominion", null, 0, ...onLand(f, f.x + 4 * u, f.y - f.r - 8 * u), { own: model.dominion.foothold }); }
 
       // two steps in, a town is its buildings: a short row under the dot, the rarest first,
       // and each says its name when pointed at
@@ -857,8 +879,14 @@ const d3 = globalThis.d3;
       const RANK = { metropolis: 0, city: 1, "works-town": 2, "frontier-post": 3 }, SIZE = [21, 16.5, 14, 12.5], CLS = ["cap", "city", "town", "post"];
       const byRank = towns.slice().sort((a, b) => RANK[a.s.tier] - RANK[b.s.tier] || RP(b.reg) - RP(a.reg));
       const showVal = !atlas && SHOW_NUMBERS && !LENS.cats; // a category is read from the legend
+      // railways and highways: a town's name keeps off them if another seat by its dot will do
+      const trunks = atlas && cart.R ? dots([...raLines(cart.R).map(l => l.pts), ...ways.filter(e => e.cls === "highway").map(e => e.pts)]) : [];
       const seatTown = (t) => {
-        const k = RANK[t.s.tier], h = SIZE[k] * u, w = textWidth(t.s.name, SIZE[k], FACE.town) * u * (k < 2 ? 1.1 : 1.04), sit = (out, air) => seatAt({ ...t, own: t.reg.id }, w, h, air, showVal ? 12.5 * u : 0, ctSeats(t.x, t.y, t.r * out, h, w));
+        const k = RANK[t.s.tier], h = SIZE[k] * u, w = textWidth(t.s.name, SIZE[k], FACE.town) * u * (k < 2 ? 1.1 : 1.04), sit = (out, air) => {
+          const all = ctSeats(t.x, t.y, t.r * out, h, w), take = (seats) => seatAt({ ...t, own: t.reg.id }, w, h, air, showVal ? 12.5 * u : 0, seats), reach = w + t.r * out + h, by = t.by = t.by || trunks.filter(p => Math.abs(p[0] - t.x) < reach + h && Math.abs(p[1] - t.y) < t.r + 3 * h);
+          const clear = by.length ? all.filter(([x, y, a]) => { const l = a === "start" ? x : a === "end" ? x - w : x - w / 2; return !by.some(p => p[0] > l - 2 * u && p[0] < l + w + 2 * u && p[1] > y - 0.75 * h && p[1] < y + 0.25 * h); }) : [];
+          return clear.length && take(clear) || take(all);
+        };
         // a town takes a tighter seat before it goes without. The capital is always named: a step further out, or over the clutter if it must
         const seat = (k < 3 || atlas || zc < 1 ? sit(1, 7) : null) || (k < 3 ? sit(1, 2) || sit(0.8, 2) || sit(1, 0.5) || sit(0.8, 0.5) : null) || (k ? null : [1.4, 2, 3, 5, 8].reduce((got, m) => got || sit(m, 2), null)); if (seat || k) return seat;
         const left = t.x > WX / 2, x = t.x + (left ? -1 : 1) * (t.r + h * 0.22), y = t.y + h * 0.12; place.reserve(left ? x - w : x, y - h * 0.8, left ? x : x + w, y + h * 0.25);
@@ -900,15 +928,7 @@ const d3 = globalThis.d3;
           if (tight.late.length <= wide.late.length || tight.towns < wide.towns) { place.put(wide.held); late.splice(0, late.length, ...wide.late); wide.seats.forEach(([t, seat]) => townSeat.set(t, seat)); }
         }
       }
-      // the dots: filled where the grid reaches, hollow where it does not
-      // and of four ranks: a star in a ring, a ringed dot, a dot, a small dot
-      towns.forEach(({ s, reg, x, y, r: edge, dot }) => {
-        const k = (dot || edge) / townR(s), on = RG(reg), cap = s.tier === "metropolis", city = s.tier === "city", w = (cap ? 1.5 : s.tier === "works-town" ? 1.3 : 1) * k * u;
-        const disc = (cls, r, fill) => parts.push(`<circle${cls} cx="${X(x)}" cy="${X(y)}" r="${r.toFixed(2)}" fill="${fill}" stroke="#22303a" stroke-width="${w.toFixed(2)}"/>`);
-        if (city) disc(` class="ring"`, 4.9 * k * u, "#fbf5e6");
-        disc(` class="settle"`, city ? 2.9 * k * u : dot || edge, cap || !on ? "#fff" : "#22303a");
-        if (cap) parts.push(`<path d="M0,-4.4L1.25,-1.4L4.4,-1.3L1.9,0.7L2.8,3.9L0,2.1L-2.8,3.9L-1.9,0.7L-4.4,-1.3L-1.25,-1.4Z" transform="translate(${X(x)},${X(y)}) scale(${(k * u).toFixed(3)})" fill="#b14a36"/>`);
-      });
+      towns.forEach(({ s, reg, x, y, r, dot }) => parts.push(ciDot(s.tier, RG(reg), x, y, dot || r, u)));
 
       // ---- names, by importance; a name without clear ground is left off ----
       const textAt = (cls, str, seat, px, extra) => `<text class="${cls}" x="${X(seat.x)}" y="${X(seat.y)}" font-size="${(px * u).toFixed(2)}" text-anchor="${seat.anchor}" stroke-width="${(2.6 * u).toFixed(2)}"${extra || ""}>${esc(str)}</text>`;
@@ -957,8 +977,8 @@ const d3 = globalThis.d3;
         const RV = model.rivers[i], str = RV.kind === "River" ? "the " + RV.name : RV.name + " " + RV.kind, half = (t) => riverHalf(RV.flow, t);
         const bank = Math.max(0, half(0.7) * wide / u - 2), all = made.concat(water.filter(q => q[2] !== pts)); // off the water where it is broad
         // where it is a river first; its headwaters, a hairline that could be any brook, only for want of that
-        const [main, rest] = [(t) => half(t) >= 0.5 * half(1), () => true].map(ok => { const runs = ashore(pts, ok).map(r => ease(ease(r))); return [-bank, 21 + bank].flatMap(o => runs.map(r => aside(r, o))); }), tries = [[all, 0], [made, 0], [loud, 0], [loud, 999]];
-        [...[main, rest].flatMap(runs => tries.map(t => [runs, seen, ...t])), [main, null, loud, 999], [rest, null, loud, 999]].some(([runs, view, lines, most]) => runs.some(r => along("n-river", "rvl" + i, str, r, 14, 0.6, -5, parts, view, lines, null, most)));
+        const [main, rest] = [(t) => half(t) >= 0.5 * half(1), () => true].map(ok => { const runs = ashore(pts, ok).map(r => ease(ease(r))); return [-bank, 21 + bank].flatMap(o => runs.map(r => aside(r, o))); }), tries = [[all, 0], [made, 0], [loud, 0], [loud, 10]]; // and over two lines at most
+        [...[main, rest].flatMap(runs => tries.map(t => [runs, seen, ...t])), [main, null, loud, 10], [rest, null, loud, 10]].some(([runs, view, lines, most]) => runs.some(r => along("n-river", "rvl" + i, str, r, 14, 0.6, -5, parts, view, lines, null, most)));
       });
       const still = model.regions.filter(r => r.stillair === 1);
       if (poi && model.stillName && still.length) names.push([model.stillName, still.reduce((a, r) => a + r.c[0], 0) / still.length, fy(still.reduce((a, r) => a + r.c[1], 0) / still.length), "minor", null]);
@@ -1019,18 +1039,17 @@ const d3 = globalThis.d3;
           const here = new Set(model.regions.map((_, i) => blocOf(i)));
           const on = (q) => !!stage.querySelector("#map " + q), blocs = Object.entries(BLOC_COLORS).filter(([k]) => here.has(k)), S = model.settlements, year = Math.min(scrubEpoch, snaps.length - 1);
           const inside = new Set([...model.facilities.map(f => f.type), ...model.regions.flatMap(r => (r.structures || []).concat(r.stillair === 1 ? "still" : [], r.eventType !== "none" && r.eventEpoch <= year ? "evt" : [])), model.garrisons.length && "gar", model.camps.length && "camp"]); // in the towns, drawn from two steps in
-          const dot = (r, fill, more) => `<circle cx="9" cy="8" r="${r}" fill="${fill}" stroke="#22303a" stroke-width="1.3"/>${more || ""}`, tier = (t) => S.some(s => s.tier === t);
+          const close = fade < 0.5, dot = (t, on) => ciDot(t, on, 9, 8, ciMark(t, close), 1), tier = (t) => S.some(s => s.tier === t);
           const hues = blocs.filter(([k]) => k !== "ungoverned").map(b => b[1]);
           bar.innerHTML = kyLegend(blocs, {
             roads: new Set(ways.map(e => e.cls)), lumen: live.edgeCount > 0, rail: !!cart.R && raLines(cart.R).length > 0, sky: on(".skylane"),
             minor: rival.length < inner.length, rival: rival.length && [hues[0], hues[1] || hues[0]],
-            towns: [tier("metropolis") && ["Capital", dot(6.2, "#fff", `<path d="M0,-4.4L1.25,-1.4L4.4,-1.3L1.9,0.7L2.8,3.9L0,2.1L-2.8,3.9L-1.9,0.7L-4.4,-1.3L-1.25,-1.4Z" transform="translate(9,8)" fill="#b14a36"/>`)],
-              tier("city") && ["City", dot(4.8, "#22303a")], tier("works-town") && ["Works town", dot(3.2, "#22303a")], tier("frontier-post") && ["Outpost", dot(2.3, "#22303a")],
-              towns.some(t => !RG(t.reg)) && ["Town off the grid", dot(3.2, "#fff")],
+            towns: [...[["metropolis", "Capital"], ["city", "City"], ["works-town", "Works town"], ["frontier-post", "Outpost"]].map(([t, n]) => tier(t) && [n, dot(t, true)]),
+              towns.some(t => !RG(t.reg)) && ["Town off the grid", dot("works-town", false)],
               on(".gatering") && ["Gate held by a power", `<circle cx="9" cy="8" r="6.8" fill="none" stroke="${hues[0]}" stroke-width="1.3"/>`],
               on(".decayed") && ["In disrepair", `<circle cx="9" cy="8" r="6.6" fill="none" stroke="#b0432e" stroke-width="1.2" stroke-dasharray="2.4 2.4"/>`]].filter(Boolean),
             marks: Object.keys(MARK_NAMES).filter(k => inside.has(k) || on("g." + k)).map(k => [k, MARK_NAMES[k], SYM_COLOR[k]])
-          }, ink);
+          }, { ...ink, close });
           const key = bar.querySelector("details"); key.open = keyPane.open; key.lastChild.scrollTop = keyPane.top; if (held) key.querySelector("summary").focus({ preventScroll: true });
         } else if (LENS.cats) {
           lab.textContent = LENS.catLabel;

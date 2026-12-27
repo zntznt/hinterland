@@ -2,12 +2,12 @@
 // The model has none: they are drawn along its busiest roads (`ways`, see roads.mjs) and
 // feed nothing back to it or to the exports.
 
-import { ctD, ctSmooth } from './carto.mjs';
+import { ctD, ctFade, ctSmooth } from './carto.mjs';
 import { rlAt, rlBins, rlDistance, rlEdge, rlHash, rlPlant, rlAerie, rlMine, rlSmooth, rlTown } from './relief.mjs';
 import { rdNet } from './roads.mjs';
 
     // ---- Rails body ---------------------------------------------------------
-    const RA_TURN = 13, RA_BED = 0.75, RA_UP = 0.0052, RA_STOP = 8; // the tightest curve; half the bed's width; one unit of building height in terrain height; half the straight track at a station
+    const RA_INK = "#38302f", RA_TURN = 13, RA_BED = 0.75, RA_UP = 0.0052, RA_STOP = 8; // the tightest curve; half the bed's width; one unit of building height in terrain height; half the straight track at a station
     const raCell = (R, x, y) => Math.max(0, Math.min(R.H - 1, y / R.cell | 0)) * R.W + Math.max(0, Math.min(R.W - 1, x / R.cell | 0));
     const raTurn = (P, i, n) => { // the radius of the curve through three points n apart
       const a = P[Math.max(0, i - n)], b = P[i], c = P[Math.min(P.length - 1, i + n)], ax = b[0] - a[0], ay = b[1] - a[1], bx = c[0] - b[0], by = c[1] - b[1], cr = Math.abs(ax * by - ay * bx);
@@ -154,11 +154,16 @@ import { rdNet } from './roads.mjs';
       return rails;
     }
 
-    // On the page: a dark thread with ticks across it. Close up it is painted, and this shows
-    // only where that picture does not reach yet.
+    // On the page: a dark thread with ticks across it, `d` its path, and a paper bar across it at each of
+    // `stops`, [x, y, and the way the line runs]. Close up it is painted.
+    function raInk(d, stops, u) {
+      const line = (d, C, w, more) => `<path d="${d}" fill="none" stroke="${C}" stroke-width="${(w * u).toFixed(2)}" stroke-linejoin="round"${more || ""}/>`, bars = (r) => stops.map(([x, y, a]) => `M${(x - r * u * Math.sin(a)).toFixed(2)},${(y + r * u * Math.cos(a)).toFixed(2)}L${(x + r * u * Math.sin(a)).toFixed(2)},${(y - r * u * Math.cos(a)).toFixed(2)}`).join("");
+      return line(d, "#f8f1df", 4, ' opacity="0.8"') + line(d, RA_INK, 1.4, ' class="rail"') + line(d, RA_INK, 4.8, ` stroke-dasharray="${(0.9 * u).toFixed(2)} ${(4.6 * u).toFixed(2)}"`) + (stops.length ? `<g opacity="${ctFade(u).toFixed(2)}">` + line(bars(5.4), RA_INK, 5.4, ' class="station"') + line(bars(4.2), "#f8f1df", 3) + "</g>" : "");
+    }
+    // drawn whole, or close up only where the painting does not reach yet
     function raDraw(R, o) {
-      const { u, inTown } = o, L = raLines(R), d = L.map(l => ctD(l.pts)).join(""), line = (C, w, more) => `<path d="${d}" fill="none" stroke="${C}" stroke-width="${(w * u).toFixed(2)}" stroke-linejoin="round"${more || ""}/>`;
-      return L.length ? (inTown ? '<g clip-path="url(#wetClip)">' : "<g>") + line("#f4ecd8", 2.6, ' opacity="0.55"') + line("#4b4442", 1, ' class="rail"') + line("#4b4442", 4.2, ` stroke-dasharray="${(0.9 * u).toFixed(2)} ${(4.6 * u).toFixed(2)}"`) + "</g>" : "";
+      const { u, inTown } = o, L = raLines(R), stops = (R.halts || []).filter(h => R.sites[h.j].town).map(h => { const P = h.line.pts, a = P[Math.max(0, h.k - 1)], b = P[Math.min(P.length - 1, h.k + 1)]; return [h.x, h.y, Math.atan2(b[1] - a[1], b[0] - a[0])]; });
+      return L.length ? (inTown ? '<g clip-path="url(#wetClip)">' : "<g>") + '<g id="inkRails">' + raInk(L.map(l => ctD(l.pts)).join(""), stops, u) + "</g></g>" : "";
     }
 
     // A line made ready to build: its points as [x, y, how far along, height of the rails], the
@@ -289,4 +294,4 @@ import { rdNet } from './roads.mjs';
     }
 
 // ---- Rails API -------------------------------------------------------------
-export { raLines, raLay, raDraw, raPaint, raClear, raTrack };
+export { raLines, raLay, raDraw, raInk, raPaint, raClear, raTrack };

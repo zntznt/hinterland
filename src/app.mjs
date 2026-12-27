@@ -387,7 +387,7 @@ const d3 = globalThis.d3;
     // Long work in short turns between frames, dropped as soon as nobody wants it.
     // A message comes back at once, where a timer would keep each turn waiting 4 ms.
     function inTurns(job, wanted, done) {
-      const { port1, port2 } = new MessageChannel(), next = () => port2.postMessage(0), stop = () => port1.close(); port1.onmessage = () => turn();
+      const post = globalThis.MessageChannel && new MessageChannel(), next = () => post ? post.port2.postMessage(0) : setTimeout(turn), stop = () => post && post.port1.close(); if (post) post.port1.onmessage = () => turn(); // the page the tests run in has no channels
       const turn = () => {
         if (!wanted()) return stop();
         const t = performance.now(); let r;

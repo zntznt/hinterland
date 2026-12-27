@@ -373,7 +373,7 @@
 
     // ---- The palette of the land: low ground by climate, high ground by height
     const RL_LAND = { grassland: [205, 212, 160], forest: [150, 178, 130], steppe: [226, 218, 178], badland: [228, 206, 170], moor: [192, 192, 158], marsh: [170, 198, 166], alpine: [208, 204, 194] };
-    const RL_ROCK = [176, 164, 150], RL_SNOW = [250, 250, 250];
+    const RL_ROCK = [176, 164, 150], RL_SNOW = [250, 250, 250], RL_PINE = [128, 160, 130];
 
     // how much of the good ground near a town is under the plough
     const RL_TILTH = { grassland: 1, forest: 0.8, steppe: 0.75, marsh: 0.6, moor: 0.45, badland: 0.35, alpine: 0.25 };
@@ -647,36 +647,79 @@
       return { rgb, cover, smoke, dark, up, wet, M, PW, row: 0 };
     }
 
-    // Trees, close enough to count: each crown is a small dome added to the ground, so
-    // the same sun lights it. Placed by world position, so strips and pans agree.
-    function rlTrees(R, F, sites, h, PW, PH, x0, y0, px, amt) {
-      const { W, H, noise } = R, WX0 = W * R.cell, WY0 = H * R.cell, crown = new Float32Array(PW * PH), shade = new Uint8Array(PW * PH);
+    // Timber: the woods within reach of a town are worked in blocks, surveyed as its fields are.
+    // Some stand felled, some are planted up again, most are still old wood. Answers for a
+    // point { cut, old: planted long ago, edge, u, v } or null; `u` runs along the rows.
+    function rlTimber(R, F, sites) {
+      const WX0 = R.W * R.cell, D = 21, seen = new Map(), at = (x, y) => Math.max(0, Math.min(F.ch - 1, y * F.cw / WX0 | 0)) * F.cw + Math.max(0, Math.min(F.cw - 1, x * F.cw / WX0 | 0));
+      return (x, y) => {
+        const c0 = at(x, y), j = F.lord[c0]; if (j < 0 || !sites[j].till || F.bio[3][c0] < 0.3) return null;
+        const S = sites[j], ca = Math.cos(F.lay[j] + 0.35), sa = Math.sin(F.lay[j] + 0.35), bx = x - S.x, by = y - S.y, u = bx * ca + by * sa, v = by * ca - bx * sa;
+        const row = Math.floor(v / D), L = 22 + 20 * rlHash(row, j, 31), off = rlHash(row, j, 32), col = Math.floor(u / L + off), key = ((row + 32) * 64 + col + 32) * 4096 + j;
+        let b = seen.get(key);
+        if (b === undefined) { // asked of the whole block, so it is there or it is not
+          const h = rlHash(row, col, j + 33), on = (p, q) => { const lu = (col + p - off) * L, lv = (row + q) * D, X = S.x + lu * ca - lv * sa, Y = S.y + lu * sa + lv * ca, i = at(X, Y), c = Math.max(0, Math.min(R.H - 1, Y / R.cell | 0)) * R.W + Math.max(0, Math.min(R.W - 1, X / R.cell | 0));
+            return F.lord[i] === j && F.bio[3][i] > 0.5 && !R.water[c] && R.h[c] < 0.36 && Math.hypot(F.gx[c], F.gy[c]) < 0.7; };
+          const reach = 45 + 80 * S.till * (0.7 + 0.5 * rlHash(row, col, j + 34)), far = Math.hypot((col + 0.5 - off) * L, (row + 0.5) * D);
+          b = h < 0.3 + 0.3 * S.till && far < reach && on(0.5, 0.5) && on(0.1, 0.1) && on(0.9, 0.1) && on(0.1, 0.9) && on(0.9, 0.9) ? 1 + Math.floor(3 * rlHash(row, col, j + 35)) : 0;
+          seen.set(key, b);
+        }
+        if (!b) return null;
+        const fu = u / L + off - col, fv = v / D - row;
+        return { cut: b === 1, old: b === 3, edge: Math.min(Math.min(fv, 1 - fv) * D, Math.min(fu, 1 - fu) * L), u, v, lip: fv * D };
+      };
+    }
+
+    // Trees, close enough to count: each crown is a small height added to the ground, so
+    // the same sun lights it. Placed by world position, so strips and pans agree. Broad
+    // crowns are heaps of leaf, conifers are ragged spires; a few of each, worked out once.
+    const RL_LEAF = [[112, 146, 90], [96, 134, 86], [134, 158, 90], [74, 114, 92], [90, 126, 96], [146, 158, 104]], RL_CROWN = 48; // oak, elm, lime; fir, pine; scrub
+    let _crowns = null;
+    function rlCrowns() {
+      if (_crowns) return _crowns; const n = RL_CROWN;
+      return _crowns = Array.from({ length: 10 }, (_, k) => Float32Array.from({ length: n * n }, (_, i) => {
+        const x = 2 * (i % n + 0.5) / n - 1, y = 2 * ((i / n | 0) + 0.5) / n - 1, r = Math.hypot(x, y);
+        if (k > 5) { const t = Math.atan2(y, x) + k, w = 0.9 + 0.1 * Math.cos((k + 3) * t + 1.5 * Math.sin(2 * t)); return Math.max(0, (1 - r / w) * (0.9 + 0.1 * Math.cos(r * 17 + 2 * Math.sin(5 * t)))); }
+        let z = Math.max(0, 0.72 - r * r * 1.5); // boughs round a middle, each a smaller heap
+        for (let b = 0; b < 7; b++) { const a = (b + 0.7 * rlHash(b, k, 51)) * RL_TAU / 7, d = 0.42 + 0.16 * rlHash(b, k, 52), q = 0.3 + 0.13 * rlHash(b, k, 53), m = 1 - ((x - d * Math.cos(a)) ** 2 + (y - d * Math.sin(a)) ** 2) / (q * q); if (m > 0) z = Math.max(z, 0.3 + (0.35 + 0.2 * rlHash(b, k, 54)) * m); }
+        return z;
+      }));
+    }
+    function rlTrees(R, F, sites, h, PW, PH, x0, y0, px, amt, timber) {
+      const { W, H, noise } = R, WX0 = W * R.cell, WY0 = H * R.cell, crown = new Float32Array(PW * PH), leaf = new Uint8Array(PW * PH), shade = new Uint8Array(PW * PH), shapes = rlCrowns();
       const g = Math.max(0.9, Math.min(3.2, 3.2 * 2 ** (Math.round(2 * Math.log2(5.6 * px / 3.2)) / 2))); // one crown to a step, about the same size on screen at any zoom
       const yards = rlYards(R, sites);
       const co = (f, x, y) => { const u = Math.max(0, Math.min(F.cw - 1.001, x * F.cw / WX0 - 0.5)), v = Math.max(0, Math.min(F.ch - 1.001, y * F.cw / WX0 - 0.5)), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * F.cw + i; return (f[k] * (1 - a) + f[k + 1] * a) * (1 - b) + (f[k + F.cw] * (1 - a) + f[k + F.cw + 1] * a) * b; };
-      const disc = (cx, cy, rad, put) => { const R2 = rad * rad;
+      const stamp = (S, cx, cy, rad, put) => { const q = RL_CROWN / (2 * rad), n = RL_CROWN;
         for (let y = Math.max(0, Math.ceil(cy - rad)); y <= Math.min(PH - 1, cy + rad); y++) for (let x = Math.max(0, Math.ceil(cx - rad)); x <= Math.min(PW - 1, cx + rad); x++) {
-          const d = ((x - cx) ** 2 + (y - cy) ** 2) / R2; if (d < 1) put(y * PW + x, 1 - d); } };
-      for (let j = Math.floor(y0 / g) - 2; j <= (y0 + PH * px) / g + 1; j++) for (let i = Math.floor(x0 / g) - 2; i <= (x0 + PW * px) / g + 1; i++) {
-        const x = (i + 0.15 + 0.7 * rlHash(i, j, 21)) * g, y = (j + 0.15 + 0.7 * rlHash(i, j, 22)) * g; if (x < 0 || y < 0 || x >= WX0 || y >= WY0) continue;
+          const z = S[Math.min(n - 1, (y - cy + rad) * q | 0) * n + Math.min(n - 1, (x - cx + rad) * q | 0)]; if (z > 0) put(y * PW + x, z); } };
+      for (let j = Math.floor(y0 / g) - 3; j <= (y0 + PH * px) / g + 2; j++) for (let i = Math.floor(x0 / g) - 3; i <= (x0 + PW * px) / g + 2; i++) {
+        let x = (i + 0.15 + 0.7 * rlHash(i, j, 21)) * g, y = (j + 0.15 + 0.7 * rlHash(i, j, 22)) * g; if (x < 0 || y < 0 || x >= WX0 || y >= WY0) continue;
         const c = (y / R.cell | 0) * W + (x / R.cell | 0); if (R.water[c]) continue;
-        const e = R.h[c], high = 1 - rlSmooth(0.36, 0.56, e), wood = rlSmooth(0.35, 0.72, co(F.bio[3], x, y) + 0.4 * noise(x * 0.02, y * 0.02));
+        // conifers on the cold and the high ground, broad leaves below, in stands with ragged edges
+        const e = R.h[c], stand = noise(x * 0.03 + 15, y * 0.03 + 50), fir = rlHash(i, j, 26) < rlSmooth(0.32, 0.68, co(F.pine, x, y) + 0.3 * stand);
+        const high = 1 - rlSmooth(fir ? 0.42 : 0.34, fir ? 0.6 : 0.5, e), thick = co(F.bio[3], x, y), wood = rlSmooth(0.3, 0.8, thick + 0.35 * noise(x * 0.02, y * 0.02) + 0.22 * noise(x * 0.075, y * 0.075 + 25)) * (1 - 0.9 * rlSmooth(0.5, 0.7, noise(x * 0.045 + 11, y * 0.045))); // and glades
         // outside the woods: copses, thicker where the ground is hollow and holds water
         const copse = 0.55 * rlSmooth(0.25, 0.6, noise(x * 0.035 + 70, y * 0.035)) + 0.6 * rlSmooth(0.012, 0.05, F.wide[c] - e);
-        let p = high * Math.max(0.97 * wood, 0.03 + copse * (0.35 + 0.65 * co(F.bio[3], x, y)));
-        const q = rlField(F, sites, WX0, noise, x, y); if (q) p = q.wild ? 0.1 + 0.3 * p : q.edge < 1.1 ? 0.05 : 0; // saplings where the plough has gone
+        let p = high * Math.max(0.97 * wood, 0.03 + copse * (0.35 + 0.65 * thick)), kind = fir ? 3 + (stand > 0.1) : thick < 0.25 && rlHash(i, j, 27) < 0.6 ? 5 : (rlHash(i, j, 27) * 2 + stand + 0.5) % 3 | 0, big = 1;
+        const q = rlField(F, sites, WX0, noise, x, y), t = q ? null : timber(x, y); if (q) p = q.wild ? 0.1 + 0.3 * p : q.edge < 1.1 ? 0.05 : 0; // saplings where the plough has gone
+        if (t) { // planted in rows, one kind and one age; a felled block keeps a few old trees for seed
+          p = t.edge < 0.6 + 0.3 * g ? 0 : t.cut ? 0.035 : 0.97; if (!t.cut) { const row = 1.1 * g, a = t.v - Math.round(t.v / row) * row, j2 = F.lord[Math.min(F.ch - 1, y * F.cw / WX0 | 0) * F.cw + Math.min(F.cw - 1, x * F.cw / WX0 | 0)], w = F.lay[j2] + 0.35; x += a * Math.sin(w); y -= a * Math.cos(w); kind = 4; big = t.old ? 1.15 : 0.8; }
+        }
         const bank = rlBank(R, F, x, y); // alders and willows follow the water, in dry country most of all
         if (bank < 3.6) p = bank < 0.45 * g ? 0 : Math.max(p, high * rlSmooth(3.6, 1.6, bank) * rlSmooth(-0.35, 0.35, noise(x * 0.06, y * 0.06 + 20)) * 0.8);
         if (R.toWater[c] < 4 && rlStrand(R, x, y)[0] < rlBeach(R, F, x, y) + 0.4 * g) p = 0;
         const b = rlTown(R, F, sites, x, y); if (b) p = b.kind === "park" ? 0.8 : b.kind === "garden" ? 0.3 : b.kind === "gone" ? 0.12 : 0;
         if (yards.some(([P, r]) => Math.abs(x - P.x) < r && Math.abs(y - P.y) < r && Math.hypot(x - P.x, y - P.y) < r)) p = 0;
         if (rlHash(i, j, 23) >= p) continue;
-        const rad = g * (0.42 + 0.3 * rlHash(i, j, 24)), cx = (x - x0) / px, cy = (y - y0) / px, tone = 0.35 + 0.65 * rlHash(i, j, 25);
-        disc(cx + 0.55 * rad / px, cy + 0.55 * rad / px, rad / px, (k) => { shade[k] = 1; });
-        disc(cx, cy, rad / px, (k, z) => { z *= rad; if (z > Math.abs(crown[k]) ) crown[k] = tone > 0.7 ? -z : z; }); // the sign carries a lighter leaf
+        // sizes run from saplings to the odd giant, smaller at a wood's edge and up at the tree line
+        const s = rlHash(i, j, 24), rows = t && !t.cut, rad = g * big * (rows ? 0.56 + 0.1 * s : (0.4 + 0.3 * s + 0.5 * s ** 9) * (0.72 + 0.28 * wood + 0.12 * stand) * (0.7 + 0.3 * high) * (fir ? 1.22 : 1.1)), cx = (x - x0) / px, cy = (y - y0) / px;
+        const S = shapes[fir || rows ? 6 + (rlHash(i, j, 28) * 4 | 0) : rlHash(i, j, 28) * 6 | 0], fall = kind === 3 || kind === 4 ? 0.8 : 0.5, tall = rad * (fall > 0.6 ? 1.3 : 1.25), code = kind * 8 + Math.max(0, Math.min(7, 3.5 + 2.2 * stand + 4 * (rlHash(i, j, 25) - 0.5))) | 0;
+        stamp(S, cx + fall * rad / px, cy + fall * rad / px, rad / px, (k) => { shade[k] = 1; });
+        stamp(S, cx, cy, rad / px, (k, z) => { z *= tall; if (z > crown[k]) { crown[k] = z; leaf[k] = code; } });
       }
-      for (let k = 0; k < h.length; k++) h[k] += 0.0052 * amt * Math.abs(crown[k]);
-      return { crown, shade };
+      for (let k = 0; k < h.length; k++) h[k] += 0.0052 * amt * crown[k];
+      return { crown, leaf, shade };
     }
 
     // the slow, resolution-free fields behind the shading, worked out once per terrain
@@ -694,7 +737,7 @@
       // the same rules are asked of the ground itself, with those readings eased from one region
       // to the next. So woods climb the wet side of a hill and thin on the dry one, marsh lies
       // along its river, and nothing stops at a border.
-      const cw = 200, ch = 125, bio = [0, 1, 2, 3].map(() => new Float32Array(cw * ch)), mix = (c, to, a) => { for (let k = 0; k < 3; k++) c[k] += (to[k] - c[k]) * a; };
+      const cw = 200, ch = 125, pine = new Float32Array(cw * ch), bio = [0, 1, 2, 3].map(() => new Float32Array(cw * ch)), mix = (c, to, a) => { for (let k = 0; k < 3; k++) c[k] += (to[k] - c[k]) * a; };
       for (let y = 0; y < ch; y++) { if (y % 20 === 0) yield; for (let x = 0; x < cw; x++) {
         const wx = (x + 0.5) * WX0 / cw, wy = (y + 0.5) * WX0 / cw, qx = wx + 40 * noise(x * 0.06, y * 0.06 + 30), qy = wy + 40 * noise(x * 0.06 + 30, y * 0.06);
         let rain = 0, warm = 0, fen = 0, crag = 0, all = 0;
@@ -704,10 +747,10 @@
         const wet = rain + 12 * rlSmooth(0, 0.05, lie) - 12 * rlSmooth(0, 0.05, -lie) + 9 * Math.max(-1, Math.min(1, 2 * gy[c])) + 11 * noise(wx * 0.018, wy * 0.018 + 40) + 7 * noise(wx * 0.05 + 40, wy * 0.05); // north slopes keep their damp
         const marsh = rlSmooth(0.2, 0.5, fen) * (1 - rlSmooth(12, 46, Bk.d[c] + 16 * noise(wx * 0.03, wy * 0.03 + 9))) * (1 - rlSmooth(0.1, 0.4, Math.hypot(gx[c], gy[c])));
         const wood = rlSmooth(45, 56, wet) * rlSmooth(27, 37, warm) * (1 - 0.92 * marsh), t = [...RL_LAND.badland];
-        mix(t, RL_LAND.steppe, rlSmooth(8, 32, wet)); mix(t, RL_LAND.grassland, rlSmooth(34, 48, wet)); mix(t, RL_LAND.moor, 1 - rlSmooth(27, 37, warm)); mix(t, RL_LAND.alpine, rlSmooth(0.3, 0.7, crag)); mix(t, RL_LAND.marsh, marsh); mix(t, RL_LAND.forest, wood);
+        mix(t, RL_LAND.steppe, rlSmooth(8, 32, wet)); mix(t, RL_LAND.grassland, rlSmooth(34, 48, wet)); mix(t, RL_LAND.moor, 1 - rlSmooth(27, 37, warm)); mix(t, RL_LAND.alpine, rlSmooth(0.3, 0.7, crag)); mix(t, RL_LAND.marsh, marsh); mix(t, RL_LAND.forest, wood); mix(t, RL_PINE, wood * rlSmooth(0.3, 0.7, pine[i] = rlSmooth(47, 33, warm + 6 * noise(wx * 0.02 + 7, wy * 0.02)) + rlSmooth(0.1, 0.34, R.h[c])));
         bio[0][i] = t[0]; bio[1][i] = t[1]; bio[2][i] = t[2]; bio[3][i] = wood;
       } }
-      bio.forEach(f => rlBlur(f, cw, ch, 1));
+      bio.forEach(f => rlBlur(f, cw, ch, 1)); rlBlur(pine, cw, ch, 1);
       yield;
       const dry = Uint8Array.from(R.water, v => v ? 0 : 1);
       // The sea floor. Shallows run out far from low country and drop away under high; rivers
@@ -757,7 +800,7 @@
       const shore = sites.map(S => { // the nearest open water to a town, and the way out onto it
         let b = null, bd = 60; for (let a = 0; a < RL_TAU; a += 0.1) for (let d = 3; d < bd; d += 1) { const x = S.x + d * Math.cos(a), y = S.y + d * Math.sin(a), k = (y / RC | 0) * W + (x / RC | 0); if (x < 0 || y < 0 || x >= WX0 || y >= H * RC) break; if (R.water[k]) { const o = ((y + 10 * Math.sin(a)) / RC | 0) * W + ((x + 10 * Math.cos(a)) / RC | 0); if (R.water[o]) { bd = d; b = { x, y, dx: Math.cos(a), dy: Math.sin(a) }; } break; } }
         return b; });
-      return R.fields = { eff, who, road: Rd.d, bank: Bk.d, shore, farm, lord, lay, wide, gx, gy, cw, ch, bio, steep, deep, lit, off: off.d };
+      return R.fields = { eff, who, road: Rd.d, bank: Bk.d, shore, farm, lord, lay, wide, gx, gy, cw, ch, bio, pine, steep, deep, lit, off: off.d };
     }
 
     // The borders as people would have settled them: each finds the easiest way between its
@@ -856,7 +899,7 @@
       if (keep) h = h.slice(); // trees and roofs are raised on a copy
       // the whole map is drawn as it always was; what grows and what is sown come in close
       const close = 1 - rlSmooth(0.6, 0.78, px), amt = neutral ? 0 : close, nap = 1 - close;
-      const T = amt > 0 ? rlTrees(R, F, sites, h, PW, PH, V.x - 0.5 * px, V.y - 0.5 * px, px, amt) : null, U = T && (pre || rlRun(growBuilt(R, F, sites, V.x - 0.5 * px, V.y - 0.5 * px, PW, PH, px)));
+      const timber = rlTimber(R, F, sites), T = amt > 0 ? rlTrees(R, F, sites, h, PW, PH, V.x - 0.5 * px, V.y - 0.5 * px, px, amt, timber) : null, U = T && (pre || rlRun(growBuilt(R, F, sites, V.x - 0.5 * px, V.y - 0.5 * px, PW, PH, px)));
       const u0 = U && (U.row + U.M) * U.PW + U.M, uw = U && U.PW - PW, uAt = (c) => c + (c / PW | 0) * uw + u0;
       if (U) for (let c = 0; c < h.length; c++) h[c] += 0.0052 * amt * U.up[uAt(c)];
       const [BR, BG, BB, BF] = F.bio.map((f, i) => i === 3 && !nap ? null : rlResize(f, F.cw, F.ch, OW, OH, win)); // close up the woods are trees, not a tint
@@ -893,17 +936,22 @@
         const mot = 5 * noise(wv * 0.012, wu * 0.012 + 80) + 3 * noise(wv * 0.05, wu * 0.05 + 80);
         let r = BR[i] + (RL_ROCK[0] - BR[i]) * k + mot, gg = BG[i] + (RL_ROCK[1] - BG[i]) * k + mot, b = BB[i] + (RL_ROCK[2] - BB[i]) * k + mot * 0.6;
         if (T) {
-          const k2 = uAt(c), z = T.crown[c], built = U.cover[k2] > 0.9, bank = built || !(F.bank[(wu / R.cell | 0) * W + (wv / R.cell | 0)] < 7) ? 9 : rlEdge(R, wv, wu), q = z || built || sand > 0.3 || crag > 0.3 || bank < 1.6 && bank < 1.1 + 0.5 * noise(wv * 0.12, wu * 0.12) ? null : rlField(F, sites, WX0, noise, wv, wu);
+          let t; const k2 = uAt(c), z = T.crown[c], built = U.cover[k2] > 0.9, bank = built || !(F.bank[(wu / R.cell | 0) * W + (wv / R.cell | 0)] < 7) ? 9 : rlEdge(R, wv, wu), q = z || built || sand > 0.3 || crag > 0.3 || bank < 1.6 && bank < 1.1 + 0.5 * noise(wv * 0.12, wu * 0.12) ? null : rlField(F, sites, WX0, noise, wv, wu);
           if (bank < 3) { const a = 0.5 * amt * rlSmooth(3, 0.6, bank) * (1 - rlSmooth(0.4, 0.6, e)); r += (142 - r) * a; gg += (170 - gg) * a; b += (112 - b) * a; } // water meadow
           if (q) {
             const C = q.wild ? RL_FALLOW : RL_CROP[q.crop * RL_CROP.length | 0], hedge = 1 - rlSmooth(0.5 * px, 1.5 * px + 0.15, q.edge), a = (q.wild ? 0.4 : 0.46) * amt, w = (q.wild ? 2 : 5) * amt * Math.sin(q.furrow * 1.5708 / Math.max(px, 0.16)) * (1 - hedge);
             r += (C[0] - r) * a + w; gg += (C[1] - gg) * a + w; b += (C[2] - b) * a + w;
             r += (222 - r) * 0.6 * amt * hedge; gg += (212 - gg) * 0.6 * amt * hedge; b += (184 - b) * 0.6 * amt * hedge; // a farm road, not a hedge
+          } else if (!z && !built && !sand && !crag && bank > 1.6 && (t = timber(wv, wu))) { // a ride round the block; in a felled one the brash in rows, and logs stacked by the ride
+            const ride = 1 - rlSmooth(0.5, 0.8, t.edge), a = amt * (t.cut ? 0.72 : 0.4), n = t.cut ? 7 * noise(wv * 0.5, wu * 0.5) + 9 * Math.sin(t.v * 2.6 + noise(wv * 0.2, wu * 0.2)) * (1 - rlSmooth(0.3, 0.7, px)) : 0;
+            r += ((t.cut ? 182 : 158) + n - r) * a; gg += ((t.cut ? 166 : 176) + n - gg) * a; b += ((t.cut ? 134 : 118) + n - b) * a;
+            const pile = t.cut && t.edge > 0.9 && t.lip < 2.6 && ((t.u % 6) + 6) % 6 < 4.2 ? amt : 0, w = 14 * Math.sin(t.lip * 11); r += (216 + w - r) * pile; gg += (180 + w - gg) * pile; b += (128 + w - b) * pile;
+            r += (214 - r) * 0.6 * amt * ride; gg += (202 - gg) * 0.6 * amt * ride; b += (166 - b) * 0.6 * amt * ride;
           }
           if (sand) { const w = rlSmooth(0.2, 0.7, brim), g = 4 * noise(wv * 0.5, wu * 0.5); r += (208 + 27 * w + g - r) * sand; gg += (194 + 27 * w + g - gg) * sand; b += (158 + 26 * w + g - b) * sand; }
           if (crag) { r += (RL_ROCK[0] - r) * crag; gg += (RL_ROCK[1] - gg) * crag; b += (RL_ROCK[2] - b) * crag; }
           if (U.cover[k2]) { const a = U.cover[k2] * amt; r += (U.rgb[k2 * 3] - r) * a; gg += (U.rgb[k2 * 3 + 1] - gg) * a; b += (U.rgb[k2 * 3 + 2] - b) * a; }
-          if (z) { const a = 0.66 * amt, l = z < 0 ? 12 : 0; r += (112 + l - r) * a; gg += (146 + l - gg) * a; b += (92 + l * 0.6 - b) * a; }
+          if (z) { const a = 0.78 * amt, C = RL_LEAF[T.leaf[c] >> 3], l = 4 * (T.leaf[c] & 7) - 14; r += (C[0] + l - r) * a; gg += (C[1] + l - gg) * a; b += (C[2] + l * 0.6 - b) * a; }
           else if (T.shade[c]) { const a = 0.2 * amt; r += (70 - r) * a; gg += (84 - gg) * a; b += (84 - b) * a; }
         }
         r += (RL_SNOW[0] - r) * sn; gg += (RL_SNOW[1] - gg) * sn; b += (RL_SNOW[2] - b) * sn;
@@ -952,4 +1000,4 @@
     }
 
 // ---- Relief API ------------------------------------------------------------
-export { rlReach, buildRelief, growRelief, growFields, growBorders, shadeRelief, shadeSea, rlContour, rlNoise, rlArea, rlPlant, rlBridges, rlEdge, growBuilt };
+export { rlReach, buildRelief, growRelief, growFields, growBorders, shadeRelief, shadeSea, rlContour, rlNoise, rlArea, rlPlant, rlBridges, rlEdge, rlTimber, rlTrees, growBuilt };

@@ -122,14 +122,14 @@
           return null;
         },
         // a line label: slide along until the whole run is clear and nearly straight
-        along: (pts, w, h, straight, within, avoid) => {
+        along: (pts, w, h, straight, within, avoid, on) => { // `on`: whether a point is ground this name may stand on
           const L = ctLen(pts); if (L < w * 1.04) return null;
           const tries = [0.5, 0.45, 0.55, 0.4, 0.6, 0.35, 0.65, 0.3, 0.7, 0.25, 0.75, 0.2, 0.8, 0.15, 0.85, 0.1, 0.9];
           // a close view holds a short piece of a long line, so look for it in finer steps
           if (within) for (let c = 0.025; c < 1; c += 0.025) tries.push(c);
           for (const c of tries) {
             const s = ctStretch(pts, L * c - w / 2, L * c + w / 2); if (!s) continue;
-            const chord = Math.hypot(s[9][0] - s[0][0], s[9][1] - s[0][1]); if (chord < w * (straight || 0.95)) continue;
+            const chord = Math.hypot(s[9][0] - s[0][0], s[9][1] - s[0][1]); if (chord < w * (straight || 0.95) || on && !s.every(on)) continue;
             // boxes at the points and halfway between, so no mark slips through a gap
             const bs = s.flatMap((p, i) => i ? [[(p[0] + s[i - 1][0]) / 2, (p[1] + s[i - 1][1]) / 2], p] : [p]).map(p => [p[0] - h * 0.5, p[1] - h * 1.1, p[0] + h * 0.5, p[1] + h * 0.3]);
             if (bs.some(b => hit(b, within || bounds)) || cut(bs)) continue;

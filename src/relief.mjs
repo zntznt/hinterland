@@ -675,8 +675,8 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
         if (at) { put.push(at); out.get(S.x + "," + S.y)[what] = at; } }
       return out;
     }
-    function rlPut(R, S, what) { // a longer history can raise a peak, and moves them out
-      const F = R.fields, key = F.towns.map(S => S.peak || 0).join(); if (!F.spots || F.spots.key !== key) { F.spots = rlSettle(R); F.spots.key = key; }
+    function rlPut(R, S, what) { // a setting can raise a peak or give a town a landing field, and they are settled again
+      const F = R.fields, key = F.towns.map(S => (S.peak || 0) + (S.aerie ? "a" : "")).join(); if (!F.spots || F.spots.key !== key) { F.spots = rlSettle(R); F.spots.key = key; }
       return (F.spots.get(S.x + "," + S.y) || {})[what] || null;
     }
     const rlPlant = (R, S) => rlPut(R, S, "plant"), rlAerie = (R, S) => rlPut(R, S, "aerie"), rlMine = (R, S) => rlPut(R, S, "mine");

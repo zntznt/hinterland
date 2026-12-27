@@ -744,6 +744,16 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
     if (pk >= 1 && turns >= 20 && R.h.every(Number.isFinite))
       ok(`THE MOUNTAIN IS MASS: ${pk} peaks marked, and a smooth flank erodes into ${turns} spurs and gullies`);
     else fail(`mountains still a line: ${pk} peaks, ${turns} slope breaks along the flank`);
+    // high ground close up: a face in shade still shows its rock, and snow has an edge
+    {
+      const peak = Float32Array.from({ length: 97 * 97 }, (_, k) => 97 - 1.5 * Math.hypot(k % 97 - 48, (k / 97 | 0) - 48)), alp = buildRelief({ seed: 7, WX: 1600, WY: 1000, seaLevel: 10, grid: { nx: 96, ny: 96, v: peak }, seas: [], lakes: [], rivers: [], dry: [] });
+      const w = 480, tall = [{ x: 200, y: 200, biome: "alpine", rain: 50, warm: 30 }], look = (x, y) => shadeRelief(alp, tall, w, 300, false, { x, y, w: 160, h: 100 });
+      const lee = look(840, 540), steps = []; for (let y = 0; y + 12 <= 300; y += 12) for (let x = 0; x + 12 <= w; x += 12) { let a = 0, b = 0; for (let k = 0; k < 144; k++) { const v = lee[((y + (k / 12 | 0)) * w + x + k % 12) * 4]; a += v; b += v * v; } steps.push(Math.sqrt(Math.max(0, b / 144 - (a / 144) ** 2))); }
+      const grain = steps.sort((p, q) => p - q)[steps.length >> 1]; let snow = 0, half = 0, bare = 0;
+      for (const o of [lee, look(720, 450)]) for (let k = 0; k < o.length; k += 4) { const t = o[k + 2] - o[k]; if (t > 14) snow++; else if (t < 0) bare++; else half++; }
+      if (grain > 7 && snow > 5000 && bare > 5000) ok(`high ground is rock and snow: a face in shade varies by ${grain.toFixed(1)} levels within a few steps`);
+      else fail(`high ground is out of focus: shade varies by ${grain.toFixed(1)}, ${snow} snow, ${half} between, ${bare} bare`);
+    }
     // a close view is shaded in strips; joined, they must be the picture shaded whole
     const at = [{ x: 800, y: 560, biome: "moor", rain: 45, warm: 25 }], V = { x: 700, y: 520, w: 120, h: 60 };
     const whole = shadeRelief(R, at, 120, 60, false, V), halves = [0, 30].flatMap(y => [...shadeRelief(R, at, 120, 30, false, { ...V, y: V.y + y, h: 30 })]);

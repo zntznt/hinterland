@@ -5,7 +5,7 @@
 import { ctD } from './carto.mjs';
 import { raLines, raClear } from './rails.mjs';
 import { rdInns } from './roads.mjs';
-import { rlAt, rlBins, rlEdge, rlPlant, rlRiverworks, rlTown, rlYards } from './relief.mjs';
+import { rlAt, rlBins, rlEdge, rlPlant, rlRiverworks, rlTown, rlYards, rlHypot } from './relief.mjs';
 
     // ---- Lumen body ---------------------------------------------------------
     // The grid is its own line, never a mark on a road: on the atlas one fine line, ticked where
@@ -18,7 +18,7 @@ import { rlAt, rlBins, rlEdge, rlPlant, rlRiverworks, rlTown, rlYards } from './
       const line = (d, C, w, more = "") => `<path${more} d="${d}" fill="none" stroke="${C}" stroke-width="${(w * u).toFixed(2)}" stroke-linejoin="round" stroke-linecap="round"/>`, conduit = ' class="conduit"';
       if (!atlas) return all.map(e => { const w = e.cls === "trunk" ? 1.3 : 1, d = ctD(e.pts); return line(d, "#0e4f4b", 1.7 * w, conduit) + line(d, "#7ff0e0", 0.7 * w); }).join("");
       const ticks = (e) => { const r = (e.cls === "trunk" ? 1.5 : 1.3) * u, step = Math.max(1, Math.round(13 * u / 17)); return e.pts.map(([x, y], i) => {
-        if (!i || i === e.pts.length - 1 || i % step) return ""; const a = e.pts[i - 1], b = e.pts[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, X = r * (a[1] - b[1]) / l, Y = r * (b[0] - a[0]) / l;
+        if (!i || i === e.pts.length - 1 || i % step) return ""; const a = e.pts[i - 1], b = e.pts[i + 1], l = rlHypot(b[0] - a[0], b[1] - a[1]) || 1, X = r * (a[1] - b[1]) / l, Y = r * (b[0] - a[0]) / l;
         return `M${(x - X).toFixed(1)},${(y - Y).toFixed(1)}L${(x + X).toFixed(1)},${(y + Y).toFixed(1)}`; }).join(""); };
       return `<g${inTown ? ' clip-path="url(#wetClip)"' : ""}><g id="inkLumen" opacity="0.83">` + all.map(e => line(ctD(e.pts), LU_INK, e.cls === "trunk" ? 1.2 : 1.05, conduit)).join("") + line(all.map(ticks).join(""), LU_INK, 0.65) + `</g></g>`;
     }
@@ -29,14 +29,14 @@ import { rlAt, rlBins, rlEdge, rlPlant, rlRiverworks, rlTown, rlYards } from './
     // rails: it stands at the nearest free spot along the line, or the span runs on without it. Where the line
     // turns and has no room for one, a bracket on a roof holds it, or a gantry across the road.
     function luStand(R, F, sites, e) {
-      const P = e.pts, big = e.cls === "trunk", run = [0]; for (let i = 1; i < P.length; i++) run.push(run[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+      const P = e.pts, big = e.cls === "trunk", run = [0]; for (let i = 1; i < P.length; i++) run.push(run[i - 1] + rlHypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
       const L = run[run.length - 1], yards = rlYards(R, sites).map(([P, r]) => [P, r, 2.5]).concat(rdInns(R, F, sites).map(q => [q, 2.4, 1]), rlRiverworks(R, F, sites).filter(q => q.kind === "weir").map(q => [{ x: q.x + 0.4 * q.ux - (q.w + 2) * q.side * q.uy, y: q.y + 0.4 * q.uy + (q.w + 2) * q.side * q.ux }, 3.5, 0])), at = (s) => { let i = 1; while (i < P.length - 1 && run[i] < s) i++; const t = (s - run[i - 1]) / (run[i] - run[i - 1] || 1); return [P[i - 1][0] + t * (P[i][0] - P[i - 1][0]), P[i - 1][1] + t * (P[i][1] - P[i - 1][1])]; };
       const wet = ([x, y], m) => rlAt(R, R.water, x, y) > 0.2 || rlEdge(R, x, y) < m;
       const ways = R.luWays = R.luWays || rlBins((R.ways || []).concat(raLines(R)).map(w => w.pts), 3);
       const free = ([x, y], m, plant, among) => { // `m` to each side
         if (raClear(R, x, y, true) < 0.5 * m) return false; // sidings, stations and their yards too
-        for (const [a, b] of ways.get(Math.floor(y / 8) * 4096 + Math.floor(x / 8)) || []) { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); if (Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy) < m + 0.7) return false; }
-        return !yards.some(([Y, r, z]) => !(plant && z > 2) && Math.hypot(x - Y.x, y - Y.y) < r + z * m) && (among || ![[0, 0], [-m, -m], [m, -m], [-m, m], [m, m]].some(([p, q]) => rlTown(R, F, sites, x + p, y + q)));
+        for (const [a, b] of ways.get(Math.floor(y / 8) * 4096 + Math.floor(x / 8)) || []) { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); if (rlHypot(x - a[0] - t * dx, y - a[1] - t * dy) < m + 0.7) return false; }
+        return !yards.some(([Y, r, z]) => !(plant && z > 2) && rlHypot(x - Y.x, y - Y.y) < r + z * m) && (among || ![[0, 0], [-m, -m], [m, -m], [-m, m], [m, m]].some(([p, q]) => rlTown(R, F, sites, x + p, y + q)));
       };
       const edge = (way) => { // along the line from its end, to the last of the town and a little on
         let last = 0; for (let s = 0; s < last + 8 && s < L; s += 0.5) if (rlTown(R, F, sites, ...at(way(s)))) last = s;
@@ -49,12 +49,12 @@ import { rlAt, rlBins, rlEdge, rlPlant, rlRiverworks, rlTown, rlYards } from './
       stops.push(s1); const held = new Set(); // turns with no room for a mast: the cable must still go round them
       for (const s of run) {
         const i = stops.findIndex(t => t >= s); if (i < 1 || stops[i] - s < 0.01) continue;
-        const [x, y] = at(s), a = at(stops[i - 1]), b = at(stops[i]), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        const [x, y] = at(s), a = at(stops[i - 1]), b = at(stops[i]), l = rlHypot(b[0] - a[0], b[1] - a[1]) || 1;
         if (Math.abs((x - a[0]) * (b[1] - a[1]) - (y - a[1]) * (b[0] - a[0])) / l > 1.2) { stops.splice(i, 0, s); held.add(s); }
       }
       const pts = stops.map(at);
       return pts.map((p, i) => {
-        const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = rlHypot(b[0] - a[0], b[1] - a[1]) || 1;
         return { x: p[0], y: p[1], ux: (b[0] - a[0]) / l, uy: (b[1] - a[1]) / l, big, kind: !i && e.from ? "works" : !i || i === pts.length - 1 ? "tower" : held.has(stops[i]) ? (rlTown(R, F, sites, ...p) ? "roof" : "gantry") : wet(p, 1) ? "pier" : "pylon" };
       });
     }
@@ -69,7 +69,7 @@ import { rlAt, rlBins, rlEdge, rlPlant, rlRiverworks, rlTown, rlYards } from './
         for (let i = 0; i < 3; i++) B.rgb[k * 3 + i] = (B.rgb[k * 3 + i] * c * (1 - a) + C[i] * a) / n; B.cover[k] = n; B.wet[k] = 1;
       };
       const ink = (d, w) => Math.max(0, Math.min(1, (w - d) / px + 0.5)), SHADE = [58, 62, 88], IRON = [70, 84, 86];
-      const spurs = sites.flatMap(S => { const P = S.works && S.town && rlPlant(R, S); if (!P) return []; const n = Math.max(1, Math.round(Math.hypot(S.x - P.x, S.y - P.y) / 9)); return [{ cls: "trunk", from: 9.9, pts: Array.from({ length: n + 1 }, (_, i) => [P.x + (S.x - P.x) * i / n, P.y + (S.y - P.y) * i / n]) }]; });
+      const spurs = sites.flatMap(S => { const P = S.works && S.town && rlPlant(R, S); if (!P) return []; const n = Math.max(1, Math.round(rlHypot(S.x - P.x, S.y - P.y) / 9)); return [{ cls: "trunk", from: 9.9, pts: Array.from({ length: n + 1 }, (_, i) => [P.x + (S.x - P.x) * i / n, P.y + (S.y - P.y) * i / n]) }]; });
       // a line and its shade stay within 14 of the box round its points, so one further off than that is not worked out
       const by = ({ pts }) => [[0, B.x0, B.PW], [1, B.y0, B.PH]].every(([k, from, n]) => { const v = pts.map(p => p[k]); return Math.max(...v) > from - 14 && Math.min(...v) < from + n * px + 14; });
       const lines = W.concat(spurs).filter(by).map(e => luStand(R, F, sites, e)), all = lines.flat().filter(q => B.touches(q, 10)); yield;
@@ -77,7 +77,7 @@ import { rlAt, rlBins, rlEdge, rlPlant, rlRiverworks, rlTown, rlYards } from './
         const s = q.big ? 1.3 : 1, H = luHigh(q);
         if (q.kind === "tower") {
           box(q.x, q.y, 2.2 * s, (k, x, y) => { // a walled yard, and a round stone house under a ribbed copper roof
-            const dx = x - q.x, dy = y - q.y, u = Math.abs(dx * q.ux + dy * q.uy), v = Math.abs(dy * q.ux - dx * q.uy), m = Math.max(u, v) / s, d = Math.hypot(dx, dy) / s; if (m > 1.5) return;
+            const dx = x - q.x, dy = y - q.y, u = Math.abs(dx * q.ux + dy * q.uy), v = Math.abs(dy * q.ux - dx * q.uy), m = Math.max(u, v) / s, d = rlHypot(dx, dy) / s; if (m > 1.5) return;
             if (d > 1) return B.put(k, m > 1.34 ? [184, 164, 130] : [226, 215, 190], 1, m > 1.34 ? 0.5 : 0);
             const rib = Math.abs((Math.atan2(dy, dx) / Math.PI * 4 + 8) % 1 - 0.5) > 0.5 - 0.07 / Math.max(d, 0.1);
             B.put(k, d > 0.86 ? [204, 190, 158] : rib ? [120, 178, 166] : [92, 150, 142], 1, H - 1.2 + (d > 0.86 ? 0 : 0.9 * (1 - d)));
@@ -99,11 +99,11 @@ import { rlAt, rlBins, rlEdge, rlPlant, rlRiverworks, rlTown, rlYards } from './
       }
       yield;
       for (const pts of lines) for (let i = 1; i < pts.length; i++) {
-        const a = pts[i - 1], b = pts[i], L = Math.hypot(b.x - a.x, b.y - a.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, H = luHigh(a); if (!B.touches({ x: mx, y: my }, L / 2 + H)) continue;
+        const a = pts[i - 1], b = pts[i], L = rlHypot(b.x - a.x, b.y - a.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, H = luHigh(a); if (!B.touches({ x: mx, y: my }, L / 2 + H)) continue;
         const ux = (b.x - a.x) / L, uy = (b.y - a.y) / L, down = ux > 0 ? 1 : -1, dip = Math.min(0.7, 0.035 * L) * Math.max(0, Math.min(1, (0.3 - px) / 0.1)), two = a.big ? 0.62 * Math.max(0, Math.min(1, (0.16 - px) / 0.06)) : 0; // a trunk line is a pair, once there is room to see it; from further off the light in it is lost and it looks less like a brook
         const far = Math.max(0, Math.min(1, (px - 0.12) / 0.16)), PIPE = [30 + 34 * far, 98 - 6 * far, 92 - 16 * far], lit = 0.9 * (1 - far), core = Math.max(0.06, 0.2 * px), pipe = core + Math.max(0.05, 0.42 * px), g = (t) => H * (1 - 0.8 * t * (1 - t)) / 1.414, cast = g(0) * (ux - uy), lo = Math.min(0, cast) - 1.6 - pipe, hi = Math.max(0, cast) + 1.6 + pipe;
         const lead = g(0) * (ux + uy), u0 = Math.min(0, lead), u1 = L + Math.max(0, lead), n = Math.ceil((u1 - u0) / (hi - lo)), step = (u1 - u0) / n, mid = (lo + hi) / 2;
-        for (let m = 0; m < n; m++) { const from = u0 + m * step, c = from + step / 2; box(a.x + c * ux - mid * uy, a.y + c * uy + mid * ux, Math.hypot(step, hi - lo) / 2, (k, x, y) => { // a piece at a time: a slanting line fills little of its square
+        for (let m = 0; m < n; m++) { const from = u0 + m * step, c = from + step / 2; box(a.x + c * ux - mid * uy, a.y + c * uy + mid * ux, rlHypot(step, hi - lo) / 2, (k, x, y) => { // a piece at a time: a slanting line fills little of its square
           const dx = x - a.x, dy = y - a.y, u = dx * ux + dy * uy, v = dy * ux - dx * uy, sag = (t) => 4 * dip * t * (1 - t) * down;
           let t = u / L, d; if (v < lo || v >= hi || u < from || u >= from + step) return; // clear of both the cable and its shadow
           let q = t; for (let n = 0; n < 2; n++) q = (u - g(q) * (ux + uy)) / L;
@@ -118,7 +118,7 @@ import { rlAt, rlBins, rlEdge, rlPlant, rlRiverworks, rlTown, rlYards } from './
         const s = q.big ? 1.3 : 1, thin = Math.max(0.055, 0.3 * px), foot = 0.55 * s;
         if (q.kind === "works") continue;
         box(q.x, q.y, 2.3, (k, x, y) => {
-          const dx = x - q.x, dy = y - q.y, u = dx * q.ux + dy * q.uy, v = dy * q.ux - dx * q.uy, au = Math.abs(u), av = Math.abs(v), r = Math.hypot(u, v), m = Math.max(au, av);
+          const dx = x - q.x, dy = y - q.y, u = dx * q.ux + dy * q.uy, v = dy * q.ux - dx * q.uy, au = Math.abs(u), av = Math.abs(v), r = rlHypot(u, v), m = Math.max(au, av);
           if (q.kind === "gantry") { over(k, x, y, [210, 200, 176], ink(Math.max(au, Math.abs(av - 1.9)), 0.26)); over(k, x, y, IRON, ink(Math.max(au - 0.11, av - 1.9), 0.3 * px)); }
           else if (q.kind !== "tower" && q.kind !== "roof") {
             over(k, x, y, [210, 200, 176], ink(Math.max(Math.abs(au - foot), Math.abs(av - foot)), 0.13 * s)); // the footings
@@ -136,7 +136,7 @@ import { rlAt, rlBins, rlEdge, rlPlant, rlRiverworks, rlTown, rlYards } from './
       W.rides = W.rides || rlBins(W.map(e => e.pts.map(p => [p[0], p[1], e.cls === "trunk" ? 1.5 : 1.2])), 3);
       let e = 9; for (const [a, b] of W.rides.get(Math.floor(y / 8) * 4096 + Math.floor(x / 8)) || []) {
         const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
-        e = Math.min(e, Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy) - a[2]);
+        e = Math.min(e, rlHypot(x - a[0] - t * dx, y - a[1] - t * dy) - a[2]);
       }
       return e < 9 ? e + 0.5 * R.noise(x * 0.4, y * 0.4) : e;
     }

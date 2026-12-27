@@ -4,7 +4,7 @@
 
 import { ctD, ctFade } from './carto.mjs';
 import { raClear, raLines } from './rails.mjs';
-import { rlAt, rlBins, rlCore, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYards } from './relief.mjs';
+import { rlAt, rlBins, rlCore, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYards, rlHypot } from './relief.mjs';
 
     // ---- Roads body ---------------------------------------------------------
     // the roads as lines on the map. `o` = { u: world units per pixel, atlas, inTown: close enough for streets }
@@ -26,7 +26,7 @@ import { rlAt, rlBins, rlCore, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYard
     // a stretch of each as the painting shows it about zoom 6, for the key: `d` is its path, `u` 1
     const rdBed = (cls, d) => { const w = 2 * RD_HALF[RD_CLS.indexOf(cls)] / 0.25, L = (c, w) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w.toFixed(1)}"/>`;
       return cls === "track" ? L("#9a805a", 1.6) : L(cls === "highway" ? "#92806a" : "#9c8867", w) + L(cls === "highway" ? "#ede3ca" : "#e3d7b8", w - 1.8); };
-    const rdGap = (a, b, x, y) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy); };
+    const rdGap = (a, b, x, y) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); return rlHypot(x - a[0] - t * dx, y - a[1] - t * dy); };
     // The roads as they lie on the ground: the great ones first, and where a lesser one runs
     // along one already laid it is let go, and led into it. Lines of [x, y, way along it, class, its number].
     function rdNet(R) {
@@ -34,9 +34,9 @@ import { rlAt, rlBins, rlCore, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYard
       const lines = [], laid = new Map(), bin = (x, y) => Math.floor(y / 8) * 4096 + Math.floor(x / 8);
       (R.ways || []).map(w => [RD_CLS.indexOf(w.cls), w]).sort((p, q) => p[0] - q[0] || q[1].traffic - p[1].traffic).forEach(([c, w], n) => {
         const P = [], own = []; let s = 0, run = null;
-        w.pts.forEach((b, i) => { const a = w.pts[i - 1] || b, L = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.max(1, Math.ceil(L)); for (let q = i ? 1 : m; q <= m; q++) P.push([a[0] + (b[0] - a[0]) * q / m, a[1] + (b[1] - a[1]) * q / m, s + L * q / m, c, n]); s += L; });
+        w.pts.forEach((b, i) => { const a = w.pts[i - 1] || b, L = rlHypot(b[0] - a[0], b[1] - a[1]), m = Math.max(1, Math.ceil(L)); for (let q = i ? 1 : m; q <= m; q++) P.push([a[0] + (b[0] - a[0]) * q / m, a[1] + (b[1] - a[1]) * q / m, s + L * q / m, c, n]); s += L; });
         for (let t = 0; t < 3; t++) for (let i = 1, was = P[0]; i < P.length - 1; i++) { const p = P[i], q = [...p]; for (const k of [0, 1]) p[k] = (was[k] + 2 * p[k] + P[i + 1][k]) / 4; was = q; } // no corners in a road: this eases it by less than its own width
-        const on = (p) => { let d = 0.27, at = null; for (const q of laid.get(bin(p[0], p[1])) || []) { const e = Math.hypot(q[0] - p[0], q[1] - p[1]); if (e < d) { d = e; at = q; } } return at && [at[0], at[1], p[2], c, n]; };
+        const on = (p) => { let d = 0.27, at = null; for (const q of laid.get(bin(p[0], p[1])) || []) { const e = rlHypot(q[0] - p[0], q[1] - p[1]); if (e < d) { d = e; at = q; } } return at && [at[0], at[1], p[2], c, n]; };
         let last = null;
         for (const p of P) { const q = on(p); if (!q) { if (!run) own.push(run = last ? [last] : []); run.push(p); } else if (run) { run.push(q); run = null; } last = q; }
         for (const l of own) if (l.length > 4 || own.length === 1 && l.length > 1) { // as few points as draw the same line
@@ -46,7 +46,7 @@ import { rlAt, rlBins, rlCore, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYard
           for (const k of new Set([-0.5, 0.5].flatMap(v => [-0.5, 0.5].map(h => bin(p[0] + h, p[1] + v))))) laid.has(k) ? laid.get(k).push(p) : laid.set(k, [p]);
         }
       });
-      for (const l of R.lanes || []) { let s = 0; const out = l.map((p, i) => [p[0], p[1], s += i ? Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0, 1, 1e5 + lines.length]); out.lane = true; lines.push(out); }
+      for (const l of R.lanes || []) { let s = 0; const out = l.map((p, i) => [p[0], p[1], s += i ? rlHypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0, 1, 1e5 + lines.length]); out.lane = true; lines.push(out); }
       lines.bins = rlBins(lines, 4);
       const by = lines.by = new Uint8Array(R.W * R.H); // the cells within 4 of a road, so that most ground is asked nothing more
       for (const l of lines) for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], C = R.cell; for (let y = Math.max(0, (Math.min(a[1], b[1]) - 4) / C | 0); y <= Math.min(R.H - 1, (Math.max(a[1], b[1]) + 4) / C); y++) by.fill(1, y * R.W + Math.max(0, (Math.min(a[0], b[0]) - 4) / C | 0), y * R.W + Math.min(R.W, ((Math.max(a[0], b[0]) + 4) / C | 0) + 1)); }
@@ -65,14 +65,14 @@ import { rlAt, rlBins, rlCore, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYard
     function rdInns(R, F, sites) {
       const key = sites.map(S => S.peak || 0).join(); if (F.inns && F.inns.key === key) return F.inns; raLines(R);
       const most = sites.map(S => ({ ...S, till: 1, was: 1, town: S.peak || 0, stood: 0 })), yards = rlYards(R, most.map((S, i) => ({ ...sites[i], works: S.peak > 0, mine: S.peak > 0 }))), out = [];
-      const free = (x, y, r) => { const c = (y / R.cell | 0) * R.W + (x / R.cell | 0); return x > 4 && y > 4 && x < R.W * R.cell - 4 && y < R.H * R.cell - 4 && R.toWater[c] * R.cell > 5 && rlEdge(R, x, y) > r + 1 && R.h[c] < 0.45 && Math.hypot(F.gx[c], F.gy[c]) < 0.45 && raClear(R, x, y, true) > r && !out.some(q => Math.hypot(q.x - x, q.y - y) < 24) && !yards.some(([P, m]) => Math.hypot(x - P.x, y - P.y) < m + r)
+      const free = (x, y, r) => { const c = (y / R.cell | 0) * R.W + (x / R.cell | 0); return x > 4 && y > 4 && x < R.W * R.cell - 4 && y < R.H * R.cell - 4 && R.toWater[c] * R.cell > 5 && rlEdge(R, x, y) > r + 1 && R.h[c] < 0.45 && rlHypot(F.gx[c], F.gy[c]) < 0.45 && raClear(R, x, y, true) > r && !out.some(q => rlHypot(q.x - x, q.y - y) < 24) && !yards.some(([P, m]) => rlHypot(x - P.x, y - P.y) < m + r)
         && [[0, 0], [r, r], [r, -r], [-r, r], [-r, -r]].every(([p, q]) => !rlTown(R, F, most, x + p, y + q)) && !((rlField(F, most, R.W * R.cell, R.noise, x, y) || { edge: 0 }).edge > 2); };
       for (const l of rdNet(R)) { const c = l[0][3], n = l[0][4], gap = c ? 84 : 56; if (c > 1 || l.lane) continue;
         for (let k = 0; k * gap < l[l.length - 1][2]; k++) {
           const h = (m) => rlHash(n, k, 100 + m); if (h(0) > 0.8) continue;
           for (const o of [0, 5, -5, 10, -10, 15]) {
             const s = (k + 0.3 + 0.4 * h(1)) * gap + o, z = h(2) < 0.5 ? 1 : -1; if (s < l[0][2] + 4 || s > l[l.length - 1][2] - 4) continue;
-            const i = l.findIndex(p => p[2] >= s), a = l[i - 1], b = l[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, off = RD_HALF[c] + 1.3, t = (s - a[2]) / (b[2] - a[2]), X = a[0] + t * (b[0] - a[0]), Y = a[1] + t * (b[1] - a[1]);
+            const i = l.findIndex(p => p[2] >= s), a = l[i - 1], b = l[i], L = rlHypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, off = RD_HALF[c] + 1.3, t = (s - a[2]) / (b[2] - a[2]), X = a[0] + t * (b[0] - a[0]), Y = a[1] + t * (b[1] - a[1]);
             const side = [z, -z].find(q => { const x = X - uy * q * off, y = Y + ux * q * off; return free(x, y, 1.5) && rdClear(R, x, y, 1) > 1; }); if (!side) continue;
             out.push({ kind: h(3) < (c ? 0.62 : 0.42) ? "inn" : c || h(3) < 0.72 ? "depot" : "toll", x: X - uy * side * off, y: Y + ux * side * off, ux, uy, side, half: RD_HALF[c], tint: h(4) }); break;
           }
@@ -85,7 +85,7 @@ import { rlAt, rlBins, rlCore, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYard
       raLines(R); const { px, x0, y0, PW, PH, box, put } = B, { noise } = R, net = rdNet(R), N = PW * PH, half = [Math.max(RD_HALF[0], 1.25 * px), Math.max(RD_HALF[1], px), Math.max(RD_HALF[2], 0.62 * px)];
       const segs = []; for (const l of net) for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; if (x < x0 - 7 || y < y0 - 7 || x > x0 + PW * px + 7 || y > y0 + PH * px + 7) continue;
         const c = Math.max(0, Math.min(R.H - 1, y / R.cell | 0)) * R.W + Math.max(0, Math.min(R.W - 1, x / R.cell | 0)); // look far aside only where there is a slope or another road
-        segs.push([a, b, a[3] > 1 ? 1 : Math.hypot(F.gx[c], F.gy[c]) > 0.18 ? 2.4 : (net.bins.get(Math.floor(y / 8) * 4096 + Math.floor(x / 8)) || []).some(([p, q]) => p[4] !== a[4] && p[3] < 2 && Math.min(rdGap(p, q, ...a), rdGap(p, q, ...b), rdGap(a, b, ...p), rdGap(a, b, ...q)) < 3.4) ? 1.7 : 1]); }
+        segs.push([a, b, a[3] > 1 ? 1 : rlHypot(F.gx[c], F.gy[c]) > 0.18 ? 2.4 : (net.bins.get(Math.floor(y / 8) * 4096 + Math.floor(x / 8)) || []).some(([p, q]) => p[4] !== a[4] && p[3] < 2 && Math.min(rdGap(p, q, ...a), rdGap(p, q, ...b), rdGap(a, b, ...p), rdGap(a, b, ...q)) < 3.4) ? 1.7 : 1]); }
       if (!segs.length) return;
       // for each pixel by a road: 9 less how far outside the nearest it is, and the nearest other one, and which
       // stretches those are, from 1; tracks apart. All begin at 0, so ground without a road costs nothing
@@ -103,13 +103,13 @@ import { rlAt, rlBins, rlCore, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYard
       }
       yield;
       const fine = 1 - rlSmooth(0.07, 0.16, px), ruts = 1 - rlSmooth(0.1, 0.22, px), afar = rlSmooth(0.15, 0.35, px), mix = (C, D, a) => [C[0] + (D[0] - C[0]) * a, C[1] + (D[1] - C[1]) * a, C[2] + (D[2] - C[2]) * a];
-      const frame = (j, x, y) => { const [a, b] = segs[j], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, u = (x - a[0]) * ux + (y - a[1]) * uy; return [a[2] + u, (y - a[1]) * ux - (x - a[0]) * uy, ux, uy]; };
-      const toward = (j, x, y) => { const [a, b] = segs[j], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))), X = a[0] + t * dx - x, Y = a[1] + t * dy - y, l = Math.hypot(X, Y) || 1; return [X / l, Y / l]; };
+      const frame = (j, x, y) => { const [a, b] = segs[j], L = rlHypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, u = (x - a[0]) * ux + (y - a[1]) * uy; return [a[2] + u, (y - a[1]) * ux - (x - a[0]) * uy, ux, uy]; };
+      const toward = (j, x, y) => { const [a, b] = segs[j], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))), X = a[0] + t * dx - x, Y = a[1] + t * dy - y, l = rlHypot(X, Y) || 1; return [X / l, Y / l]; };
       for (let i = 0; i < beside.length; i++) {
         if (i % 2e4 === 0) yield; const k = beside[i], road = 9 - near[k], track = 9 - path[k]; if (road > 0.95 && track > px && segs[(who[k] || whose[k]) - 1][2] < 2) continue;
         const x = x0 + (k % PW) * px, y = y0 + (k / PW | 0) * px, c0 = Math.max(0, Math.min(R.H - 1, y / R.cell | 0)) * R.W + Math.max(0, Math.min(R.W - 1, x / R.cell | 0));
         const open = R.toWater[c0] < 2 && rlAt(R, R.water, x, y) > 0.5, over = open || F.bank[c0] < 7 && rlEdge(R, x, y) < 0.3, T = over ? null : rlTown(R, F, sites, x, y); if (T && T.kind !== "gone" && !T.road) continue; // in a town the streets come up to its paving
-        const S = over && sites[F.who[c0]]; if (S && S.town && Math.hypot(x - S.x, y - S.y) < rlCore(S)) continue; // and the old town has bridges of its own
+        const S = over && sites[F.who[c0]]; if (S && S.town && rlHypot(x - S.x, y - S.y) < rlCore(S)) continue; // and the old town has bridges of its own
         const g = noise(x * 1.7, y * 1.7), tooth = fine && (road < px || track < px) ? fine * noise(x * 9, y * 9) : 0;
         const span = (e, C, rail) => { // a deck of stone or planks, its parapets, and the points of its piers
           const a = Math.max(0, Math.min(1, 0.5 - (e - 0.1) / px)); if (!a) return false;
@@ -146,7 +146,7 @@ import { rlAt, rlBins, rlCore, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYard
       yield;
       if (px < 0.13) for (const [a, b] of segs) { // lamps along the highways
         const n = Math.floor(b[2] / 9); if (a[3] || n === Math.floor(a[2] / 9)) continue;
-        const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, z = n % 2 ? 0.82 : -0.82, t = (9 * n - a[2]) / (b[2] - a[2]), X = a[0] + t * (b[0] - a[0]) - (b[1] - a[1]) / L * z, Y = a[1] + t * (b[1] - a[1]) + (b[0] - a[0]) / L * z; if (rdClear(R, X, Y, 1) < 0.12 || rlEdge(R, X, Y) < 0.4 || rlAt(R, R.water, X, Y) > 0.2 || rlTown(R, F, sites, X, Y)) continue;
+        const L = rlHypot(b[0] - a[0], b[1] - a[1]) || 1, z = n % 2 ? 0.82 : -0.82, t = (9 * n - a[2]) / (b[2] - a[2]), X = a[0] + t * (b[0] - a[0]) - (b[1] - a[1]) / L * z, Y = a[1] + t * (b[1] - a[1]) + (b[0] - a[0]) / L * z; if (rdClear(R, X, Y, 1) < 0.12 || rlEdge(R, X, Y) < 0.4 || rlAt(R, R.water, X, Y) > 0.2 || rlTown(R, F, sites, X, Y)) continue;
         B.disc(X, Y, 0.34, (k, d) => { if (B.cover[k] < 0.5) put(k, [176, 214, 196], 0.45 * (1 - d), 0); }); B.disc(X, Y, Math.max(0.09, 0.8 * px), (k, d) => put(k, d < 0.55 ? [206, 244, 232] : [84, 90, 88], 1, 0.8));
       }
       for (const q of rdInns(R, F, sites)) {
@@ -161,7 +161,7 @@ import { rlAt, rlBins, rlCore, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYard
           if (q.kind === "inn" ? roof(0.75, 1.45, -1.05, 1.05, tile, 0.9) || roof(-1.45, 1.1, -1.05, -0.35, tile, 1.1) || roof(-1.45, -0.3, 0.6, 1.05, slate, 0.6)
             : q.kind === "depot" ? roof(-1.45, 1.45, 0, 1.05, slate, 1.1, [170, 208, 204]) || roof(0.95, 1.45, -1.05, -0.45, tile, 0.7)
             : roof(-0.2, 1.3, -0.4, 0.4, tile, 0.8)) return;
-          if (q.kind === "toll") { const d = Math.hypot(u + 0.55, v + 0.35); if (d < 0.52) return put(k, d > 0.42 ? pale : [98, 142, 140], 1, 1.4 + 0.5 * Math.sqrt(Math.max(0, 1 - d * d * 3))); if (Math.abs(u) > 1.4 || v > 0.7) return; }
+          if (q.kind === "toll") { const d = rlHypot(u + 0.55, v + 0.35); if (d < 0.52) return put(k, d > 0.42 ? pale : [98, 142, 140], 1, 1.4 + 0.5 * Math.sqrt(Math.max(0, 1 - d * d * 3))); if (Math.abs(u) > 1.4 || v > 0.7) return; }
           const lot = Math.floor((u + 9) / 0.36), rw = Math.floor((v + 9) / 0.36);
           if (q.kind === "depot" && u < 0.6 && v < -0.15 && v > -0.95 && rlHash(lot, rw, rdNum(q)) < 0.35 && Math.abs((u + 9) / 0.36 - lot - 0.5) < 0.36 && Math.abs((v + 9) / 0.36 - rw - 0.5) < 0.36) return put(k, [[176, 124, 86], [204, 178, 124], [122, 136, 142]][lot % 3], 1, 0.35);
           if (q.kind !== "toll" && (Math.abs(u) > 1.52 || v > 1.12)) return put(k, [186, 172, 142], 1, 0.3); // the yard wall, open to the road

@@ -3,6 +3,8 @@
 // Exports keep the engine's exact polygons; only the drawing passes through here.
 // Coordinates are DISPLAY space (x right, y DOWN) unless a name says otherwise.
 
+import { rlHypot } from './relief.mjs';
+
     // ---- Carto body ---------------------------------------------------------
     const ctHash = (a, b, c) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return (s - Math.floor(s)) * 2 - 1; };
     const ctD = (pts, closed) => pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + "," + p[1].toFixed(1)).join("") + (closed ? "Z" : "");
@@ -64,12 +66,12 @@
     // let go and it bends round to come in slantwise, going the way the other goes.
     function ctJoin(line, into, reach) {
       const e = line[line.length - 1]; let at = -1, bd = reach;
-      into.forEach((p, i) => { const d = Math.hypot(p[0] - e[0], p[1] - e[1]); if (d < bd) { bd = d; at = i; } });
+      into.forEach((p, i) => { const d = rlHypot(p[0] - e[0], p[1] - e[1]); if (d < bd) { bd = d; at = i; } });
       if (at < 0) return null;
       let k = line.length - 1, back = 0; const cut = Math.min(0.4 * ctLen(line), Math.max(7, 0.8 * bd)), along = Math.max(3, 0.7 * bd);
-      while (k > 1 && back < cut) { back += Math.hypot(line[k][0] - line[k - 1][0], line[k][1] - line[k - 1][1]); k--; }
-      let j = at, on = 0; while (j < into.length - 1 && on < along) { on += Math.hypot(into[j + 1][0] - into[j][0], into[j + 1][1] - into[j][1]); j++; }
-      const a = line[k], b = into[j], L = Math.hypot(b[0] - a[0], b[1] - a[1]), way = (p, q) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; };
+      while (k > 1 && back < cut) { back += rlHypot(line[k][0] - line[k - 1][0], line[k][1] - line[k - 1][1]); k--; }
+      let j = at, on = 0; while (j < into.length - 1 && on < along) { on += rlHypot(into[j + 1][0] - into[j][0], into[j + 1][1] - into[j][1]); j++; }
+      const a = line[k], b = into[j], L = rlHypot(b[0] - a[0], b[1] - a[1]), way = (p, q) => { const l = rlHypot(q[0] - p[0], q[1] - p[1]) || 1; return [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; };
       const u = way(line[Math.max(0, k - 2)], a), v = way(into[Math.max(0, j - 2)], into[Math.min(into.length - 1, j + 1)]), w = way(a, b), n = Math.max(3, Math.ceil(L / 1.5)), out = line.slice(0, k + 1);
       const m = [0.9 * L * u[0], 0.9 * L * u[1]], z = [0.6 * L * (v[0] + w[0]), 0.6 * L * (v[1] + w[1])];
       for (let i = 1; i <= n; i++) { const t = i / n, t2 = t * t, t3 = t2 * t, A = 2 * t3 - 3 * t2 + 1, B = t3 - 2 * t2 + t, C = 3 * t2 - 2 * t3, D = t3 - t2; out.push([A * a[0] + B * m[0] + C * b[0] + D * z[0], A * a[1] + B * m[1] + C * b[1] + D * z[1]]); }
@@ -84,11 +86,11 @@
       const wander = (p, i) => {
         const L = ctLen(p); if (L < 24) return p;
         const n = Math.ceil(L / 4), a = i * 2.4, q = [];
-        const full = []; { let k = 1, s0 = 0; for (let j = 0; j <= n; j++) { const s = L * j / n; let d = Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]);
-          while (k < p.length - 1 && s0 + d < s) { s0 += d; k++; d = Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]); }
+        const full = []; { let k = 1, s0 = 0; for (let j = 0; j <= n; j++) { const s = L * j / n; let d = rlHypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]);
+          while (k < p.length - 1 && s0 + d < s) { s0 += d; k++; d = rlHypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]); }
           const t = d ? Math.min(1, (s - s0) / d) : 0; full.push([p[k - 1][0] + (p[k][0] - p[k - 1][0]) * t, p[k - 1][1] + (p[k][1] - p[k - 1][1]) * t]); } }
         for (let j = 0; j <= n; j++) {
-          const u0 = full[Math.max(0, j - 1)], u1 = full[Math.min(n, j + 1)], l = Math.hypot(u1[0] - u0[0], u1[1] - u0[1]) || 1, s = L * j / n;
+          const u0 = full[Math.max(0, j - 1)], u1 = full[Math.min(n, j + 1)], l = rlHypot(u1[0] - u0[0], u1[1] - u0[1]) || 1, s = L * j / n;
           const w = Math.min(1, j / 9, (n - j) / 9) * (2.0 * Math.sin(s / 17 + a + 1.7 * Math.sin(s / 61 + a)) + 1.1 * Math.sin(s / 7.3 + 2 * a + Math.sin(s / 23)) + 0.55 * Math.sin(s / 3.3 + a + 1.3 * Math.sin(s / 11 + a)));
           q.push([full[j][0] - (u1[1] - u0[1]) / l * w, full[j][1] + (u1[0] - u0[0]) / l * w]);
         }
@@ -103,7 +105,7 @@
     }
 
     // a stretch of a line, as an evenly spaced polyline that reads left to right
-    const ctCum = (pts) => { const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); return cum; };
+    const ctCum = (pts) => { const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + rlHypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); return cum; };
     function ctStretch(pts, from, to, cum = ctCum(pts)) {
       const total = cum[cum.length - 1], at = (s) => {
         let k = 1; while (k < cum.length - 1 && cum[k] < s) k++;
@@ -114,7 +116,7 @@
       const n = 9, out = []; for (let i = 0; i <= n; i++) out.push(at(from + (to - from) * i / n));
       return out[n][0] < out[0][0] ? out.reverse() : out;
     }
-    const ctLen = (pts) => { let s = 0; for (let i = 1; i < pts.length; i++) s += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return s; };
+    const ctLen = (pts) => { let s = 0; for (let i = 1; i < pts.length; i++) s += rlHypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return s; };
 
     // Label placement: every mark and every word keeps clear air about it; a name that
     // cannot find clear ground is left off rather than stacked on another.
@@ -126,7 +128,7 @@
       const over = (b, F) => b[0] < F[0] || b[1] < F[1] || b[2] > F[2] || b[3] > F[3];
       const cut = (bs) => view && !bs.every(outside) && bs.some(b => over(b, view));
       const near = (b, air) => boxes.some(o => b[0] < o[2] + air && b[2] > o[0] - air && b[1] < o[3] + air && b[3] > o[1] - air);
-      const gap = (b, x, y, r) => Math.hypot(Math.max(b[0] - x, x - b[2], 0), Math.max(b[1] - y, y - b[3], 0)) - r;
+      const gap = (b, x, y, r) => rlHypot(Math.max(b[0] - x, x - b[2], 0), Math.max(b[1] - y, y - b[3], 0)) - r;
       return {
         reserve: (x0, y0, x1, y1) => boxes.push([x0, y0, x1, y1]),
         held: () => boxes.slice(),
@@ -140,7 +142,7 @@
             const x0 = anchor === "start" ? sx : anchor === "end" ? sx - w : sx - w / 2, b = [x0, sy - h * 0.78, x0 + w, sy + h * 0.22 + (below || 0)];
             if (over(b, within || bounds) || cut([b]) || near(b, Math.min(air, 4) * u)) continue;
             const ink = [x0, b[1] + 0.1 * h, b[2], b[3] - 0.1 * h], far = Math.max(air * u, of ? gap(ink, of.x, of.y, of.r) + air * u / 4 : 0); // the letters do not fill their box
-            if (marks.some(m => gap(ink, m[0], m[1], m[2]) < (of && (m[3] === of.own || Math.hypot(m[0] - of.x, m[1] - of.y) < of.r) ? u : far))) continue;
+            if (marks.some(m => gap(ink, m[0], m[1], m[2]) < (of && (m[3] === of.own || rlHypot(m[0] - of.x, m[1] - of.y) < of.r) ? u : far))) continue;
             boxes.push(b); return { x: sx, y: sy, anchor };
           }
           return null;
@@ -154,7 +156,7 @@
           const shun = (avoid || []).filter(q => q[0] > X0 && q[0] < X1 && q[1] > Y0 && q[1] < Y1); let best = null, least = (most || 0) + 1;
           const seat = (c) => {
             const s = ctStretch(pts, L * c - w / 2, L * c + w / 2, cum); if (!s || within && over([...s[4], ...s[4]], within)) return null;
-            const chord = Math.hypot(s[9][0] - s[0][0], s[9][1] - s[0][1]); if (chord < w * (straight || 0.95) || on && !s.every(on)) return null;
+            const chord = rlHypot(s[9][0] - s[0][0], s[9][1] - s[0][1]); if (chord < w * (straight || 0.95) || on && !s.every(on)) return null;
             // boxes at the points and halfway between, so no mark slips through a gap
             const bs = s.flatMap((p, i) => i ? [[(p[0] + s[i - 1][0]) / 2, (p[1] + s[i - 1][1]) / 2], p] : [p]).map(p => [p[0] - h * 0.5, p[1] - h * 1.1, p[0] + h * 0.5, p[1] + h * 0.3]);
             return cut(bs) || bs.some(b => over(b, within || bounds)) ? null : [s, bs, [0, 1, 2, 3].map(i => (i < 2 ? Math.min : Math.max)(...bs.map(b => b[i])))];

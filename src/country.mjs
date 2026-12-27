@@ -1,7 +1,7 @@
 // Hinterland: open country. PREVIEW-ONLY drawing, pure (no DOM). Display coordinates.
 // What covers the ground close up where there is no tree, crop, town, rock, sand or water.
 
-import { rlDistance, rlSmooth, rlHash, rlField, rlEdge } from './relief.mjs';
+import { rlDistance, rlSmooth, rlHash, rlField, rlEdge, rlHypot } from './relief.mjs';
 
     // ---- Country body -------------------------------------------------------
     // What lies open at each cell of R, worked out once in growFields: how far it is desert, moor
@@ -13,7 +13,7 @@ import { rlDistance, rlSmooth, rlHash, rlField, rlEdge } from './relief.mjs';
       for (let y = 0; y < H; y++) { if (y % 25 === 0) yield; for (let x = 0; x < W; x++) {
         const c = y * W + x, u = Math.max(0, Math.min(F.cw - 1.001, (x + 0.5) * k - 0.5)), v = Math.max(0, Math.min(F.ch - 1.001, (y + 0.5) * k - 0.5)), i = (v | 0) * F.cw + (u | 0), a = u - (u | 0), b = v - (v | 0), o = c * CN_N, X = (x + 0.5) * cell, Y = (y + 0.5) * cell;
         const of = (f) => (f[i] * (1 - a) + f[i + 1] * a) * (1 - b) + (f[i + F.cw] * (1 - a) + f[i + F.cw + 1] * a) * b;
-        const moor = of(F.kind[1]), marsh = of(F.kind[2]), wood = of(F.bio[3]), steep = Math.hypot(F.gx[c], F.gy[c]);
+        const moor = of(F.kind[1]), marsh = of(F.kind[2]), wood = of(F.bio[3]), steep = rlHypot(F.gx[c], F.gy[c]);
         O[o] = of(F.kind[0]) * (1 - marsh) * (1 - moor) * (1 - wood) * rlSmooth(2, 5, F.bank[c]); O[o + 1] = moor * (1 - marsh); O[o + 2] = marsh; // a river's verge is never sand
         O[o + 3] = (1 - rlSmooth(0.24, 0.46, R.h[c])) * (1 - 0.55 * wood) * (1 - 0.6 * rlSmooth(0.5, 1, steep)); O[o + 4] = steep;
         O[o + 5] = noise(X * 0.06 + 31, Y * 0.06); O[o + 6] = noise(X * 0.05, Y * 0.05 + 90); O[o + 7] = marsh > 0.1 ? Math.min(3, F.road[c] - 3) : 3;
@@ -39,15 +39,15 @@ import { rlDistance, rlSmooth, rlHash, rlField, rlEdge } from './relief.mjs';
         let x = (i + rlHash(i, j, 145)) * G, y = (j + rlHash(i, j, 146)) * G, dx = 0, dy = 0, low = 9; const path = [], L = 45 + 70 * rlHash(i, j, 147);
         for (let s = 0; s < L; s++) {
           const X = x / cell | 0, Y = y / cell | 0, c = Y * W + X; if (x < 0 || y < 0 || X >= W || Y >= H || R.water[c] || F.bank[c] < 3 || O[c * CN_N] < 0.3 || been[c] || R.h[c] > low + 0.001) break;
-          low = Math.min(low, R.h[c]); const m = Math.hypot(F.gx[c], F.gy[c]) || 1, bend = 0.9 * noise(x * 0.07, y * 0.07 + 60), gx = -F.gx[c] / m, gy = -F.gy[c] / m;
-          if (m < 0.03 && s < 3) break; const nx = 0.75 * dx + 0.25 * (gx - bend * gy), ny = 0.75 * dy + 0.25 * (gy + bend * gx), l = Math.hypot(nx, ny) || 1; dx = nx / l; dy = ny / l;
+          low = Math.min(low, R.h[c]); const m = rlHypot(F.gx[c], F.gy[c]) || 1, bend = 0.9 * noise(x * 0.07, y * 0.07 + 60), gx = -F.gx[c] / m, gy = -F.gy[c] / m;
+          if (m < 0.03 && s < 3) break; const nx = 0.75 * dx + 0.25 * (gx - bend * gy), ny = 0.75 * dy + 0.25 * (gy + bend * gx), l = rlHypot(nx, ny) || 1; dx = nx / l; dy = ny / l;
           path.push([x, y, m]); x += dx; y += dy;
         }
         if (path.length < 22) continue;
         path.forEach(([x, y, m], s) => {
           been[(y / cell | 0) * W + (x / cell | 0)] = 1;
           const t = s / path.length, hw = (0.8 + 1.3 * t) * (0.85 + 1.3 * noise(x * 0.09 + 40, y * 0.09)) * rlSmooth(0, 0.25, t) * rlSmooth(1, 0.85, t) * (1 - rlSmooth(0.35, 0.8, m)); if (hw < 0.25) return;
-          for (let v = Math.max(0, y / cell - 3 | 0); v <= Math.min(H - 1, y / cell + 2); v++) for (let u = Math.max(0, x / cell - 3 | 0); u <= Math.min(W - 1, x / cell + 2); u++) { const o = (v * W + u) * CN_N + 7; if (O[o - 5] <= 0.1) O[o] = Math.min(O[o], Math.hypot((u + 0.5) * cell - x, (v + 0.5) * cell - y) - hw); }
+          for (let v = Math.max(0, y / cell - 3 | 0); v <= Math.min(H - 1, y / cell + 2); v++) for (let u = Math.max(0, x / cell - 3 | 0); u <= Math.min(W - 1, x / cell + 2); u++) { const o = (v * W + u) * CN_N + 7; if (O[o - 5] <= 0.1) O[o] = Math.min(O[o], rlHypot((u + 0.5) * cell - x, (v + 0.5) * cell - y) - hw); }
         });
       }
     }
@@ -148,7 +148,7 @@ import { rlDistance, rlSmooth, rlHash, rlField, rlEdge } from './relief.mjs';
         const X = x - rare.x, Y = y - rare.y, U = X * rare.ca + Y * rare.sa, V = Y * rare.ca - X * rare.sa;
         if (rare.kind === "flock") { // pale backs, all much of a size, loosely together
           const G = 1.05, m = Math.floor(U / G), k = Math.floor(V / G), h = rlHash(m, k, 161);
-          if (h < 0.75 - Math.hypot(m / 6, k / 3.5)) { const A = (U / G - m - 0.3 - 0.4 * (h * 9931 % 1)) * G, B = (V / G - k - 0.3 - 0.4 * (h * 5779 % 1)) * G, soft = Math.max(px, 0.07), of = (w) => Math.max(0, Math.min(1, 0.5 + (0.2 - w) / soft)), body = of(Math.hypot(A, 1.5 * B)); l += near * (22 * body - 16 * (1 - body) * of(Math.hypot(U - (m + 0.3 + 0.4 * (h * 9931 % 1)) * G - 0.13 * (rare.ca + rare.sa), 1.5 * (B - 0.13 * (rare.ca - rare.sa))))); }
+          if (h < 0.75 - rlHypot(m / 6, k / 3.5)) { const A = (U / G - m - 0.3 - 0.4 * (h * 9931 % 1)) * G, B = (V / G - k - 0.3 - 0.4 * (h * 5779 % 1)) * G, soft = Math.max(px, 0.07), of = (w) => Math.max(0, Math.min(1, 0.5 + (0.2 - w) / soft)), body = of(rlHypot(A, 1.5 * B)); l += near * (22 * body - 16 * (1 - body) * of(rlHypot(U - (m + 0.3 + 0.4 * (h * 9931 % 1)) * G - 0.13 * (rare.ca + rare.sa), 1.5 * (B - 0.13 * (rare.ca - rare.sa))))); }
         } else if (rare.kind === "wall") { // along the slope, fallen here and there, and some with a pen built against it
           const w = V + 0.7 * big + 0.25 * mid, stands = U > rare.lo && U < rare.hi && rlHash(Math.floor(U / 1.3), rare.salt, 164) > 0.13 + 0.35 * rlSmooth(3, 0, Math.min(U - rare.lo, rare.hi - U));
           let d = stands ? Math.abs(w) : 9;

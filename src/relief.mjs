@@ -486,6 +486,7 @@
       for (let k = 0; k < 40 && d > 0.2; k++) {
         const gx = rlAt(R, R.toWater, x + 1, y) - rlAt(R, R.toWater, x - 1, y), gy = rlAt(R, R.toWater, x, y + 1) - rlAt(R, R.toWater, x, y - 1), g = Math.hypot(gx, gy) || 1;
         x -= 1.5 * gx / g; y -= 1.5 * gy / g; d = rlAt(R, R.toWater, x, y) * R.cell; out.push([x, y, ...w]);
+        if (R.busy) R.busy[Math.max(0, Math.min(R.H - 1, y / R.cell | 0)) * R.W + Math.max(0, Math.min(R.W - 1, x / R.cell | 0))] = 1; // or nobody would look for water here
       }
       return out;
     }

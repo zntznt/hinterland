@@ -418,15 +418,22 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
     // between the two the land is `wild`, let go and growing over.
     // A field belongs to the town whose land its middle lies in, all of it, so that where one
     // town's land meets another's the line between them is the edge of a field.
+    // The last field asked after is kept, for the next pixel is most often in it too.
+    const _field = { F: null, j: -1, row: 0, col: 0, L: 0, off: 0, own: false, h: 0, good: 0, crop: 0 };
     function rlField(F, sites, WX0, noise, x, y) {
-      const at = (x, y) => Math.max(0, Math.min(F.ch - 1, y * F.cw / WX0 | 0)) * F.cw + Math.max(0, Math.min(F.cw - 1, x * F.cw / WX0 | 0));
-      for (const j of F.lords[at(x, y)]) {
-        const S = sites[j]; if (!(S.till || S.was)) continue;
-        const [ca, sa] = F.turn[j], bx = x - S.x, by = y - S.y, u = bx * ca + by * sa, v = by * ca - bx * sa, D = 12;
-        const row = Math.floor(v / D), L = 16 + 18 * rlHash(row, j, 1), uu = u / L + rlHash(row, j, 2), col = Math.floor(uu), fv = v / D - row, fu = uu - col, mu = (col + 0.5 - rlHash(row, j, 2)) * L, mv = (row + 0.5) * D, mid = at(S.x + mu * ca - mv * sa, S.y + mu * sa + mv * ca); if (F.lord[mid] !== j) continue;
-        const h = rlHash(row, col, j + 3), good = F.farm[mid] - 0.05 - 0.4 * h, worked = (t) => t > 0 && good >= 0.8 * (1 - t); // asked of the middle, so a field is whole or not there
-        const wild = !worked(S.till); if (wild && !worked(S.was)) continue;
-        return { wild, crop: rlHash(col, row, j + 9), edge: Math.min(Math.min(fv, 1 - fv) * D, Math.min(fu, 1 - fu) * L), furrow: h < 0.5 ? u : v };
+      const { cw, ch } = F, near = F.lords[Math.max(0, Math.min(ch - 1, y * cw / WX0 | 0)) * cw + Math.max(0, Math.min(cw - 1, x * cw / WX0 | 0))], D = 12, Q = _field;
+      for (let k = 0; k < near.length; k++) {
+        const j = near[k], S = sites[j]; if (!(S.till || S.was)) continue;
+        const T = F.turn[j], ca = T[0], sa = T[1], bx = x - S.x, by = y - S.y, u = bx * ca + by * sa, v = by * ca - bx * sa, row = Math.floor(v / D), same = Q.row === row && Q.j === j && Q.F === F;
+        if (!same) { Q.F = F; Q.j = j; Q.row = row; Q.L = 16 + 18 * rlHash(row, j, 1); Q.off = rlHash(row, j, 2); }
+        const L = Q.L, uu = u / L + Q.off, col = Math.floor(uu);
+        if (!same || Q.col !== col) { // asked of its middle, so a field is whole or not there
+          const mu = (col + 0.5 - Q.off) * L, mv = (row + 0.5) * D, mid = Math.max(0, Math.min(ch - 1, (S.y + mu * sa + mv * ca) * cw / WX0 | 0)) * cw + Math.max(0, Math.min(cw - 1, (S.x + mu * ca - mv * sa) * cw / WX0 | 0));
+          Q.col = col; Q.own = F.lord[mid] === j; Q.h = rlHash(row, col, j + 3); Q.good = F.farm[mid] - 0.05 - 0.4 * Q.h; Q.crop = rlHash(col, row, j + 9);
+        }
+        if (!Q.own) continue;
+        const wild = !(S.till > 0 && Q.good >= 0.8 * (1 - S.till)); if (wild && !(S.was > 0 && Q.good >= 0.8 * (1 - S.was))) continue;
+        const fv = v / D - row, fu = uu - col; return { wild, crop: Q.crop, edge: Math.min(Math.min(fv, 1 - fv) * D, Math.min(fu, 1 - fu) * L), furrow: Q.h < 0.5 ? u : v };
       }
       return null;
     }
@@ -564,6 +571,7 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
     // plot, whose sides are lu and lv, the plot's middle and turn, and its number. `row` is how far back from its road a village's plot
     // stands, and -1 in a district.
     const _lot = { type: "", tint: 0, a: 0, b: 0, key: 0, e: 0, bd: 0, fu: 0, fv: 0, lu: 0, lv: 0, X: 0, Y: 0, ca: 0, sa: 0, row: -1 };
+    const _near = { gx: NaN, gy: NaN, x: new Float64Array(9), y: new Float64Array(9) }, _quarter = { id: NaN, S: null, F: null, big: 0, type: "", tint: 0, ca: 0, sa: 0 }; // the last centres and the last district asked after
     function rlLot(R, F, S, j, x, y) {
       const Q = _lot; let near = RL_HAMLET, h = null, k = 0;
       for (let i = 0, L = F.hamlets[j]; i < L.length; i++) { const dx = L[i].x - x, dy = L[i].y - y; if (dx > near || dx < -near || dy > near || dy < -near) continue; const d = rlHypot(dx, dy); if (d < near && rlHamlet(R, L[i])) { near = d; h = L[i]; k = i; } }
@@ -575,11 +583,14 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
         Q.a += 31 * k; Q.bd = RL_HAMLET - near; Q.e = Math.min(Q.bd, v, 0.02 + Math.min(Q.fu, lu - Q.fu, Q.fv, lv - Q.fv)); return;
       }
       // the district: the nearest of a jittered lattice of centres, a boulevard where two meet
-      const DS = 15, gx = Math.floor(x / DS), gy = Math.floor(y / DS); let d1 = 1e9, d2 = 1e9, sx = 0, sy = 0, id = 0;
-      for (let q = -1; q <= 1; q++) for (let p = -1; p <= 1; p++) { const px = (gx + p + 0.2 + 0.6 * rlHash(gx + p, gy + q, 91)) * DS, py = (gy + q + 0.2 + 0.6 * rlHash(gx + p, gy + q, 92)) * DS, dd = Math.hypot(px - x, py - y); if (dd < d1) { d2 = d1; d1 = dd; sx = px; sy = py; id = (gx + p) * 4096 + gy + q; } else if (dd < d2) d2 = dd; }
-      const type = rlQuarter(R, F, S, j, sx, sy, id), ang = Math.atan2(sy - S.y, sx - S.x) + 0.7 * (rlHash(id, j, 94) - 0.5), ca = Math.cos(ang), sa = Math.sin(ang), u = (x - sx) * ca + (y - sy) * sa, v = (y - sy) * ca - (x - sx) * sa;
+      const DS = 15, gx = Math.floor(x / DS), gy = Math.floor(y / DS), K = _near; let d1 = 1e9, d2 = 1e9, n = 0;
+      if (K.gx !== gx || K.gy !== gy) { K.gx = gx; K.gy = gy; for (let k = 0; k < 9; k++) { const p = gx + k % 3 - 1, q = gy + (k / 3 | 0) - 1; K.x[k] = (p + 0.2 + 0.6 * rlHash(p, q, 91)) * DS; K.y[k] = (q + 0.2 + 0.6 * rlHash(p, q, 92)) * DS; } }
+      for (let k = 0; k < 9; k++) { const dx = K.x[k] - x, dy = K.y[k] - y, dd = dx * dx + dy * dy; if (dd < d1) { d2 = d1; d1 = dd; n = k; } else if (dd < d2) d2 = dd; }
+      const sx = K.x[n], sy = K.y[n], id = (gx + n % 3 - 1) * 4096 + gy + (n / 3 | 0) - 1, big = S.peak || Math.max(S.town || 0, S.stood || 0), D = _quarter; d1 = Math.sqrt(d1); d2 = Math.sqrt(d2);
+      if (D.id !== id || D.S !== S || D.F !== F || D.big !== big) { const ang = Math.atan2(sy - S.y, sx - S.x) + 0.7 * (rlHash(id, j, 94) - 0.5); D.id = id; D.S = S; D.F = F; D.big = big; D.type = rlQuarter(R, F, S, j, sx, sy, id); D.ca = Math.cos(ang); D.sa = Math.sin(ang); D.tint = Math.floor(rlHash(id, j, 95) * 4); }
+      const { type, ca, sa } = D, u = (x - sx) * ca + (y - sy) * sa, v = (y - sy) * ca - (x - sx) * sa;
       const [lu, lv] = RL_LOT[type] || RL_LOT.terrace, a = Math.floor(u / lu), b = Math.floor(v / lv), mu = (a + 0.5) * lu, mv = (b + 0.5) * lv;
-      Q.type = type; Q.tint = Math.floor(rlHash(id, j, 95) * 4); Q.a = a + id * 31; Q.b = b; Q.key = (id * 64 + a + 32) * 64 + b + 32; Q.row = -1; Q.lu = lu; Q.lv = lv; Q.fu = u - a * lu; Q.fv = v - b * lv; Q.X = sx + mu * ca - mv * sa; Q.Y = sy + mu * sa + mv * ca; Q.ca = ca; Q.sa = sa;
+      Q.type = type; Q.tint = D.tint; Q.a = a + id * 31; Q.b = b; Q.key = (id * 64 + a + 32) * 64 + b + 32; Q.row = -1; Q.lu = lu; Q.lv = lv; Q.fu = u - a * lu; Q.fv = v - b * lv; Q.X = sx + mu * ca - mv * sa; Q.Y = sy + mu * sa + mv * ca; Q.ca = ca; Q.sa = sa;
       Q.bd = (d2 - d1) / 2 - 0.42; Q.e = Math.min(Q.bd, Math.min(Q.fu, lu - Q.fu) - 0.2, Math.min(Q.fv, lv - Q.fv) - 0.2);
     }
     const RL_HAMLET = 11.5, RL_LOT = { villa: [2.3, 2.1], mill: [6.4, 3.9], grand: [4.4, 3.4], poor: [3.4, 2.4], terrace: [4.2, 2.5] };
@@ -676,8 +687,9 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
       return out;
     }
     function rlPut(R, S, what) { // a setting can raise a peak or give a town a landing field, and they are settled again
-      const F = R.fields, key = F.towns.map(S => (S.peak || 0) + (S.aerie ? "a" : "")).join(); if (!F.spots || F.spots.key !== key) { F.spots = rlSettle(R); F.spots.key = key; }
-      return (F.spots.get(S.x + "," + S.y) || {})[what] || null;
+      const F = R.fields, T = F.towns; let L = F.spots; // asked for every strip
+      if (!L || L.of.length !== T.length || L.of.some((q, i) => q.peak !== (T[i].peak || 0) || q.aerie !== !!T[i].aerie)) { L = F.spots = rlSettle(R); L.of = T.map(S => ({ peak: S.peak || 0, aerie: !!S.aerie })); }
+      const at = L.get(S.x + "," + S.y); return at && at[what] || null;
     }
     const rlPlant = (R, S) => rlPut(R, S, "plant"), rlAerie = (R, S) => rlPut(R, S, "aerie"), rlMine = (R, S) => rlPut(R, S, "mine");
     // What people have built on their rivers: { kind, x, y, ux, uy: the way it flows, w: half its
@@ -851,10 +863,11 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
     // point { cut, old: planted long ago, edge, u, v } or null; `u` runs along the rows.
     function rlTimber(R, F, sites) {
       const WX0 = R.W * R.cell, D = 21, seen = new Map(), at = (x, y) => Math.max(0, Math.min(F.ch - 1, y * F.cw / WX0 | 0)) * F.cw + Math.max(0, Math.min(F.cw - 1, x * F.cw / WX0 | 0));
+      const turn = F.lay.map(a => [Math.cos(a + 0.35), Math.sin(a + 0.35)]);
       return (x, y) => {
-        for (const j of F.lords[at(x, y)]) {
-          if (!sites[j].till) continue;
-          const S = sites[j], ca = Math.cos(F.lay[j] + 0.35), sa = Math.sin(F.lay[j] + 0.35), bx = x - S.x, by = y - S.y, u = bx * ca + by * sa, v = by * ca - bx * sa;
+        const near = F.wooded[at(x, y)]; for (let k = 0; k < near.length; k++) {
+          const j = near[k], S = sites[j]; if (!S.till) continue;
+          const ca = turn[j][0], sa = turn[j][1], bx = x - S.x, by = y - S.y, u = bx * ca + by * sa, v = by * ca - bx * sa;
           const row = Math.floor(v / D), L = 22 + 20 * rlHash(row, j, 31), off = rlHash(row, j, 32), col = Math.floor(u / L + off), key = ((row + 32) * 64 + col + 32) * 4096 + j;
           let b = seen.get(key);
           if (b === undefined) { // asked of the whole block, so it is there or it is not
@@ -989,7 +1002,9 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
         if (lord[i] >= 0 && !R.water[c]) farm[i] = rlSmooth(2, 16, next - bd) * (1 - rlSmooth(45, 118, bd + 30 * noise(wx * 0.03, wy * 0.03 + 60))) * (1 - rlSmooth(0.22, 0.42, R.h[c])) * (1 - rlSmooth(0.25, 0.6, Math.hypot(gx[c], gy[c]))) * (1 - (1 - (RL_TILTH[sites[lord[i]].biome] || 0.5)) * rlSmooth(5, 60, bd)); // poor country is still dunged and dug at the door
       }
       rlBlur(farm, cw, ch, 1);
-      const lords = Array.from(lord, (_, i) => { const got = new Set(); for (let y = Math.max(0, (i / cw | 0) - 3); y <= Math.min(ch - 1, (i / cw | 0) + 3); y++) for (let x = Math.max(0, i % cw - 3); x <= Math.min(cw - 1, i % cw + 3); x++) if (lord[y * cw + x] >= 0) got.add(lord[y * cw + x]); return [...got].sort((p, q) => p - q); }); // whose fields could reach into each spot
+// whose fields could reach into each spot, and whose planted woods: those with ground fit for one no further off than half its length
+      const none = [], reach = (n, fit) => Array.from(lord, (_, i) => { let got = none; const u = i % cw, v = i / cw | 0; for (let y = Math.max(0, v - n); y <= Math.min(ch - 1, v + n); y++) for (let x = Math.max(0, u - n); x <= Math.min(cw - 1, u + n); x++) { const j = lord[y * cw + x]; if (j >= 0 && fit[y * cw + x] && !got.includes(j)) { if (got === none) got = []; got.push(j); } } return got.length > 1 ? got.sort((p, q) => p - q) : got; });
+      const lords = reach(3, farm.map(v => v >= 0.05 ? 1 : 0)), wooded = reach(2, bio[3].map(v => v > 0.5 ? 1 : 0));
       const lay = sites.map(s => { const c = Math.max(0, Math.min(H - 1, s.y / R.cell | 0)) * W + Math.max(0, Math.min(W - 1, s.x / R.cell | 0)); return Math.atan2(gx[c], -gy[c]) || 0.4; }); // along the slope
       yield;
       // where a town can spread (see `Cities`): cheap along roads and on the level, dear on
@@ -1009,7 +1024,7 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
       const shore = sites.map(S => { // the nearest open water to a town, and the way out onto it
         let b = null, bd = 60; for (let a = 0; a < RL_TAU; a += 0.1) for (let d = 3; d < bd; d += 1) { const x = S.x + d * Math.cos(a), y = S.y + d * Math.sin(a), k = (y / RC | 0) * W + (x / RC | 0); if (x < 0 || y < 0 || x >= WX0 || y >= H * RC) break; if (R.water[k]) { const o = ((y + 10 * Math.sin(a)) / RC | 0) * W + ((x + 10 * Math.cos(a)) / RC | 0); if (R.water[o]) { bd = d; b = { x, y, dx: Math.cos(a), dy: Math.sin(a) }; } break; } }
         return b; });
-      const F = { eff, who, road: Rd.d, bank: Bk.d, shore, farm, lord, lords, hamlets, hem, lots: [], towns: sites, lay, turn: lay.map(a => [Math.cos(a), Math.sin(a)]), wide, gx, gy, cw, ch, bio, kind, pine, steep, deep, lit, off: off.d };
+      const F = { eff, who, road: Rd.d, bank: Bk.d, shore, farm, lord, lords, wooded, hamlets, hem, lots: [], towns: sites, lay, turn: lay.map(a => [Math.cos(a), Math.sin(a)]), wide, gx, gy, cw, ch, bio, kind, pine, steep, deep, lit, off: off.d };
       if (!later) yield* cnGrow(R, F, sites);
       return R.fields = F;
     }

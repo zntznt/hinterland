@@ -2024,6 +2024,7 @@ const d3 = globalThis.d3;
       svg.addEventListener("dblclick", onMapDblClick);
       svg.addEventListener("wheel", onMapWheel, { passive: false });
       svg.addEventListener("pointerdown", onMapPointerDown);
+      svg.addEventListener("mousedown", (e) => { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); }); // Safari would select the page's text
       svg.addEventListener("pointermove", onMapPointerMove);
       svg.addEventListener("pointerup", onMapPointerUp);
       svg.addEventListener("pointercancel", onMapPointerUp);
@@ -2479,6 +2480,7 @@ const d3 = globalThis.d3;
       // exactly what is clickable, at the place it was drawn
       for (const m of drawnMarks) { const d = d2(m.x, WY - m.y); if (d < PT && d < bestD) { bestD = d; best = { kind: m.kind, id: m.id }; } }
       if (best) return best; // a mark wins over the line it stands on
+      if (model.regions.some(r => d2(r.c[0], r.c[1]) < 5.5 / z)) return null; // so does a town over the lines that end at it: its own card opens
       const tryLine = (pts, kind, id) => { const d = nearPoly(pts.map(flip)); if (d < LN && d < bestD) { bestD = d; best = { kind, id }; } };
       cart.rivers.forEach((pts, i) => tryLine(pts, "river", model.rivers[i].id));
       if (atlas) {
@@ -2667,6 +2669,7 @@ const d3 = globalThis.d3;
           if (pinArm) { pinArm = false; $("pinCap").classList.remove("armed"); return; }
           if ($("keyCard").style.display !== "none") { keyHelp(false); return; }
           if ($("lensPanel").classList.contains("open")) { setLensPanel(false); return; }
+          const key = document.querySelector("details.mapkey[open]"); if (key) { key.open = false; return; }
           if (inspectId >= 0 || selFeat) { inspectId = -1; selFeat = null; setDrawer("inspect", false); renderInspector(); if (model) render(model, params); return; }
           if (drawerOpen("inspect")) { setDrawer("inspect", false); return; }
           if (drawerOpen("controls")) { setDrawer("controls", false); return; }

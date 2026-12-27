@@ -1107,7 +1107,7 @@ import { cnGround } from './country.mjs';
               const [ax, ay] = R.wind, up = rlAt(R, R.h, wv - 4 * ax, wu - 4 * ay), on = rlAt(R, R.h, wv, wu), lee = rlAt(R, R.h, wv + 4 * ax, wu + 4 * ay), bend = 2 * on - up - lee;
               if (bend > 0.012) { const d = 2 * (up - lee) / bend; lip = rlSmooth(0.012, 0.03, bend) * (1 - rlSmooth(0.12, 0.2, px)) * (d < 0 ? 1 - rlSmooth(0.1, 0.15 + px, -d) : -0.6 * (1 - rlSmooth(0.2, 1.4, d))); }
             }
-            blue = a * (s < 0 ? 0.3 : 1) * ((fall < 1.3 ? rlDrift(R, wv, wu, s < 0 ? Math.max(px, 0.2) : px) * (1 - rlSmooth(0.5, 1.3, fall)) : 0) - lip);
+            blue = a * ((s > -0.08 && fall < 1.1 ? rlDrift(R, wv, wu, px) * rlSmooth(-0.08, 0.04, s) * (1 - rlSmooth(0.5, 1.1, fall)) : 0) - lip); // in full shade they do not show
           }
         }
         if (s > 0) { const t = 0.8 * (1 - Math.exp(-s * 2.2)); r += (255 - r) * t; gg += (250 - gg) * t; b += (232 - b) * t * 0.9; } // warm light

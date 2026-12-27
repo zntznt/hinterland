@@ -929,7 +929,21 @@ const d3 = globalThis.d3;
         if (atlas) {
           lab.textContent = "Who rules";
           const here = new Set(model.regions.map((_, i) => blocOf(i)));
-          bar.innerHTML = kyLegend(Object.entries(BLOC_COLORS).filter(([k]) => here.has(k)), { lumen: live.edgeCount > 0, rail: !!cart.R && raLines(cart.R).length > 0 }, ink);
+          const on = (q) => !!stage.querySelector("#map " + q), blocs = Object.entries(BLOC_COLORS).filter(([k]) => here.has(k)), S = model.settlements, year = Math.min(scrubEpoch, snaps.length - 1);
+          const inside = new Set([...model.facilities.map(f => f.type), ...model.regions.flatMap(r => (r.structures || []).concat(r.stillair === 1 ? "still" : [], r.eventType !== "none" && r.eventEpoch <= year ? "evt" : [])), model.garrisons.length && "gar", model.camps.length && "camp"]); // in the towns, drawn from two steps in
+          const dot = (r, fill, more) => `<circle cx="9" cy="8" r="${r}" fill="${fill}" stroke="#22303a" stroke-width="1.3"/>${more || ""}`, tier = (t) => S.some(s => s.tier === t);
+          const hues = blocs.filter(([k]) => k !== "ungoverned").map(b => b[1]), was = bar.querySelector("details"), held = !!was && was.contains(document.activeElement);
+          bar.innerHTML = kyLegend(blocs, {
+            roads: new Set(ways.map(e => e.cls)), lumen: live.edgeCount > 0, rail: !!cart.R && raLines(cart.R).length > 0, sky: on(".skylane"),
+            minor: rival.length < inner.length, rival: rival.length && [hues[0], hues[1] || hues[0]],
+            towns: [tier("metropolis") && ["Capital", dot(6.2, "#fff", `<path d="M0,-4.4L1.25,-1.4L4.4,-1.3L1.9,0.7L2.8,3.9L0,2.1L-2.8,3.9L-1.9,0.7L-4.4,-1.3L-1.25,-1.4Z" transform="translate(9,8)" fill="#b14a36"/>`)],
+              tier("city") && ["City", dot(4.8, "#22303a")], tier("works-town") && ["Works town", dot(3.2, "#22303a")], tier("frontier-post") && ["Outpost", dot(2.3, "#22303a")],
+              towns.some(t => !RG(t.reg)) && ["Town off the grid", dot(3.2, "#fff")],
+              on(".gatering") && ["Gate held by a power", `<circle cx="9" cy="8" r="6.8" fill="none" stroke="${hues[0]}" stroke-width="1.3"/>`],
+              on(".decayed") && ["In disrepair", `<circle cx="9" cy="8" r="6.6" fill="none" stroke="#b0432e" stroke-width="1.2" stroke-dasharray="2.4 2.4"/>`]].filter(Boolean),
+            marks: Object.keys(MARK_NAMES).filter(k => inside.has(k) || on("g." + k)).map(k => [k, MARK_NAMES[k], SYM_COLOR[k]])
+          }, ink);
+          const key = bar.querySelector("details"); key.open = !!was && was.open; if (held) key.querySelector("summary").focus({ preventScroll: true }); // a redraw does not shut it
         } else if (LENS.cats) {
           lab.textContent = LENS.catLabel;
           bar.innerHTML = Object.entries(LENS.cats).map(([k, c]) => sw(wash(c), k)).join("");

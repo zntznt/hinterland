@@ -13538,8 +13538,8 @@
     }
 
     // a stretch of a line, as an evenly spaced polyline that reads left to right
-    function ctStretch(pts, from, to) {
-      const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    const ctCum = (pts) => { const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); return cum; };
+    function ctStretch(pts, from, to, cum = ctCum(pts)) {
       const total = cum[cum.length - 1], at = (s) => {
         let k = 1; while (k < cum.length - 1 && cum[k] < s) k++;
         const t = (s - cum[k - 1]) / ((cum[k] - cum[k - 1]) || 1);
@@ -13551,48 +13551,68 @@
     }
     const ctLen = (pts) => { let s = 0; for (let i = 1; i < pts.length; i++) s += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return s; };
 
-    // Label placement: every mark and every word reserves its box; a name that
+    // Label placement: every mark and every word keeps clear air about it; a name that
     // cannot find clear ground is left off rather than stacked on another.
     // `view` is the part of the map on screen: a name sits wholly inside it or wholly
     // out, never cut by the frame. `within` asks one call for a seat inside only.
-    function ctPlacer(bounds, view) {
-      const boxes = [], outside = (b) => b[0] >= view[2] || b[2] <= view[0] || b[1] >= view[3] || b[3] <= view[1];
-      const cut = (bs) => view && !bs.every(outside) && bs.some(b => b[0] < view[0] || b[1] < view[1] || b[2] > view[2] || b[3] > view[3]);
-      const hit = (b, F) => b[0] < F[0] || b[1] < F[1] || b[2] > F[2] || b[3] > F[3] ||
-        boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+    // `u` is a pixel. A mark has an owner (`own`): its own name may stand close by it.
+    function ctPlacer(bounds, view, u = 1) {
+      const boxes = [], marks = [], tried = new Map(), outside = (b) => b[0] >= view[2] || b[2] <= view[0] || b[1] >= view[3] || b[3] <= view[1];
+      const over = (b, F) => b[0] < F[0] || b[1] < F[1] || b[2] > F[2] || b[3] > F[3];
+      const cut = (bs) => view && !bs.every(outside) && bs.some(b => over(b, view));
+      const near = (b, air) => boxes.some(o => b[0] < o[2] + air && b[2] > o[0] - air && b[1] < o[3] + air && b[3] > o[1] - air);
+      const gap = (b, x, y, r) => Math.hypot(Math.max(b[0] - x, x - b[2], 0), Math.max(b[1] - y, y - b[3], 0)) - r;
       return {
         reserve: (x0, y0, x1, y1) => boxes.push([x0, y0, x1, y1]),
-        // a point label: right of the mark first, then the other conventional seats
-        point: (x, y, r, w, h, below, within) => {
-          const g = r + h * 0.22, m = h * 0.32, t = h + (below || 0);
-          const seats = [[x + g, y + m, "start"], [x - g, y + m, "end"], [x, y - g - h * 0.1, "middle"], [x, y + g + h * 0.72, "middle"],
-            [x + g * 0.8, y - g * 0.6, "start"], [x + g * 0.8, y + g * 0.6 + h * 0.6, "start"], [x - g * 0.8, y - g * 0.6, "end"], [x - g * 0.8, y + g * 0.6 + h * 0.6, "end"]];
+        held: () => boxes.slice(),
+        put: (held) => boxes.splice(0, boxes.length, ...held), // back to what was held then
+        mark: (x, y, r, own) => marks.push([x, y, r, own]),
+        // a point label takes the first clear seat of `seats` (see ctSeats). `of` is the mark it names,
+        // { x, y, r, own }: no other mark may stand as near,
+        // but one on the very spot is taken for its own. `air` is the clear pixels about it.
+        point: (seats, w, h, of, air, below, within) => {
           for (const [sx, sy, anchor] of seats) {
-            const x0 = anchor === "start" ? sx : anchor === "end" ? sx - w : sx - w / 2;
-            const b = [x0, sy - h * 0.78, x0 + w, sy - h * 0.78 + t];
-            if (!hit(b, within || bounds) && !cut([b])) { boxes.push(b); return { x: sx, y: sy, anchor }; }
+            const x0 = anchor === "start" ? sx : anchor === "end" ? sx - w : sx - w / 2, b = [x0, sy - h * 0.78, x0 + w, sy + h * 0.22 + (below || 0)];
+            if (over(b, within || bounds) || cut([b]) || near(b, Math.min(air, 4) * u)) continue;
+            const ink = [x0, b[1] + 0.1 * h, b[2], b[3] - 0.1 * h], far = Math.max(air * u, of ? gap(ink, of.x, of.y, of.r) + air * u / 4 : 0); // the letters do not fill their box
+            if (marks.some(m => gap(ink, m[0], m[1], m[2]) < (of && (m[3] === of.own || Math.hypot(m[0] - of.x, m[1] - of.y) < of.r) ? u : far))) continue;
+            boxes.push(b); return { x: sx, y: sy, anchor };
           }
           return null;
         },
-        // a line label: slide along until the whole run is clear and nearly straight
-        along: (pts, w, h, straight, within, avoid, on) => { // `on`: whether a point is ground this name may stand on
+        // a line label: slide out from the middle until the whole run is clear and nearly straight.
+        // `avoid` are points of other lines: no more than `most` of them under the name, and as few as can be.
+        // One that may cross a line may stand closer to marks and names too
+        along: (pts, w, h, straight, within, avoid, on, most) => { // `on`: whether a point is ground this name may stand on
           const L = ctLen(pts); if (L < w * 1.04) return null;
-          const tries = [0.5, 0.45, 0.55, 0.4, 0.6, 0.35, 0.65, 0.3, 0.7, 0.25, 0.75, 0.2, 0.8, 0.15, 0.85, 0.1, 0.9];
-          // a close view holds a short piece of a long line, so look for it in finer steps
-          if (within) for (let c = 0.025; c < 1; c += 0.025) tries.push(c);
-          for (const c of tries) {
-            const s = ctStretch(pts, L * c - w / 2, L * c + w / 2); if (!s) continue;
-            const chord = Math.hypot(s[9][0] - s[0][0], s[9][1] - s[0][1]); if (chord < w * (straight || 0.95) || on && !s.every(on)) continue;
+          const step = Math.max(0.0125, 4 * u / L), cum = ctCum(pts), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), far = 2 * h, X0 = Math.min(...xs) - far, X1 = Math.max(...xs) + far, Y0 = Math.min(...ys) - far, Y1 = Math.max(...ys) + far;
+          const shun = (avoid || []).filter(q => q[0] > X0 && q[0] < X1 && q[1] > Y0 && q[1] < Y1); let best = null, least = (most || 0) + 1;
+          const seat = (c) => {
+            const s = ctStretch(pts, L * c - w / 2, L * c + w / 2, cum); if (!s || within && over([...s[4], ...s[4]], within)) return null;
+            const chord = Math.hypot(s[9][0] - s[0][0], s[9][1] - s[0][1]); if (chord < w * (straight || 0.95) || on && !s.every(on)) return null;
             // boxes at the points and halfway between, so no mark slips through a gap
             const bs = s.flatMap((p, i) => i ? [[(p[0] + s[i - 1][0]) / 2, (p[1] + s[i - 1][1]) / 2], p] : [p]).map(p => [p[0] - h * 0.5, p[1] - h * 1.1, p[0] + h * 0.5, p[1] + h * 0.3]);
-            if (bs.some(b => hit(b, within || bounds)) || cut(bs)) continue;
-            if (avoid && avoid.some(q => bs.some(b => q[0] > b[0] - h / 2 && q[0] < b[2] + h / 2 && q[1] > b[1] - h / 2 && q[1] < b[3] + h / 2))) continue;
-            boxes.push(...bs); return s;
+            return cut(bs) || bs.some(b => over(b, within || bounds)) ? null : [s, bs, [0, 1, 2, 3].map(i => (i < 2 ? Math.min : Math.max)(...bs.map(b => b[i])))];
+          };
+          // a line is often tried again with less to avoid: where it could stand is worked out once
+          let seats = tried.get(pts); if (!seats || seats.within !== within || seats.w !== w || seats.h !== h) tried.set(pts, seats = Object.assign([], { within, w, h }));
+          for (let k = 0; k * step < 1 - w / L; k++) {
+            if (seats[k] === undefined) seats[k] = seat(0.5 + (k & 1 ? -1 : 1) * ((k + 1) >> 1) * step); if (!seats[k]) continue;
+            const [, bs, all] = seats[k], air = (most ? 1 : 4) * u, m = h / 2;
+            if (bs.some(b => near(b, (most ? 2 : 4) * u)) || marks.some(m => gap(all, m[0], m[1], m[2]) < air && bs.some(b => gap(b, m[0], m[1], m[2]) < air))) continue;
+            const n = shun.filter(q => q[0] > all[0] - m && q[0] < all[2] + m && q[1] > all[1] - m && q[1] < all[3] + m && bs.some(b => q[0] > b[0] - m && q[0] < b[2] + m && q[1] > b[1] - m && q[1] < b[3] + m)).length;
+            if (n < least) { least = n; best = seats[k]; if (!n) break; }
           }
-          return null;
+          if (best) boxes.push(...best[1]); return best && best[0];
         }
       };
     }
+    // the seats about a mark in the order a cartographer tries them: upper right first, the
+    // right before the left, and all the near ones before a ring a little further out
+    // Given the name's width `w`, last of all over or under the mark but slid to one side
+    const ctSeats = (x, y, r, h, w) => [0.22, 0.7].flatMap(o => [[0.8, -0.6], [1, 0], [0.8, 0.6], [0, -1], [-0.8, -0.6], [-1, 0], [0, 1], [-0.8, 0.6], [0.5, -0.87], [0.5, 0.87], [-0.5, -0.87], [-0.5, 0.87]]
+      .map(([cx, cy]) => [x + cx * (r + o * h), y + cy * (r + o * h) + h * (0.31 + 0.41 * cy), cx > 0 ? "start" : cx ? "end" : "middle"]))
+      .concat(!w ? [] : [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([sx, cy]) => [x + 0.2 * w * sx, y + cy * (r + 0.22 * h) + h * (0.31 + 0.41 * cy), "middle"]));
 
     // The symbol set, drawn at ~11 screen px about the origin. `c` is the ink.
     const ctInk = "#22303a";
@@ -15116,7 +15136,7 @@
       // ---- on the land: allegiance ribbons, borders, rivers ----
       const blocOf = (i) => { const r = model.regions[i]; return live.bloc ? live.bloc[r.id] : (RO(r) === 1 ? "dominion" : r.bloc); };
       parts.push(`<g clip-path="url(#landClip)">`);
-      const inTown = atlas && box && cart.R && cam.w / (box.width * (window.devicePixelRatio || 1)) < 0.62; // close enough for streets
+      const inTown = cam.w <= 0.9 * WX && atlas && box && cart.R && cam.w / (box.width * (window.devicePixelRatio || 1)) < 0.62; // close enough for streets, which sharpen() paints
       const wide = Math.max(u, 0.35), becks = cart.brooks.map(b => b.pts.length < 2 ? "" : ribbon(b.pts, t => brookHalf(b.area, t) * wide)), broad = cart.rivers.map((ctr, ri) => ctr.length < 2 ? "" : ribbon(ctr, t => riverHalf(model.rivers[ri].flow, t) * wide));
       // a border that follows a river leaves the water its own colour
       if (inTown) parts.push(`<mask id="dry" maskUnits="userSpaceOnUse" x="0" y="0" width="${WX}" height="${WY}"><rect width="${WX}" height="${WY}" fill="#fff"/><path d="${becks.concat(broad).join("")}" fill="#000" stroke="#000" stroke-width="${(1.2 * u).toFixed(2)}"/></mask>`);
@@ -15186,19 +15206,20 @@
 
       // ---- marks ----
       // names keep inside the view when their mark does, so the frame never cuts one off
-      const seen = zc < 1 ? [cam.x, cam.y, cam.x + cam.w, cam.y + cam.h] : null, place = ctPlacer([0, 0, WX, WY], seen);
-      const seatAt = (x, y, r, w, h, below) => (seen && x > seen[0] && x < seen[2] && y > seen[1] && y < seen[3] && place.point(x, y, r, w, h, below, seen)) || place.point(x, y, r, w, h, below);
+      const seen = zc < 1 ? [cam.x, cam.y, cam.x + cam.w, cam.y + cam.h] : null, place = ctPlacer([0, 0, WX, WY], seen, u);
+      // a name for the mark `of`, in view if the mark is
+      const seatAt = (of, w, h, air, below, seats) => { const q = seats || ctSeats(of.x, of.y, of.r, h); return (seen && of.x > seen[0] && of.x < seen[2] && of.y > seen[1] && of.y < seen[3] && place.point(q, w, h, of, air, below, seen)) || place.point(q, w, h, of, air, below); };
       const mark = (sym, kind, id, x, y, o) => {
         o = o || {}; const s = u * (o.size || 1);
         const ring = o.held && o.held !== "none" ? `<circle class="gatering" r="7.4" fill="none" stroke="${BLOC_COLORS[o.held]}" stroke-width="1.3"/>` : "";
         const worn = o.worn ? `<circle r="6.6" fill="none" stroke="#b0432e" stroke-width="1.2" stroke-dasharray="2.4 2.4"/>` : "";
         parts.push(ctSymbol(sym, (o.cls || sym) + (o.worn ? " decayed" : ""), x, y, s, o.worn ? "#b0432e" : SYM_COLOR[sym], o.rot, ring + worn + (o.tip ? `<ellipse rx="7" ry="7" fill="#fff" fill-opacity="0" data-region="${o.at}"><title>${o.tip}</title></ellipse>` : "")));
         if (kind) drawnMarks.push({ kind, id, x, y });
-        place.reserve(x - 6 * s, y - 6 * s, x + 6 * s, y + 6 * s);
+        place.mark(x, y, 6 * s, o.own === undefined ? kind + id : o.own); // a town's own marks carry its region
       };
       const zoomer = box && document.querySelector(".hud-zoom"); // no name hides under the zoom buttons
       if (zoomer) { const z = zoomer.getBoundingClientRect(), k = cam.w / box.width; place.reserve(cam.x + (z.left - box.left) * k, cam.y + (z.top - box.top) * k, cam.x + (z.right - box.left) * k, cam.y + (z.bottom - box.top) * k); }
-      const names = []; // [text, x, y, r, px, style] queued by importance
+      const names = []; // [text, x, y, style, owner] queued by importance
 
       // settlements first: everything else yields to them
       const townR = (s) => ciMark(s.tier) * u;
@@ -15207,16 +15228,16 @@
       const towns = model.settlements.concat(fallen.filter(r => epoch < r.abandonedEpoch).map(r => ({ regionId: r.id, name: r.placeName, tier: RP(r) > 2000 ? "works-town" : "frontier-post", x: r.c[0], y: r.c[1] })))
         .map(s => ({ s, reg: model.regions[s.regionId], x: s.x, y: fy(s.y), r: townR(s) }));
       // close enough to see the streets, the dot shrinks to the square and marks and names keep outside the town
-      const streets = atlas && box && cart.R && cam.w / (box.width * (window.devicePixelRatio || 1)) < 0.62;
+      const streets = cam.w <= 0.9 * WX && atlas && box && cart.R && cam.w / (box.width * (window.devicePixelRatio || 1)) < 0.62;
       if (streets) tillFields(cart, 0, 0, WX, WY);
       if (streets) towns.forEach(t => { t.dot = ciMark(t.s.tier, true) * u; t.r = Math.max(t.r, 0.8 * townReach(snaps[epoch].pop[t.reg.id], t.reg.isCapital)); });
-      towns.forEach(t => place.reserve(t.x - t.r, t.y - t.r, t.x + t.r, t.y + t.r));
+      towns.forEach(t => place.mark(t.x, t.y, t.r, t.reg.id));
       const plants = new Map(); // the aetherworks as drawn, for the mark and the names to keep off
-      if (streets) cart.sites.forEach((s, i) => { const P = s.works && rlPlant(cart.R, s); if (P) { plants.set(model.regions[i].id, P); place.reserve(P.x - 11, P.y - 11, P.x + 11, P.y + 11); } });
+      if (streets) cart.sites.forEach((s, i) => { const P = s.works && rlPlant(cart.R, s); if (P) { plants.set(model.regions[i].id, P); place.mark(P.x, P.y, 11, model.regions[i].id); } });
       const FACE = { town: "'Alegreya Sans'", relief: "Marcellus" };
-      const along = (cls, id, str, pts, px, track, dy, into, view, avoid, on) => { // `view` null seats it anywhere on the map
+      const along = (cls, id, str, pts, px, track, dy, into, view, avoid, on, most) => { // `view` null seats it anywhere on the map
         const caps = cls === "n-relief", face = caps ? FACE.relief : "Alegreya", w = (textWidth(caps ? str.toUpperCase() : str, px, face) + str.length * track) * u * 1.05;
-        const fit = cls === "n-sea" ? 0.96 : 0.9, s = place.along(pts, w, px * u, fit, view === undefined ? seen : view, avoid, on) || (view === undefined && seen && place.along(pts, w, px * u, fit, null, null, on)); if (!s) return false;
+        const fit = cls === "n-sea" ? 0.96 : 0.9, s = place.along(pts, w, px * u, fit, view === undefined ? seen : view, avoid, on, most) || (view === undefined && seen && place.along(pts, w, px * u, fit, null, null, on)); if (!s) return false;
         into.push(`<defs><path id="${id}" d="${ctD(ctSmooth(ease(s), 2, false).map(p => [p[0] / u, p[1] / u]))}"/></defs><text class="${cls}" transform="scale(${u.toFixed(5)})" font-size="${px}" letter-spacing="${track}" stroke-width="2.4" dy="${dy}"><textPath href="#${id}" startOffset="50%" text-anchor="middle">${esc(str)}</textPath></text>`);
         return true;
       };
@@ -15226,7 +15247,7 @@
         return [q[0] - (b[1] - a[1]) * s, q[1] + (b[0] - a[0]) * s];
       });
       const late = []; // line names, drawn over the marks
-      const frontier = rival.flatMap(e => e.pts);
+      const dots = (ps) => ps.flatMap(p => pylons(p, 6 * u)).filter(q => !seen || q[0] > seen[0] && q[0] < seen[2] && q[1] > seen[1] && q[1] < seen[3]), frontier = dots(rival.map(e => e.pts));
       const beside = (t, k) => { const s = (k ? -1 : 1) * (t.r + 8 * u), x = t.x + s; return [x < 9 * u || x > WX - 9 * u ? t.x - s : x, Math.min(t.y + t.r + 5 * u, WY - 8 * u)]; };
       const townOf = (reg) => towns.find(t => t.reg.id === reg.id) || { x: reg.c[0], y: fy(reg.c[1]), r: 2 * u };
 
@@ -15237,7 +15258,7 @@
           let k = 0, bd = Infinity; (R ? R.pts : []).forEach((q, j) => { const d = Math.hypot(q[0] - p.x, q[1] - p.y); if (d < bd) { bd = d; k = j; } });
           const a = R && R.pts[Math.max(0, k - 1)], b = R && R.pts[Math.min(R.pts.length - 1, k + 1)];
           mark("pass", "pass", i, p.x, fy(p.y), { held: p.heldBy, worn: p.condition !== undefined && p.condition < 0.7, size: 0.75, rot: a ? Math.atan2(-(b[1] - a[1]), b[0] - a[0]) * 180 / Math.PI : 0 });
-          if (poi) names.push([p.name, p.x, fy(p.y), 6 * u, 12, "relief-pt"]);
+          if (poi) names.push([p.name, p.x, fy(p.y), "relief-pt", "pass" + i]);
         });
       }
       const toShore = (P) => { // the redrawn coast moved a little; quays move with it
@@ -15249,7 +15270,7 @@
         let p = toShore(reg.shorePt);
         const t = townOf(reg), away = Math.hypot(p[0] - t.x, p[1] - t.y), need = t.r + 8 * u;
         if (away < need) p = [t.x + (p[0] - t.x || 1) / (away || 1) * need, t.y + (p[1] - t.y) / (away || 1) * need];
-        mark("port", "port", i, clamp(p[0], 8 * u, WX - 8 * u), clamp(p[1], 8 * u, WY - 8 * u), { held: reg.heldBy });
+        mark("port", "port", i, clamp(p[0], 8 * u, WX - 8 * u), clamp(p[1], 8 * u, WY - 8 * u), { held: reg.heldBy, own: reg.id });
       });
       if (poi) {
         model.bridges.forEach((b, i) => { // the span stands on the bed, square to the stream
@@ -15267,20 +15288,21 @@
           const reg = model.regions.find(r => r.id === model.freeport.regionId), Q = reg.shorePt ? toShore(reg.shorePt) : at(reg);
           const x = clamp(Q[0], 8 * u, WX - 8 * u), y = clamp(Q[1] + (reg.isPort === 1 ? 15 * u : 0), 8 * u, WY - 8 * u);
           mark("freeport", "freeport", 0, x, y);
-          names.push([model.freeport.name, x, y, 6 * u, 12, "minor"]);
+          names.push([model.freeport.name, x, y, "minor", "freeport0"]);
         }
         if (model.sanctuary) {
-          mark("sanctuary", "sanctuary", 0, model.sanctuary.x, fy(model.sanctuary.y));
-          names.push([model.sanctuary.name, model.sanctuary.x, fy(model.sanctuary.y), 6 * u, 12, "minor"]);
+          const { x, y: up, name } = model.sanctuary, y = fy(up), t = towns.find(t => Math.hypot(t.x - x, t.y - y) < 6 * u), own = t ? t.reg.id : "sanctuary0"; // in a town, it is one of the town's marks
+          mark("sanctuary", "sanctuary", 0, x, y, { own });
+          names.push([name, x, y, "minor", own]);
         }
       }
       // beside the town: the works, the aerie, the Dominion's flag
       const works = worksIn(epoch);
       model.regions.filter(r => works.has(r.id)).forEach(reg => {
-        const P = plants.get(reg.id), [x, y] = P ? [P.x, P.y - 11 - 9 * u] : beside(townOf(reg), 0); mark("refinery", "refinery", reg.id, x, y);
+        const P = plants.get(reg.id), [x, y] = P ? [P.x, P.y - 11 - 9 * u] : beside(townOf(reg), 0); mark("refinery", "refinery", reg.id, x, y, { own: reg.id });
       });
-      if (atlas || poi || view === "sky") model.regions.filter(r => r.isSkyport === 1).forEach(reg => { const [x, y] = beside(townOf(reg), 1); mark("skyport", "skyport", reg.id, x, y); });
-      if (model.dominion) { const f = townOf(model.regions[model.dominion.foothold]); mark("dominion", null, 0, f.x + 4 * u, f.y - f.r - 8 * u); }
+      if (atlas || poi || view === "sky") model.regions.filter(r => r.isSkyport === 1).forEach(reg => { const [x, y] = beside(townOf(reg), 1); mark("skyport", "skyport", reg.id, x, y, { own: reg.id }); });
+      if (model.dominion) { const f = townOf(model.regions[model.dominion.foothold]); mark("dominion", null, 0, f.x + 4 * u, f.y - f.r - 8 * u, { own: model.dominion.foothold }); }
 
       // two steps in, a town is its buildings: a short row under the dot, the rarest first,
       // and each says its name when pointed at
@@ -15300,28 +15322,55 @@
         if (!atlas && !inst) telling.unshift("healer", "waterworks", "wardstation", "gar"); // on a data plate, the services it was asked for
         row.sort((a, b) => telling.indexOf(a[0]) - telling.indexOf(b[0])).splice(near ? 4 : 3);
         const P = plants.get(reg.id), foot = t.r * (streets ? 1.3 : 1) + (streets ? 9 : 19) * u, over = P && Math.abs(P.x - t.x) < 11 + 7 * u * row.length && Math.abs(t.y + foot - P.y) < 13 + 6 * u; // over the town when its works stand below it
-        row.forEach(([sym, cls, kind], i) => mark(sym, kind, reg.id, t.x + (i - (row.length - 1) / 2) * 13 * u, t.y + (over ? -foot : foot), { cls, size: 0.85, at: reg.id, tip: MARK_NAMES[sym][0].toUpperCase() + MARK_NAMES[sym].slice(1) }));
+        row.forEach(([sym, cls, kind], i) => mark(sym, kind, reg.id, t.x + (i - (row.length - 1) / 2) * 13 * u, t.y + (over ? -foot : foot), { cls, size: 0.85, at: reg.id, own: reg.id, tip: MARK_NAMES[sym][0].toUpperCase() + MARK_NAMES[sym].slice(1) }));
       });
 
       const RANK = { metropolis: 0, city: 1, "works-town": 2, "frontier-post": 3 }, SIZE = [21, 16.5, 14, 12.5], CLS = ["cap", "city", "town", "post"];
       const byRank = towns.slice().sort((a, b) => RANK[a.s.tier] - RANK[b.s.tier] || RP(b.reg) - RP(a.reg));
       const showVal = !atlas && SHOW_NUMBERS && !LENS.cats; // a category is read from the legend
       const seatTown = (t) => {
-        const k = RANK[t.s.tier], h = SIZE[k] * u, w = textWidth(t.s.name, SIZE[k], FACE.town) * u * (k < 2 ? 1.1 : 1.04), sit = (r) => seatAt(t.x, t.y, r, w, h, showVal ? 12.5 * u : 0);
-        // the capital is always named: a step further out, or over the clutter if it must
-        const seat = (k < 3 || zc < 1 ? sit(t.r) : null) || (k ? null : sit(t.r * 2) || sit(t.r * 3)); if (seat || k) return seat;
+        const k = RANK[t.s.tier], h = SIZE[k] * u, w = textWidth(t.s.name, SIZE[k], FACE.town) * u * (k < 2 ? 1.1 : 1.04), sit = (out, air) => seatAt({ ...t, own: t.reg.id }, w, h, air, showVal ? 12.5 * u : 0, ctSeats(t.x, t.y, t.r * out, h, w));
+        // a town takes a tighter seat before it goes without. The capital is always named: a step further out, or over the clutter if it must
+        const seat = (k < 3 || atlas || zc < 1 ? sit(1, 7) : null) || (k < 3 ? sit(1, 2) || sit(0.8, 2) || sit(1, 0.5) || sit(0.8, 0.5) : null) || (k ? null : [1.4, 2, 3, 5, 8].reduce((got, m) => got || sit(m, 2), null)); if (seat || k) return seat;
         const left = t.x > WX / 2, x = t.x + (left ? -1 : 1) * (t.r + h * 0.22), y = t.y + h * 0.12; place.reserve(left ? x - w : x, y - h * 0.8, left ? x : x + w, y + h * 0.25);
         return { x, y, anchor: left ? "end" : "start" };
       };
-      // the capital picks its seat before the mountains do: on a small screen there is not room for both
-      const capSeat = new Map(byRank.filter(t => !RANK[t.s.tier]).map(t => [t, seatTown(t)]));
+      const townSeat = new Map(), seatTowns = (list) => { // those that found no room pick first the next time round, and the best round stands
+        const bare = place.held(), gone = (m) => list.filter(t => !m.get(t)), loss = (m) => gone(m).reduce((a, t) => a + [1e6, 1e4, 1e2, 1][RANK[t.s.tier]], 0);
+        let order = list, best = null, held = bare;
+        for (let k = 0; k < 6; k++) {
+          place.put(bare); const m = new Map(order.map(t => [t, seatTown(t)]));
+          if (!best || loss(m) < loss(best)) { best = m; held = place.held(); }
+          const out = gone(m); if (!out.length) break;
+          order = order.filter(t => !RANK[t.s.tier]).concat(out, order.filter(t => RANK[t.s.tier] && !out.includes(t))); // after the capital
+        }
+        place.put(held); best.forEach((seat, t) => townSeat.set(t, seat));
+      };
+      // towns pick their seats before mountains and rivers do: those have a whole line to look
+      // along, and must not move a town about when the view moves them. The least places wait
       // a range is lettered on its crest, or alongside where summits and passes hold the crest
-      if (atlas) model.ridges.forEach((R, i) => {
+      const letterRanges = () => atlas && model.ridges.forEach((R, i) => {
         if (!(R.name && !R.isSpur || near)) return;
         const c = ease(R.pts.map(flip)), T = cart.R, ashore = (p) => !T || !T.water[clamp(p[1] / T.cell | 0, 0, T.H - 1) * T.W + clamp(p[0] / T.cell | 0, 0, T.W - 1)];
+        const flanks = [5, 20, -12, 30, -22, 42, -34, 56, -48].map(o => aside(c, o));
         // clear of the coloured frontiers first, over them only if it must; in view before out of it
-        [[seen, frontier], [seen], ...(seen ? [[null, frontier], [null]] : [])].some(([view, shy]) => [5, 20, -12, 30, -22, 42, -34, 56, -48].some(o => along("n-relief", "rdg" + i, `${R.name} ${R.kind}`, aside(c, o), 15, 3.4, 0, late, view, shy, ashore)));
+        [[seen, 0], [seen, 99], ...(seen ? [[null, 0], [null, 99]] : [])].some(([view, most]) => flanks.some(q => along("n-relief", "rdg" + i, `${R.name} ${R.kind}`, q, 15, 3.4, 0, late, view, frontier, ashore, most)));
       });
+      const upTo = (k) => byRank.filter(t => RANK[t.s.tier] <= k);
+      if (seen) { seatTowns(upTo(2)); letterRanges(); }
+      else { // the whole map holds still, so there a range chooses first: clear of where the towns would like to be, or of the cities only, if no town is left bare by it
+        const bare = place.held(), named = () => [...townSeat.values()].filter(Boolean).length;
+        const round = (k) => {
+          place.put(bare); late.length = 0; seatTowns(upTo(k)); const n = place.held().length;
+          letterRanges(); place.put(bare.concat(place.held().slice(n))); seatTowns(upTo(2));
+          return { towns: named(), late: late.slice(), held: place.held(), seats: [...townSeat] };
+        };
+        const wide = round(2);
+        if (atlas && wide.late.length < model.ridges.filter(R => R.name && !R.isSpur).length) {
+          const tight = round(1);
+          if (tight.late.length <= wide.late.length || tight.towns < wide.towns) { place.put(wide.held); late.splice(0, late.length, ...wide.late); wide.seats.forEach(([t, seat]) => townSeat.set(t, seat)); }
+        }
+      }
       // the dots: filled where the grid reaches, hollow where it does not
       // and of four ranks: a star in a ring, a ringed dot, a dot, a small dot
       towns.forEach(({ s, reg, x, y, r: edge, dot }) => {
@@ -15334,16 +15383,19 @@
 
       // ---- names, by importance; a name without clear ground is left off ----
       const textAt = (cls, str, seat, px, extra) => `<text class="${cls}" x="${X(seat.x)}" y="${X(seat.y)}" font-size="${(px * u).toFixed(2)}" text-anchor="${seat.anchor}" stroke-width="${(2.6 * u).toFixed(2)}"${extra || ""}>${esc(str)}</text>`;
-      byRank.forEach(t => {
+      const nameTown = (t) => {
         const k = RANK[t.s.tier], px = SIZE[k], h = px * u, val = showVal ? String(cellValue(t.reg)) : "", vh = 12.5 * u;
-        const seat = k ? seatTown(t) : capSeat.get(t);
+        const seat = townSeat.get(t);
         if (seat) parts.push(textAt("placename n-" + CLS[k], t.s.name, seat, px));
         if (showVal) {
           const v = seat ? { x: seat.x, y: seat.y + vh * 0.98, anchor: seat.anchor }
-            : seatAt(t.x, t.y, t.r, textWidth(val, 12.5, FACE.town) * u, vh, 0) || { x: t.x, y: t.y + t.r + vh, anchor: "middle" };
+            : seatAt({ ...t, own: t.reg.id }, textWidth(val, 12.5, FACE.town) * u, vh, 2) || { x: t.x, y: t.y + t.r + vh, anchor: "middle" };
           parts.push(textAt("cellval", val, v, 12.5));
         }
-      });
+      };
+      const posts = byRank.filter(t => RANK[t.s.tier] === 3);
+      if (showVal) seatTowns(posts); // their numbers are wanted before the sea's name
+      byRank.filter(t => showVal || !posts.includes(t)).forEach(nameTown);
       if (showVal) model.regions.forEach(reg => { // land without a town still has its number
         if (!towns.some(t => t.reg.id === reg.id)) parts.push(textAt("cellval", String(cellValue(reg)), { x: reg.c[0], y: fy(reg.c[1]), anchor: "middle" }, 12.5));
       });
@@ -15364,18 +15416,43 @@
         } else { const n = S.outer.length; best = [S.outer.reduce((a, p) => a + p[0], 0) / n, S.outer.reduce((a, p) => a + fy(p[1]), 0) / n, 0, 200]; }
         if (best) along("n-sea", "sealbl" + si, S.name, [[best[0] - best[3] * 0.6, best[1] + 5 * u], [best[0], best[1] - 5 * u], [best[0] + best[3] * 0.6, best[1] + 5 * u]], 21, 3, 5, parts);
       });
-      const ashore = (pts) => { // a river's stretches on land, longest first: a name out on a lake reads as the lake's
-        const runs = [[]]; for (const p of pts) { if (cart.R && cart.R.water[(p[1] / cart.R.cell | 0) * cart.R.W + (p[0] / cart.R.cell | 0)]) runs.push([]); else runs[runs.length - 1].push(p); }
+      const ashore = (pts, ok) => { // a river's stretches on land, longest first: a name out on a lake reads as the lake's
+        const runs = [[]]; for (const [k, p] of pts.entries()) { if (!ok(k / (pts.length - 1)) || cart.R && cart.R.water[(p[1] / cart.R.cell | 0) * cart.R.W + (p[0] / cart.R.cell | 0)]) runs.push([]); else runs[runs.length - 1].push(p); }
         return runs.filter(r => r.length > 2).sort((a, b) => b.length - a.length);
       };
-      // a river's name keeps off lumen lines and made roads, on its other bank if need be, and stays on screen first of all
-      const dots = (ps) => ps.flatMap(p => pylons(p, 6 * u)).filter(q => !seen || q[0] > seen[0] && q[0] < seen[2] && q[1] > seen[1] && q[1] < seen[3]), strung = dots(cart.wires.map(e => e.pts)), made = strung.concat(dots(model.roadEdges.filter(e => e.cls !== "track").map(e => routeOf(e.a, e.b))));
-      if (poi || atlas) cart.rivers.forEach((pts, i) => { const RV = model.rivers[i]; const runs = ashore(pts), put = (where, shy, o) => runs.some(r => along("n-river", "rvl" + i, RV.kind === "River" ? "the " + RV.name : RV.name + " " + RV.kind, aside(ease(ease(r)), o || 0), 14, 0.6, -5, parts, where, shy)); put(seen, made) || put(seen, made, 21) || put(seen, strung) || put(seen, strung, 21) || put(seen) || put(null); });
-      if (poi && model.stillName) {
-        const still = model.regions.filter(r => r.stillair === 1);
-        if (still.length) names.push([model.stillName, still.reduce((a, r) => a + r.c[0], 0) / still.length, fy(still.reduce((a, r) => a + r.c[1], 0) / still.length), 14 * u, 12, "minor"]);
-      }
-      names.forEach(([str, x, y, r, px, cls]) => { const seat = seatAt(x, y, r, textWidth(str, px, FACE.town) * u * 1.04, px * u, 0); if (seat) parts.push(textAt("n-" + cls, str, seat, px)); });
+      // a river's name keeps off every line that people made, on its other bank if need be, and over as few as can be if it must
+      const roads = (track) => model.roadEdges.filter(e => (e.cls === "track") === track).map(e => routeOf(e.a, e.b));
+      const loud = dots([...cart.wires.map(e => e.pts), ...(cart.R ? raLines(cart.R).map(l => l.pts) : []), ...roads(false)]), made = loud.concat(frontier, dots(roads(true)));
+      const water = cart.rivers.concat(cart.brooks.map(b => b.pts)).filter(w => w.length > 1).flatMap(w => dots([w]).map(q => [q[0], q[1], w]));
+      if (poi || atlas) cart.rivers.forEach((pts, i) => {
+        const RV = model.rivers[i], str = RV.kind === "River" ? "the " + RV.name : RV.name + " " + RV.kind, half = (t) => riverHalf(RV.flow, t);
+        const bank = Math.max(0, half(0.7) * wide / u - 2), all = made.concat(water.filter(q => q[2] !== pts)); // off the water where it is broad
+        // where it is a river first; its headwaters, a hairline that could be any brook, only for want of that
+        const [main, rest] = [(t) => half(t) >= 0.5 * half(1), () => true].map(ok => { const runs = ashore(pts, ok).map(r => ease(ease(r))); return [-bank, 21 + bank].flatMap(o => runs.map(r => aside(r, o))); }), tries = [[all, 0], [made, 0], [loud, 0], [loud, 999]];
+        [...[main, rest].flatMap(runs => tries.map(t => [runs, seen, ...t])), [main, null, loud, 999], [rest, null, loud, 999]].some(([runs, view, lines, most]) => runs.some(r => along("n-river", "rvl" + i, str, r, 14, 0.6, -5, parts, view, lines, null, most)));
+      });
+      const still = model.regions.filter(r => r.stillair === 1);
+      if (poi && model.stillName && still.length) names.push([model.stillName, still.reduce((a, r) => a + r.c[0], 0) / still.length, fy(still.reduce((a, r) => a + r.c[1], 0) / still.length), "minor", null]);
+      // country has no mark: its name lies on it, far from any town or town's name and off the frontiers, or it is left out
+      const openSeats = (x, y, w, h) => {
+        const rings = still.map(r => r.ring.map(flip)), [X0, X1, Y0, Y1] = [0, 1].flatMap(k => [Math.min, Math.max].map(m => m(...rings.flat().map(p => p[k])))), step = Math.max(10 * u, (X1 - X0) / 20, (Y1 - Y0) / 20), held = place.held(), out = [];
+        for (let sy = Y0; sy < Y1; sy += step) for (let sx = X0; sx < X1; sx += step) if (rings.some(r => pointInRing(sx, sy, r))) out.push([sx, sy, "middle"]);
+        const off = (b, x, y, air) => Math.hypot(Math.max(b[0] - x, x - b[2], 0), Math.max(b[1] - y, y - b[3], 0)) > air;
+        return out.sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y)).filter(([sx, sy]) => {
+          const b = [sx - w / 2, sy - 0.7 * h, sx + w / 2, sy + 0.2 * h];
+          return towns.every(t => off(b, t.x, t.y, t.r + 44 * u)) && frontier.every(q => off(b, q[0], q[1], 11 * u)) && !held.some(o => b[0] < o[2] + 30 * u && b[2] > o[0] - 30 * u && b[1] < o[3] + 30 * u && b[3] > o[1] - 30 * u);
+        });
+      };
+      const inTowns = names.filter(n => n[4] === null || towns.some(t => t.reg.id === n[4])), nameSpot = ([str, x, y, cls, own]) => {
+        const h = 12 * u, w = textWidth(str, 12, FACE.town) * u * 1.04, t = towns.find(t => t.reg.id === own), T = t && townSeat.get(t), k = t && SIZE[RANK[t.s.tier]] * u;
+        // a name for something in a named town goes under or over the town's,
+        // for on the other side of the dot it would be a second town
+        const seats = own === null ? openSeats(x, y, w, h) : T ? [[T.x, T.y + 0.22 * k + 4.2 * u + 0.78 * h, T.anchor], [T.x, T.y - 0.78 * k - 4.2 * u - 0.22 * h, T.anchor]] : null;
+        const seat = seatAt({ x, y, r: own === null ? Infinity : t ? t.r : 6 * u, own }, w, h, own === null ? 12 : 7, 0, seats); if (seat) parts.push(textAt("n-" + cls, str, seat, 12));
+      };
+      names.filter(n => !inTowns.includes(n)).forEach(nameSpot);
+      if (!showVal) { seatTowns(posts); posts.forEach(nameTown); }
+      inTowns.forEach(nameSpot);
 
       // ---- what the reader has picked ----
       if (inspectId >= 0 && inspectId < model.regions.length)

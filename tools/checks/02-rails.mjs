@@ -1,7 +1,7 @@
 // Railways: node tools/checks/02-rails.mjs /path/to/worktree/src
 import { resolve } from "node:path"; import { pathToFileURL } from "node:url"; import * as d3 from "d3-delaunay";
 globalThis.d3 = d3;
-const from = (f) => import(pathToFileURL(resolve(process.argv[2] || "src", f)).href), eng = await from("engine/engine.mjs"), { buildRelief, growFields, rlTown } = await from("relief.mjs"), { ctRivers, ctJoin, ctSmooth } = await from("carto.mjs"), { raLines, raTrack } = await from("rails.mjs");
+const from = (f) => import(pathToFileURL(resolve(process.argv[2] || "src", f)).href), eng = await from("engine/engine.mjs"), { buildRelief, growFields, rlTown, rlPlant, rlAerie, rlMine } = await from("relief.mjs"), { ctRivers, ctJoin, ctSmooth } = await from("carto.mjs"), { raLines, raTrack } = await from("rails.mjs");
 let bad = 0; const say = (good, m) => { console.log((good ? "ok  : " : "FAIL: ") + m); if (!good) bad++; };
 const flat = (p) => [p[0], 1000 - p[1]], run = (g) => { let r; do r = g.next(); while (!r.done); return r.value; };
 
@@ -18,27 +18,33 @@ function world(seed, regions, year) {
   return { R, sites, ways };
 }
 
-let lines = 0, astray = 0, wet = 0, tight = 1e9, over = 0, bare = 0, moved = 0, housed = 0, held = 0;
-const worlds = [["quay", 30], ["atlas-3", 24], ["fresh12", 40], ["atlas-19", 24], ["land-3", 60], ["bord-1", 40]], empty = [];
+const worlds = [["quay", 30], ["fresh12", 40], ["atlas-1", 24], ["atlas-3", 24], ["atlas-7", 24], ["p5", 24], ["atlas-19", 24], ["atlas-12", 30], ["land-3", 60], ["bord-1", 40], ["harbor", 24], ["mist-4", 36], ["ember", 50], ["vale-2", 24]];
+const far = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]), side = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+const near = (P, x, y) => { let best = 1e9, k = 1; for (let i = 1; i < P.length; i++) { const [a, b] = P[i - 1], dx = P[i][0] - a, dy = P[i][1] - b, t = Math.max(0, Math.min(1, ((x - a) * dx + (y - b) * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(x - a - t * dx, y - b - t * dy); if (d < best) { best = d; k = i; } } if (k < P.length - 1 && far(P[k], [x, y]) < far(P[k - 1], [x, y])) k++; const a = P[Math.max(0, k - 2)], b = P[k]; return { d: best, h: Math.atan2(b[1] - a[1], b[0] - a[0]) }; };
+const no = {}, fail = (k, why) => (no[k] = no[k] || []).push(why); let lines = 0, stations = 0, tight = 1e9, over = 0, housed = 0, held = 0, short = 1e9, off = 0, least = 1;
 for (const [seed, n] of worlds) {
-  const { R, sites } = world(seed, n, 10), L = raLines(R), early = world(seed, n, 0), side = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
-  if (!L.length) { empty.push(seed); continue; } const grown = sites.map(S => ({ ...S, town: S.peak })); lines += L.length;
-  if (JSON.stringify(L) !== JSON.stringify(raLines(early.R))) moved++;
-  const tracks = raTrack(R), by = (p, j) => Math.hypot(p[0] - sites[j].x, p[1] - sites[j].y) < 1.7 * sites[j].peak + 36;
-  L.forEach((l, n) => { const P = l.pts;
-    if (l.a === l.b || !by(P[0], l.a) || !by(P[P.length - 1], l.b)) astray++;
-    P.forEach(([x, y], i) => { if (R.water[(y / R.cell | 0) * R.W + (x / R.cell | 0)]) wet++;
-      const a = P[i - 2], b = P[i], c = P[i + 2]; if (a && c) tight = Math.min(tight, Math.hypot(b[0] - a[0], b[1] - a[1]) * Math.hypot(c[0] - b[0], c[1] - b[1]) * Math.hypot(c[0] - a[0], c[1] - a[1]) / (2 * Math.abs(side(a, b, c)) || 1e-9)); });
-    const T = tracks[n].P; for (let i = 1; i < T.length; i++) { const a = T[i - 1], b = T[i], w = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  const { R, sites, ways } = world(seed, n, 10), L = raLines(R), halts = R.halts || [], grown = sites.map(S => ({ ...S, town: S.peak })), long = (P) => P.reduce((s, p, i) => s + (i ? far(p, P[i - 1]) : 0), 0);
+  if (!L.some(l => long(l.pts) > 180)) fail("main", seed); if (!L.length || !halts.length) { fail("bare", seed); continue; }
+  const first = world(seed, n, 0).R; if (JSON.stringify(L) !== JSON.stringify(raLines(first)) || JSON.stringify(halts.map(h => [h.j, h.x, h.y])) !== JSON.stringify(first.halts.map(h => [h.j, h.x, h.y]))) fail("years", seed);
+  lines += L.length; stations += halts.length; console.log(`      ${seed}: ${L.length} lines, ${Math.round(L.reduce((s, l) => s + long(l.pts), 0))} units, ${halts.length} towns`);
+  halts.forEach((h, i) => { const S = sites[h.j]; if (halts.some((o, k) => k < i && o.j === h.j)) fail("two", seed + " " + h.j); if (halts.some((o, k) => k < i && far([o.x, o.y], [h.x, h.y]) < 30)) fail("bunch", seed + " " + h.j);
+    let d = 99; for (let v = -14; v <= 14; v += 0.7) for (let u = -14; u <= 14; u += 0.7) { const x = h.x + u, y = h.y + v, c = (y / R.cell | 0) * R.W + (x / R.cell | 0), q = Math.hypot(u, v); if (q < d && R.fields.who[c] === h.j) { const b = rlTown(R, R.fields, grown, x, y); if (b && b.kind !== "street") d = q; } } if (d > 12) fail("field", `${seed} ${h.j}`); });
+  const roads = ways.filter(w => w.cls === "highway"), tracks = raTrack(R), works = sites.flatMap(S => S.peak ? [[rlPlant(R, S), 10], [S.aerie && rlAerie(R, S), 7], [rlMine(R, S), 9]].filter(q => q[0]) : []);
+  L.forEach((l, n) => { const P = l.pts, e = P.length - 1; short = Math.min(short, long(P)); if (long(P) < 60) fail("short", seed);
+    for (const [i, j] of [[0, 1], [e, e - 1]]) { const h = Math.atan2(P[j][1] - P[i][1], P[j][0] - P[i][0]); if (halts.some(q => q.line === l && far([q.x, q.y], P[i]) < 9)) continue; if (!L.some(o => { if (o === l) return false; const q = near(o.pts, ...P[i]); return q.d < 0.5 && Math.abs(Math.sin(q.h - h)) < 0.25; })) fail("end", `${seed} ${l.a}-${l.b}`); }
+    let open = 0, by = 0; P.forEach(([x, y], i) => { if (R.water[(y / R.cell | 0) * R.W + (x / R.cell | 0)]) fail("wet", seed); if (works.some(([q, r]) => far([q.x, q.y], [x, y]) < r)) fail("works", seed);
+      if (!sites.some(S => S.peak && far([S.x, S.y], [x, y]) < 1.45 * S.peak + 28)) { const d = Math.min(...roads.map(w => near(w.pts, x, y).d)); open++; if (d <= 12) by++; off = Math.max(off, d); }
+      const a = P[i - 2], b = P[i], c = P[i + 2]; if (a && c) tight = Math.min(tight, far(a, b) * far(b, c) * far(a, c) / (2 * Math.abs(side(a, b, c)) || 1e-9)); });
+    if (open > 9) { least = Math.min(least, by / open); if (by / open < 0.8) fail("road", `${seed} ${l.a}-${l.b}`); }
+    const T = tracks[n].P; for (let i = 1; i < T.length; i++) { const a = T[i - 1], b = T[i], w = far(a, b) || 1;
       for (const v of [-0.7, 0, 0.7]) { held++; if (rlTown(R, R.fields, grown, a[0] - (b[1] - a[1]) / w * v, a[1] + (b[0] - a[0]) / w * v)) housed++; }
-      for (const s of R.streams) for (let k = 1; k < s.length; k++) { const c = s[k - 1], d = s[k], p = side(c, d, a), q = side(c, d, b); if (p * q >= 0 || side(a, b, c) * side(a, b, d) >= 0) continue; over++; const at = a[2] + (b[2] - a[2]) * p / (p - q); if (!tracks[n].spans.some(z => at > z[0] && at < z[1])) bare++; } }
-  });
+      for (const s of R.streams) for (let k = 1; k < s.length; k++) { const c = s[k - 1], d = s[k], p = side(c, d, a), q = side(c, d, b); if (p * q >= 0 || side(a, b, c) * side(a, b, d) >= 0) continue; over++; const at = a[2] + (b[2] - a[2]) * p / (p - q); if (!tracks[n].spans.some(z => at > z[0] && at < z[1])) fail("bridge", seed); } } });
+  sites.forEach((S, j) => { const q = S.works && R.siding(j); if (q) for (const [x, y] of q.pts) if (rlTown(R, R.fields, grown, x, y)) { fail("siding", seed + " " + j); break; } });
 }
-say(!empty.length, `a railway in every world (${lines} lines in ${worlds.length})${empty.length ? ", none in " + empty.join() : ""}`);
-say(lines && !astray, `every line joins two towns (${astray} astray)`);
-say(lines && !wet, `no point of a line lies in the sea or a lake (${wet} do)`);
-say(lines && tight >= 12 && tight < 1e9, `no curve is tighter than 12 units (tightest ${tight.toFixed(1)})`);
-say(over && !bare, `every river crossing has its viaduct (${over} crossings, ${bare} without)`);
-say(lines && !moved, `the lines are the same in the first year and the last (${moved} worlds differ)`);
-say(lines && housed / held < 0.005, `the track keeps off the houses of the largest town there ever was (${housed} of ${held} spots on one)`);
+const none = (k, m) => say(lines && !no.bare && !no[k], m + (no[k] ? `: ${no[k].length} not, ${[...new Set(no[k])].slice(0, 6).join(", ")}` : ""));
+none("main", `every world has a main line (${lines} lines and ${stations} stations in ${worlds.length} worlds)`);
+none("two", "no town has two stations"); none("end", "every end of a line is at a station, or on another line and in line with it"); none("field", "every station is within 12 units of its own town's houses"); none("bunch", "no two stations are closer than 30 units");
+none("short", `no line is shorter than 60 units (shortest ${short.toFixed(0)})`); none("road", `away from towns at least 80% of each line is within 12 units of a highway (least ${(100 * least).toFixed(0)}%)`); say(lines && off <= 25, `and none of it is over 25 from one (furthest ${off.toFixed(1)})`);
+say(lines && tight >= 12 && tight < 1e9, `no curve is tighter than 12 units (tightest ${tight.toFixed(1)})`); none("wet", "no line lies in the sea or a lake"); none("works", "no line runs through an aetherworks, a landing field or a mine"); none("bridge", `every river crossing has its viaduct (${over} crossings)`);
+none("years", "the lines and stations are the same in the first year and the last"); say(lines && housed / held < 0.002, `the track keeps off the houses of the largest town there ever was (${housed} of ${held} spots on one)`); none("siding", "no siding runs between houses");
 process.exit(bad ? 1 : 0);

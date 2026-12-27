@@ -3,7 +3,7 @@
 // model's and is exported, so they are drawn here and never moved.
 
 import { ctD } from './carto.mjs';
-import { raLines } from './rails.mjs';
+import { raLines, raClear } from './rails.mjs';
 import { rlAt, rlBins, rlEdge, rlPlant, rlTown, rlYards } from './relief.mjs';
 
     // ---- Lumen body ---------------------------------------------------------
@@ -32,6 +32,7 @@ import { rlAt, rlBins, rlEdge, rlPlant, rlTown, rlYards } from './relief.mjs';
       const wet = ([x, y], m) => rlAt(R, R.water, x, y) > 0.2 || rlEdge(R, x, y) < m;
       const ways = R.luWays = R.luWays || rlBins((R.ways || []).concat(raLines(R)).map(w => w.pts), 3);
       const free = ([x, y], m, plant, among) => { // `m` to each side
+        if (raClear(R, x, y) < 0.5 * m) return false; // sidings, stations and their yards too
         for (const [a, b] of ways.get(Math.floor(y / 8) * 4096 + Math.floor(x / 8)) || []) { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); if (Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy) < m + 0.7) return false; }
         return (plant || !yards.some(([Y, r]) => Math.hypot(x - Y.x, y - Y.y) < r + 2.5 * m)) && (among || ![[0, 0], [-m, -m], [m, -m], [-m, m], [m, m]].some(([p, q]) => rlTown(R, F, sites, x + p, y + q)));
       };

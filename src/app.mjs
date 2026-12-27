@@ -422,10 +422,11 @@ const d3 = globalThis.d3;
     function layAgain(m) {
       const C = cart, R = C.R; if (!R || C.laidFor === m) return;
       C.laidFor = m; clearTimeout(_layTimer); tillFields(C, 0, 0, WX, WY);
-      const N = { ...R, ways: waysOf(m), laid: null, wayBins: null, luWays: null };
+      const F = R.fields, N = { ...R, ways: waysOf(m), lanes: null, laid: null, wayBins: null, luWays: null,
+        fields: { ...F, lots: [], hamlets: F.hamlets.map(L => L.map(h => ({ ...h, P: undefined }))), spots: null, spans: null, inns: null } }; // whatever was worked out from the old roads
       C.laying = raKey(N) !== R.railsKey; if (!C.laying) return;
       _layTimer = setTimeout(() => inTurns(raLay(N), () => cart === C && C.laidFor === m, () => {
-        C.R = N; C.laying = false; N.fields.inns = C.quarters = C.shapes = null; render(model, params); }), 160);
+        C.R = N; C.laying = false; C.quarters = C.shapes = null; render(model, params); }), 160);
     }
     // where the pylons of a wire stand: at each bend, and every `span` or so between
     const pylons = (p, span) => p.flatMap((a, i) => {

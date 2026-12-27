@@ -12,7 +12,7 @@ const eng = await load("engine/engine.mjs"), rel = await load("relief.mjs"), ct 
 // the app's own way of making a map, without its page: borders and the raster are left out
 const part = (from, to) => { const a = app.indexOf(from), b = app.indexOf(to, a); if (a < 0 || b < 0) throw new Error("app.mjs has no " + from); return app.slice(a, b); };
 const make = new Function("E", "L", "C", `const { WX, WY, hashStr, segInt, pointInRing } = E, { growRelief, growFields, rlReach } = L, { ctCurve, ctD, ctSmooth, ctBorders, ctRings, ctRivers, ctJoin } = C;
-  let cart = null, geo, params, model, mapMode = "atlas"; const RELIEF_W = 0, RELIEF_H = 0; function* growBorders(R, s, b) { return b; } function* shadeTile() {}
+  let cart = null, geo, params, model, mapMode = "atlas"; const RELIEF_W = 0, RELIEF_H = 0; function* growBorders(R, s, b) { return b; } function* shadeTile() {} function tillFields() {} function* raLay() {}
   ${part("const flip =", "// Long work in short turns")} ${part("function routeOf", "// where the pylons")}
   return (g, p, m) => { geo = g; params = p; model = m; cart = buildCart(m); const job = growCart(m, cart); let r; do r = job.next(); while (!r.done); return r.value; };`)(eng, rel, ct);
 export const world = (hash) => { const S = eng.parseHash("#seed=" + hash), regions = eng.buildTopology(S), geo = eng.buildGeology(regions, S), m = eng.applyAttributes(regions, S, geo); return { m, c: make(geo, S, m) }; };

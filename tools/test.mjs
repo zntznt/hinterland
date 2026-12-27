@@ -760,14 +760,15 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
     let off = 0; for (let k = 0; k < whole.length; k++) off = Math.max(off, Math.abs(whole[k] - halves[k]));
     if (off <= 1 && new Set(whole).size > 40) ok("the close view joins without seams: strips match the whole to the last grey level");
     else fail(`the close view shows its strips: up to ${off} levels apart`);
-    // the same with trees and fields on it, which reach across the joins; and only ever close up
+    // the same with trees and fields on it, which reach across the joins; the fields are there from afar too
     R.fields = null; const vale = [{ x: 300, y: 150, biome: "forest", rain: 70, warm: 60, till: 1, was: 1 }], bare = [{ ...vale[0], till: 0, was: 0 }], Q = { x: 240, y: 120, w: 120, h: 60 };
     const full = shadeRelief(R, vale, 360, 180, false, Q), cuts = [0, 37, 74, 111, 148].flatMap(y => { const n = Math.min(37, 180 - y); return [...shadeRelief(R, vale, 360, n, false, { ...Q, y: Q.y + y / 3, h: n / 3 })]; });
     const far = shadeRelief(R, vale, 150, 75, false, Q); R.fields = null;
     const wild = shadeRelief(R, bare, 360, 180, false, Q), farWild = shadeRelief(R, bare, 150, 75, false, Q); R.fields = null;
     let torn = 0, sown = 0; for (let k = 0; k < full.length; k++) { torn = Math.max(torn, Math.abs(full[k] - cuts[k])); if (k % 4 === 0 && Math.abs(full[k] - wild[k]) > 12) sown++; }
-    if (torn <= 1 && sown > 0.15 * 360 * 180 && far.every((v, k) => v === farWild[k])) ok(`close up a town has its fields (${Math.round(100 * sown / 64800)}% of the ground about it), with no seam in tree or furrow, and the whole map stays plain`);
-    else fail(`close-up fields and trees: ${torn} levels apart at the joins, ${sown} pixels sown, plain from afar ${far.every((v, k) => v === farWild[k])}`);
+    let seen = 0; for (let k = 0; k < far.length; k += 4) if (Math.abs(far[k] - farWild[k]) > 8) seen++;
+    if (torn <= 1 && sown > 0.15 * 360 * 180 && seen > 0.15 * 150 * 75) ok(`close up a town has its fields (${Math.round(100 * sown / 64800)}% of the ground about it), with no seam in tree or furrow, and the whole map shows them too (${Math.round(100 * seen / 11250)}%)`);
+    else fail(`close-up fields and trees: ${torn} levels apart at the joins, ${sown} pixels sown, ${seen} from afar`);
     // the fields follow the people: a hamlet ploughs less than a city, and ground let go is neither field nor forest until it is forgotten
     const land = (till, was) => { const o = shadeRelief(R, [{ ...vale[0], till, was }], 360, 180, false, Q); let n = 0; for (let k = 0; k < o.length; k += 4) if (Math.abs(o[k] - wild[k]) > 12) n++; return [n, o]; };
     const city = land(1, 1), hamlet = land(0.35, 0.35), fled = land(0, 1), gone = land(0, 0); R.fields = null;

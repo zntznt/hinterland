@@ -371,6 +371,7 @@ const d3 = globalThis.d3;
         rivers, brooks,
         seas: shapes(m.seaShapes), lakes: shapes(m.lakeShapes) });
     }
+    const sownBy = (C) => (tillFields(C, 0, 0, WX, WY), C.sites).map(s => s.till + "/" + s.was).join(); // what this year's fields are drawn from
     // the same cart with its ground: terrain, redrawn coast, first raster
     function* growCart(m, plain) {
       const R = yield* growRelief({ seed: hashStr(String(params.seed)), WX, WY, seaLevel: m.seaLevel, grid: plain.geo.reliefGrid,
@@ -381,7 +382,7 @@ const d3 = globalThis.d3;
       const c = waterPaths({ ...plain, R, rivers: plain.rivers.map(reach), brooks: plain.brooks.map((b, i) => ({ ...b, pts: reach(b.pts, plain.rivers.length + i) })), roads: new Map(), seas: R.sea.length ? [R.sea.map(rg => ctSmooth(rg, 1, true))] : [], lakes: R.lakes.map(rg => [ctSmooth(rg, 1, true)]) });
       yield* growFields(R, c.sites, true); tillFields(c, 0, 0, WX, WY); yield* raLay(R);
       c.borders = yield* growBorders(R, c.sites, c.borders); c.cellD = ctRings(c.borders.walks).map(rg => ctCurve(rg, true));
-      c.whole = yield* shadeTile(c, { x: 0, y: 0, w: WX, h: WY }, mapMode === "atlas" ? "land" : "grey", RELIEF_W, RELIEF_H);
+      c.whole = yield* shadeTile(c, { x: 0, y: 0, w: WX, h: WY, sown: sownBy(c) }, mapMode === "atlas" ? "land" : "grey", RELIEF_W, RELIEF_H);
       return c;
     }
     // Long work in short turns between frames, dropped as soon as nobody wants it.
@@ -473,7 +474,7 @@ const d3 = globalThis.d3;
     }
     // Shade one kind of raster for the ground `T` covers, strip by strip.
     function* shadeTile(C, T, kind, OW, OH) {
-      const px = T.w / OW, rows = Math.max(8, Math.ceil(3e4 / OW)), shade = rasterOf(OW, OH), wet = kind === "grey" && px < BUILT ? "calm" : "sea", sea = T[wet] && kind === "grey" ? null : rasterOf(OW, OH); // close up the atlas has ships on its sea, and data has not
+      const px = T.w / OW, rows = Math.max(8, Math.ceil(3e4 / OW)), shade = rasterOf(OW, OH), wet = kind === "grey" && px < BUILT ? "calm" : "sea", sea = T[wet] && (kind === "grey" || px >= BUILT) ? null : rasterOf(OW, OH); // close up the atlas has ships on its sea, and data has not
       const U = kind === "land" && px < BUILT ? yield* growBuilt(C.R, C.R.fields, C.sites, T.x - 0.5 * px, T.y - 0.5 * px, OW + 2, OH + 2, px) : null; // the town once for the tile, not once a strip
       // close up, the bare ground and open water of a view outlast the year: kept on this cart
       // for the last view only, strip by strip, so a dragged slider keeps what it finished
@@ -534,7 +535,12 @@ const d3 = globalThis.d3;
       if (!box || !cam) return;
       const x = Math.max(0, cam.x), y = Math.max(0, cam.y), w = Math.min(WX, cam.x + cam.w) - x, h = Math.min(WY, cam.y + cam.h) - y;
       const k = sharpness(box);
-      if (!k) { C.tile = C.keep = null; cv.style.display = "none"; clipWet(); return; }
+      if (!k) {
+        C.tile = C.keep = null; cv.style.display = "none"; clipWet();
+        // the whole map shows the fields too: once a new year has rested, it is painted again behind the old one
+        const whole = C.whole, sown = sownBy(C); if (kind === "land" && whole.sown !== sown) setTimeout(() => job === _sharpen && inTurns(shadeTile(C, { ...whole, sown }, kind, RELIEF_W, RELIEF_H), () => job === _sharpen && C === cart, (t) => { C.whole = t; composeBase(document.getElementById("relief"), t, atlas, fillOf); }), 300);
+        return;
+      }
       const OW = Math.round(w * k), OH = Math.round(h * OW / w);
       const T = C.tile && ["x", "y", "w"].every((q, i) => Math.abs(C.tile[q] - [x, y, w][i]) < 1e-6) && (C.tile.sea || C.tile.calm).width === OW ? C.tile : null;
       const sown = tillFields(C, x, y, w, h) + "|" + C.wires.filter(e => e.pts.some(p => p[0] > x - 20 && p[0] < x + w + 20 && p[1] > y - 20 && p[1] < y + h + 20)).map(e => e.a + ":" + e.b + e.cls).join() + "|" + C.R.railsKey; // and the lumen lines it can see, and the roads and railways

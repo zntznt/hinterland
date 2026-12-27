@@ -814,7 +814,7 @@ import { cnGround } from './country.mjs';
         if (bank < 3.6) p = bank < 0.45 * g ? 0 : Math.max(p, high * rlSmooth(3.6, 1.6, bank) * rlSmooth(-0.35, 0.35, noise(x * 0.06, y * 0.06 + 20)) * 0.8);
         if (R.toWater[c] < 4 && rlStrand(R, x, y)[0] < rlBeach(R, F, x, y) + 0.4 * g) p = 0;
         const b = rlTown(R, F, sites, x, y); if (b) p = b.kind === "park" ? 0.8 : b.kind === "garden" ? 0.3 : b.kind === "gone" ? 0.12 : 0;
-        if (rlClear(R, x, y) < 0) p = 0;
+        if (!b && rlClear(R, x, y) < 0) p = 0;
         if (yards.some(([P, r]) => Math.abs(x - P.x) < r && Math.abs(y - P.y) < r && Math.hypot(x - P.x, y - P.y) < r)) p = 0;
         if (rlHash(i, j, 23) >= p) continue;
         // sizes run from saplings to the odd giant, smaller at a wood's edge and up at the tree line
@@ -1130,4 +1130,4 @@ import { cnGround } from './country.mjs';
     }
 
 // ---- Relief API ------------------------------------------------------------
-export { rlReach, buildRelief, growRelief, growFields, growBorders, shadeRelief, shadeSea, rlContour, rlNoise, rlArea, rlPlant, rlBridges, rlEdge, rlWater, rlRiverworks, rlTimber, rlTrees, growBuilt, rlSmooth, rlHash, rlAt, rlBins };
+export { rlReach, buildRelief, growRelief, growFields, growBorders, shadeRelief, shadeSea, rlContour, rlNoise, rlArea, rlPlant, rlBridges, rlEdge, rlWater, rlRiverworks, rlTimber, rlTrees, growBuilt, rlSmooth, rlHash, rlAt, rlBins, rlTown, rlYards };

@@ -1,0 +1,54 @@
+// usage: node tools/checks/03-lumen.mjs /path/to/worktree/src
+import * as d3 from "d3-delaunay"; import { resolve } from "node:path"; import { pathToFileURL } from "node:url";
+globalThis.d3 = { Delaunay: d3.Delaunay };
+const src = resolve(process.argv[2] || "src"), load = (f) => import(pathToFileURL(src + "/" + f).href);
+const E = await load("engine/engine.mjs"), M = await load("relief.mjs"), L = await load("lumen.mjs"), D = await load("roads.mjs");
+let bad = 0; const say = (good, text) => { console.log((good ? "ok  : " : "FAIL: ") + text); if (!good) bad++; };
+const run = (g) => { let r; do r = g.next(); while (!r.done); return r.value; };
+
+// the ink of a drawing, for each unit of its length: width x opacity x contrast with green ground
+const GROUND = [150, 180, 125], hex = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+function ink(svg, len) {
+  let t = 0, group = 1;
+  for (const [tag] of svg.matchAll(/<g[^>]*>|<\/g>|<path[^>]*>/g)) {
+    const at = (k, d) => { const m = tag.match(new RegExp(` ${k}="([^"]*)"`)); return m ? m[1] : d; };
+    if (tag === "</g>") { group = 1; continue; } if (tag.startsWith("<g")) { group = +at("opacity", 1); continue; }
+    if (at("stroke", "none") === "none") continue;
+    const runs = at("d", "").split("M").filter(Boolean).map(q => q.split("L").map(p => p.split(",").map(Number)));
+    const long = runs.reduce((s, q) => s + q.slice(1).reduce((v, p, i) => v + Math.hypot(p[0] - q[i][0], p[1] - q[i][1]), 0), 0);
+    const dash = at("stroke-dasharray", "").split(" ").map(Number), full = dash.length > 1 ? dash[0] / (dash[0] + dash[1]) : 1;
+    t += long * full * +at("stroke-width") * +at("opacity", 1) * group * Math.hypot(...hex(at("stroke")).map((v, i) => v - GROUND[i]));
+  }
+  return t / len;
+}
+const length = (p) => p.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - p[i][0], q[1] - p[i][1]), 0);
+const pylons = (p) => p.flatMap((a, i) => { const b = p[i + 1]; if (!b) return [a]; const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 17)); return Array.from({ length: n }, (_, k) => [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); });
+const o = { u: 1.5, atlas: true, inTown: false }; let loud = 0, road = Infinity, faint = Infinity, trunk = Infinity, plain = 0, loose = 0, count = 0;
+for (const h of ["atlas-3&regions=24", "fresh12&regions=40", "quay&regions=30", "atlas-19&regions=24"]) {
+  const S = E.parseHash(`#seed=${h}&ep=10`), T = E.buildTopology(S), m = E.applyAttributes(T, S, E.buildGeology(T, S)), flip = (p) => [p[0], 1000 - p[1]];
+  const wires = m.conduitEdges.map(e => ({ a: e.a, b: e.b, cls: e.cls, pts: pylons(m.wire(e.a, e.b).map(flip)) })); count += wires.length;
+  for (const e of m.roadEdges.filter(e => e.cls === "road")) { const pts = m.ways.get(e.a < e.b ? e.a + ":" + e.b : e.b + ":" + e.a).map(flip); road = Math.min(road, ink(D.rdDraw([{ ...e, pts }], o), length(pts))); }
+  for (const e of wires) { const q = ink(L.luDraw([e], [], o), length(e.pts)); loud = Math.max(loud, q); if (e.cls === "trunk") trunk = Math.min(trunk, q); else plain = Math.max(plain, q); faint = Math.min(faint, ink(L.luDraw([e], [], { ...o, atlas: false }), length(e.pts)) / q); }
+  // every wire is one path.conduit, from the one town to the other
+  const drawn = [...L.luDraw(wires, [], o).matchAll(/<path class="conduit" d="([^"]*)"/g)].map(q => q[1].match(/[-\d.]+,[-\d.]+/g).map(p => p.split(",").map(Number)));
+  const at = (i) => { const r = m.regions[i]; return [r.c[0], 1000 - r.c[1]]; }, by = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1;
+  wires.forEach((e, i) => { const d = drawn[i], A = at(e.a), B = at(e.b); if (!d || !(by(d[0], A) && by(d[d.length - 1], B) || by(d[0], B) && by(d[d.length - 1], A))) loose++; });
+}
+say(loud < road, `the strongest wire lays down ${loud.toFixed(0)} of ink, the weakest road ${road.toFixed(0)}`);
+say(trunk > plain, `a trunk line is stronger than the others (${trunk.toFixed(0)} against ${plain.toFixed(0)})`);
+say(faint > 1.5, `where the grid is the subject it is drawn at least ${faint.toFixed(1)} times as strong`);
+say(count > 80 && !loose, `${count} wires in 4 worlds, ${loose} of them short of a town`);
+
+// two towns with a river and a bay between them: a pier under every pylon in the water, a tower at each end
+const bay = [[700, 380], [840, 380], [840, 1000], [700, 1000]], river = Array.from({ length: 120 }, (_, k) => [560, 200 + 4 * k, 1.2]);
+const R = M.buildRelief({ seed: 7, WX: 1600, WY: 1000, seaLevel: 10, grid: { nx: 96, ny: 96, v: new Float32Array(97 * 97).fill(40) }, seas: [[bay]], lakes: [], rivers: [river.map(p => p.slice(0, 2))], dry: [] });
+R.streams = [river]; const town = (x, y) => ({ x, y, biome: "steppe", rain: 45, warm: 50, town: 16, stood: 16, peak: 16, till: 0, was: 0 }), sites = [town(458, 500), town(1000, 500)];
+const F = run(M.growFields(R, sites)), wire = { a: 0, b: 1, cls: "road", pts: pylons([[458, 500], [1000, 500]]) }; R.wires = [wire];
+const px = 0.2, B = run(M.growBuilt(R, F, sites, 440, 480, 2900, 200, px)), pix = (x, y) => (Math.round((y - 480) / px) + B.M) * B.PW + Math.round((x - 440) / px) + B.M;
+const wet = wire.pts.filter(([x, y]) => M.rlAt(R, R.water, x, y) > 0.5 || M.rlEdge(R, x, y) < 0), dryOut = wet.filter(([x, y]) => { let n = 0; for (let k = 0; k < 24; k++) { const c = pix(x + 0.95 * Math.cos(k * 0.262), y + 0.95 * Math.sin(k * 0.262)); if (B.cover[c] > 0.95 && B.up[c] > 0.3 && B.wet[c]) n++; } return n < 18; });
+say(wet.length >= 6 && !dryOut.length, `${wet.length} pylons over water, ${dryOut.length} of them without a pier`);
+const stand = L.luStand ? L.luStand(R, F, sites, wire) : [], ends = [stand[0], stand[stand.length - 1]].map((q, i) => q && q.kind === "tower" ? Math.hypot(q.x - sites[i].x, q.y - sites[i].y) : 99);
+say(ends.every(d => d > 5 && d < 26), `the line ends in a receiving tower at the edge of each town (${ends.map(d => d.toFixed(0)).join(" and ")} units from the square)`);
+let gap = 0; for (let i = 1; i < stand.length; i++) { const a = stand[i - 1], b = stand[i]; for (let t = 0.05; t < 1; t += 0.05) { let c = 0; for (let v = -1.5; v <= 1.5; v += px) c = Math.max(c, B.cover[pix(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y) + v)]); if (c < 0.4) gap++; } }
+say(stand.length > 20 && !gap, `the cable is whole from tower to tower (${stand.length} masts, ${gap} gaps)`);
+process.exit(bad ? 1 : 0);

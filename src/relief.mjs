@@ -1073,7 +1073,7 @@ import { cnGround } from './country.mjs';
           else if (!z && !built && !sand && !crag && bank > 1.6 && (t = cnGround(R, F, sites, wv, wu, px, c0, e))) { r += t[0] * amt; gg += t[1] * amt; b += t[2] * amt; s += t[3] * amt; }
           if (sand) { const w = rlSmooth(0.2, 0.7, brim), g = 4 * noise(wv * 0.5, wu * 0.5); r += (208 + 27 * w + g - r) * sand; gg += (194 + 27 * w + g - gg) * sand; b += (158 + 26 * w + g - b) * sand; }
           if (crag) { r += (RL_ROCK[0] - r) * crag; gg += (RL_ROCK[1] - gg) * crag; b += (RL_ROCK[2] - b) * crag; }
-          if (U.cover[k2]) { const a = U.cover[k2] * amt; r += (U.rgb[k2 * 3] - r) * a; gg += (U.rgb[k2 * 3 + 1] - gg) * a; b += (U.rgb[k2 * 3 + 2] - b) * a; }
+          if (U.cover[k2]) { const a = U.cover[k2] * (U.wet[k2] ? 1 : amt); r += (U.rgb[k2 * 3] - r) * a; gg += (U.rgb[k2 * 3 + 1] - gg) * a; b += (U.rgb[k2 * 3 + 2] - b) * a; }
           if (z) { const a = 0.78 * amt, C = RL_LEAF[T.leaf[c] >> 3], l = 4 * (T.leaf[c] & 7) - 14; r += (C[0] + l - r) * a; gg += (C[1] + l - gg) * a; b += (C[2] + l * 0.6 - b) * a; }
           else if (T.shade[c]) { const a = 0.2 * amt; r += (70 - r) * a; gg += (84 - gg) * a; b += (84 - b) * a; }
         }

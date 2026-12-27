@@ -26,6 +26,7 @@ import { rlSmooth, rlHash, rlField, rlEdge } from './relief.mjs';
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) lump[j * n + i] = wave[j * n + i] - wave[j * n + (i + 2 & 511)];
       yield; const w = F.rareW = Math.ceil(W * cell / CN_D), all = sites.map(S => ({ x: S.x, y: S.y, till: 1, was: 1 })); F.rare = [];
       for (let k = 0; k < w * Math.ceil(H * cell / CN_D); k++) { if (k % 100 === 0) yield; F.rare.push(cnRare(R, F, all, k % w, k / w | 0)); }
+      F.grown = true; // a picture dropped half way leaves this to the next
     }
     // Streams of the desert that seldom run: each starts on a slope and finds its own way down,
     // wide in one place and lost in the next, until it meets another, a river or the level.

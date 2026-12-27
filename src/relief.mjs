@@ -87,7 +87,7 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
       const N = W * H, near = new Int32Array(N).fill(-1), d = new Float32Array(N).fill(1e9);
       for (let i = 0; i < N; i++) if (mask[i]) { near[i] = i; d[i] = 0; }
       const tryN = (i, x, y, j) => {
-        const s = near[j]; if (s < 0) return;
+        const s = near[j]; if (s < 0 || s === near[i]) return;
         const dx = x - s % W, dy = y - ((s / W) | 0), q = Math.sqrt(dx * dx + dy * dy);
         if (q < d[i]) { d[i] = q; near[i] = s; }
       };
@@ -118,8 +118,8 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
         return [px(x0) + (px(x1) - px(x0)) * t, py(y0) + (py(y1) - py(y0)) * t];
       };
       const id = (x, y, v) => ((y + 2) * (W + 4) + x + 2) * 2 + v; // v=0 horizontal edge, 1 vertical edge
-      for (let y = -1; y < H; y++) for (let x = -1; x < W; x++) {
-        const c = (at(x, y) > level ? 8 : 0) | (at(x + 1, y) > level ? 4 : 0) | (at(x + 1, y + 1) > level ? 2 : 0) | (at(x, y + 1) > level ? 1 : 0);
+      for (let y = -1; y < H; y++) for (let x = -1, c = 0; x < W; x++) {
+        c = (c & 4) << 1 | (c & 2) >> 1 | (at(x + 1, y) > level ? 4 : 0) | (at(x + 1, y + 1) > level ? 2 : 0); // its left side is the last one's right, and outside at first
         if (c === 0 || c === 15) continue;
         const T = id(x, y, 0), B = id(x, y + 1, 0), L = id(x, y, 1), R = id(x + 1, y, 1);
         const P = { [T]: () => cut(x, y, x + 1, y), [B]: () => cut(x, y + 1, x + 1, y + 1), [L]: () => cut(x, y, x, y + 1), [R]: () => cut(x + 1, y, x + 1, y + 1) };
@@ -149,7 +149,7 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
     function rlCoast(shapes, W, H, noise, keepDry, minArea) {
       if (!shapes.length) return { rings: [], mask: new Uint8Array(W * H) };
       const m = rlFill(shapes, W, H, RL_CELL);
-      const f = Float32Array.from(m, v => v ? 1 : -1);
+      const f = new Float32Array(m).map(v => v ? 1 : -1);
       rlBlur(f, W, H, 4);
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
         const i = y * W + x; if (f[i] < -0.98) continue;
@@ -637,7 +637,7 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
     // the sun is there and shadows come from outside the window.
     const n0 = (q) => Math.round(q.x * 8) + 4096 * Math.round(q.y * 8); // a number of its own for a thing at a place
     function* growBuilt(R, F, sites, x0, y0, PW0, PH0, px) {
-      const M = Math.ceil(9 / px), PW = PW0 + M, PH = PH0 + M, N = PW * PH, { noise, wind } = R; x0 -= M * px; y0 -= M * px;
+      const M = Math.ceil(9 / px), PW = PW0 + M, PH = PH0 + M, N = PW * PH, { noise, wind } = R; x0 -= M * px; y0 -= M * px; if (!F.grown) yield* cnGrow(R, F, sites); if (R.sidings) yield* R.sidings();
       const rgb = new Uint8ClampedArray(N * 3), cover = new Float32Array(N), smoke = new Float32Array(N), up = new Float32Array(N), wet = new Uint8Array(N);
       const box = (X, Y, r, f) => { for (let y = Math.max(0, Math.ceil((Y - r - y0) / px)); y <= Math.min(PH - 1, (Y + r - y0) / px); y++) for (let x = Math.max(0, Math.ceil((X - r - x0) / px)); x <= Math.min(PW - 1, (X + r - x0) / px); x++) f(y * PW + x, x0 + x * px, y0 + y * px); };
       const put = (k, C, a, h) => { rgb[k * 3] = C[0]; rgb[k * 3 + 1] = C[1]; rgb[k * 3 + 2] = C[2]; cover[k] = Math.max(cover[k], a); up[k] = h || 0; };
@@ -849,14 +849,14 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
 
     // the slow, resolution-free fields behind the shading, worked out once per terrain
     const rlFields = (R, sites) => R.fields || rlRun(growFields(R, sites));
-    function* growFields(R, sites) {
+    function* growFields(R, sites, later) { // `later`: the open country waits for the first picture close enough to show it
       const { W, H, noise } = R, WX0 = W * R.cell;
       // broad blur = the surrounding ground; height above it lights ridges, below it fills valleys
       const wide = R.h.slice(); rlBlur(wide, W, H, 7); yield;
       const near = R.h.slice(); rlBlur(near, W, H, 2); yield; // the fall line, for the fine gullies
       const gx = new Float32Array(W * H), gy = new Float32Array(W * H);
       for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; gx[i] = (near[i + 1] - near[i - 1]) * 31; gy[i] = (near[i + W] - near[i - W]) * 31; }
-      const far = (v) => { const D = rlDistance(Uint8Array.from(R.busy, b => b === v ? 1 : 0), W, H); D.d = D.d.map(q => Math.min(q * R.cell, 400)); return D; };
+      const far = (v) => { const D = rlDistance(R.busy.map(b => b === v ? 1 : 0), W, H); D.d = D.d.map(q => Math.min(q * R.cell, 400)); return D; };
       const Rd = far(2), Bk = far(1); yield;
       // What grows where. The engine tells a region's land by its rain, warmth and height; here
       // the same rules are asked of the ground itself, with those readings eased from one region
@@ -878,10 +878,10 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
       } }
       bio.concat(kind).forEach(f => rlBlur(f, cw, ch, 1)); rlBlur(pine, cw, ch, 1);
       yield;
-      const dry = Uint8Array.from(R.water, v => v ? 0 : 1);
+      const dry = R.water.map(v => v ? 0 : 1);
       // The sea floor. Shallows run out far from low country and drop away under high; rivers
       // build banks of silt at their mouths, and beyond the shelf the floor has hills of its own.
-      const off = rlDistance(dry, W, H), low = rlBlur(Float32Array.from(dry), W, H, 14), high = rlBlur(Float32Array.from(R.h, (v, i) => dry[i] ? v : 0), W, H, 14); yield;
+      const off = rlDistance(dry, W, H), low = rlBlur(new Float32Array(dry), W, H, 14), high = rlBlur(R.h.map((v, i) => dry[i] ? v : 0), W, H, 14); yield;
       const steep = new Float32Array(W * H), deep = new Float32Array(W * H), floor = new Float32Array(W * H), lit = new Float32Array(W * H);
       for (let i = 0; i < steep.length; i++) { const c = dry[i] ? i : off.near[i]; steep[i] = c < 0 ? 0 : Math.min(1, rlSmooth(0.025, 0.11, high[c] / (low[c] || 1)) + rlSmooth(0.5, 0.36, low[c]) * rlSmooth(-0.1, 0.25, noise(c % W * 0.03 + 90, (c / W | 0) * 0.03))); } // sand in the bays, rock on some of the points
       rlBlur(steep, W, H, 4); yield;
@@ -927,7 +927,7 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
         let b = null, bd = 60; for (let a = 0; a < RL_TAU; a += 0.1) for (let d = 3; d < bd; d += 1) { const x = S.x + d * Math.cos(a), y = S.y + d * Math.sin(a), k = (y / RC | 0) * W + (x / RC | 0); if (x < 0 || y < 0 || x >= WX0 || y >= H * RC) break; if (R.water[k]) { const o = ((y + 10 * Math.sin(a)) / RC | 0) * W + ((x + 10 * Math.cos(a)) / RC | 0); if (R.water[o]) { bd = d; b = { x, y, dx: Math.cos(a), dy: Math.sin(a) }; } break; } }
         return b; });
       const F = { eff, who, road: Rd.d, bank: Bk.d, shore, farm, lord, lay, turn: lay.map(a => [Math.cos(a), Math.sin(a)]), wide, gx, gy, cw, ch, bio, kind, pine, steep, deep, lit, off: off.d };
-      yield* cnGrow(R, F, sites);
+      if (!later) yield* cnGrow(R, F, sites);
       return R.fields = F;
     }
 
@@ -941,7 +941,7 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
       const cellOf = (p) => Math.max(0, Math.min(H - 1, p[1] / RC | 0)) * W + Math.max(0, Math.min(W - 1, p[0] / RC | 0)), rim = (p, m) => p[0] < m || p[1] < m || p[0] > W * RC - m || p[1] > H * RC - m;
       const lures = new Float32Array(N), lure = (c) => { if (lures[c]) return lures[c]; // how hard a border is to hold on this ground
         const x = (c % W + 0.5) * RC, y = ((c / W | 0) + 0.5) * RC; let v = R.busy[c] === 1 ? 0.16 : Math.max(0.16, 1 + 0.4 * noise(x * 0.05 + 60, y * 0.05) + 0.3 * noise(x * 0.17, y * 0.17 + 60) - 0.8 * rlSmooth(0.004, 0.035, R.h[c] - F.wide[c]));
-        for (const s of sites) { const d = Math.hypot(s.x - x, s.y - y); if (d < 26) v += 5 * (1 - d / 26); }
+        for (const s of sites) if (Math.abs(s.x - x) < 26 && Math.abs(s.y - y) < 26) { const d = Math.hypot(s.x - x, s.y - y); if (d < 26) v += 5 * (1 - d / 26); }
         return lures[c] = v; };
       const dist = new Float32Array(N).fill(Infinity), from = new Int32Array(N), keepNode = new Set(), fork = new Map(), keepEdge = new Set(E.filter(e => e.rim || e.regions.length !== 2 || Math.hypot(e.pts[0][0] - e.pts[e.pts.length - 1][0], e.pts[0][1] - e.pts[e.pts.length - 1][1]) < 12));
       const ends = (e) => [e.pts[0], e.pts[e.pts.length - 1]], hold = (e) => { keepEdge.add(e); for (const p of ends(e)) { keepNode.add(key(p)); fork.delete(key(p)); } }; keepEdge.forEach(hold);
@@ -1042,7 +1042,7 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
             const cut = rlSmooth(-0.55, 0.6, noise(wx * 0.021 + 9, wy * 0.021)), bend = 0.9 * noise(wx * 0.06, wy * 0.06 + 40), k = 1.05 / m;
             const ux = (GX[i] - bend * GY[i]) * k, uy = (GY[i] + bend * GX[i]) * k; // direction only; steepness sets the depth
             const rock = rlSmooth(0.24, 0.42, h[i] + 0.06 * noise(wx * 0.03, wy * 0.03 + 70)) * rlSmooth(0.2, 0.6, m), e = h[i];
-            h[i] += a * 0.0115 * (0.3 + 0.7 * cut) * rlGully(wx + 2.5 * noise(wx * 0.11, wy * 0.11), wy + 2.5 * noise(wx * 0.11 + 7, wy * 0.11), ux, uy, px, rock) * (1 - 0.4 * rock) + (rock > 0 ? 0.0145 * rock * (0.55 + 0.45 * cut) * rlRib(wx + 0.7 * noise(wx * 0.13, wy * 0.13), wy + 0.7 * noise(wx * 0.13 + 7, wy * 0.13), GX[i], GY[i], px) : 0);
+            h[i] += a * 0.0115 * (0.3 + 0.7 * cut) * rlGully(wx + 2.5 * noise(wx * 0.11, wy * 0.11), wy + 2.5 * noise(wx * 0.11 + 7, wy * 0.11), ux, uy, px, rock) * (1 - 0.4 * rock) + (rock > 0 && px < 7 / 9.5 ? 0.0145 * rock * (0.55 + 0.45 * cut) * rlRib(wx + 0.7 * noise(wx * 0.13, wy * 0.13), wy + 0.7 * noise(wx * 0.13 + 7, wy * 0.13), GX[i], GY[i], px) : 0);
             for (let f = 0.16, q = 0.0052; f < 2.6 && f * px < 0.16; f *= 2.1, q *= 0.46) h[i] += a * q * (1 - 0.5 * cut) * (1 - 0.7 * rock) * (0.5 - Math.abs(noise(wx * f + 3, wy * f))) * (1 - rlSmooth(0.07, 0.16, f * px)); // crags
             fine[i] = h[i] - e;
           }
@@ -1052,6 +1052,7 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
       if (keep) h = h.slice(); // trees and roofs are raised on a copy
       // the whole map is drawn as it always was; what grows and what is sown come in close
       const close = 1 - rlSmooth(0.6, 0.78, px), amt = neutral ? 0 : close, nap = 1 - close;
+      if (amt > 0 && !F.grown) rlRun(cnGrow(R, F, sites));
       const timber = rlTimber(R, F, sites), T = amt > 0 ? rlTrees(R, F, sites, h, PW, PH, V.x - 0.5 * px, V.y - 0.5 * px, px, amt, timber) : null, U = T && (pre || rlRun(growBuilt(R, F, sites, V.x - 0.5 * px, V.y - 0.5 * px, PW, PH, px)));
       const u0 = U && (U.row + U.M) * U.PW + U.M, uw = U && U.PW - PW;
       if (U) for (let y = 0, c = 0; y < PH; y++) for (let x = 0, k = y * U.PW + u0; x < PW; x++) h[c++] += 0.0052 * amt * U.up[k++];

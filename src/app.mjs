@@ -19,7 +19,7 @@ import {
 } from './engine/engine.mjs';
 import { growRelief, growFields, growBorders, shadeRelief, shadeSea, rlContour, rlArea, rlPlant, rlBridges, rlReach, growBuilt } from './relief.mjs';
 import { rdDraw } from './roads.mjs';
-import { raLines, raLay, raDraw } from './rails.mjs';
+import { raLines, raLay, raKey, raDraw } from './rails.mjs';
 import { luDraw } from './lumen.mjs';
 import { ciDraw, ciMark } from './cities.mjs';
 import { kyBorders, kySkylane, kyLegend } from './key.mjs';
@@ -379,20 +379,22 @@ const d3 = globalThis.d3;
       const all = [...plain.rivers, ...plain.brooks.map(b => b.pts)], ends = all.map((l, i) => { const e = l[l.length - 1]; return !e || (i < plain.rivers.length ? m.rivers[i].confluenceInto >= 0 : all.some((o, j) => j < i && o.some(p => Math.hypot(p[0] - e[0], p[1] - e[1]) < 0.6))); }), reach = (l, i) => ends[i] ? l : rlReach(R, l, i < plain.rivers.length);
       R.streams = R.streams.map(reach); R.ways = waysOf(m); R.sites = plain.sites;
       const c = waterPaths({ ...plain, R, rivers: plain.rivers.map(reach), brooks: plain.brooks.map((b, i) => ({ ...b, pts: reach(b.pts, plain.rivers.length + i) })), roads: new Map(), seas: R.sea.length ? [R.sea.map(rg => ctSmooth(rg, 1, true))] : [], lakes: R.lakes.map(rg => [ctSmooth(rg, 1, true)]) });
-      yield* growFields(R, c.sites); tillFields(c, 0, 0, WX, WY); yield* raLay(R);
+      yield* growFields(R, c.sites, true); tillFields(c, 0, 0, WX, WY); yield* raLay(R);
       c.borders = yield* growBorders(R, c.sites, c.borders); c.cellD = ctRings(c.borders.walks).map(rg => ctCurve(rg, true));
       c.whole = yield* shadeTile(c, { x: 0, y: 0, w: WX, h: WY }, mapMode === "atlas" ? "land" : "grey", RELIEF_W, RELIEF_H);
       return c;
     }
     // Long work in short turns between frames, dropped as soon as nobody wants it.
+    // A message comes back at once, where a timer would keep each turn waiting 4 ms.
     function inTurns(job, wanted, done) {
+      const { port1, port2 } = new MessageChannel(), next = () => port2.postMessage(0), stop = () => port1.close(); port1.onmessage = () => turn();
       const turn = () => {
-        if (!wanted()) return;
+        if (!wanted()) return stop();
         const t = performance.now(); let r;
         do r = job.next(); while (!r.done && performance.now() - t < 12);
-        if (r.done) done(r.value); else setTimeout(turn, 0);
+        if (r.done) { stop(); done(r.value); } else next();
       };
-      setTimeout(turn, 0);
+      next();
     }
     function ensureCart(m) {
       if (cart && cart.geo === geo) return;
@@ -412,7 +414,19 @@ const d3 = globalThis.d3;
       return p;
     }
     // every road as it is drawn, for whoever draws or keeps clear of it
-    const waysOf = (m) => cart.ways = cart.ways || m.roadEdges.map(e => ({ a: e.a, b: e.b, cls: e.cls, traffic: e.traffic, pts: routeOf(e.a, e.b) }));
+    const waysOf = (m) => cart.waysFor === m ? cart.ways : (cart.waysFor = m, cart.ways = m.roadEdges.map(e => ({ a: e.a, b: e.b, cls: e.cls, traffic: e.traffic, pts: routeOf(e.a, e.b) })));
+    // A setting can change the rank of the roads and the size of the towns, and with them where the
+    // railways go. Those are laid again once the hand rests, in turns and on a copy of the ground,
+    // and the old ones stay on the map until then.
+    let _layTimer = 0;
+    function layAgain(m) {
+      const C = cart, R = C.R; if (!R || C.laidFor === m) return;
+      C.laidFor = m; clearTimeout(_layTimer); tillFields(C, 0, 0, WX, WY);
+      const N = { ...R, ways: waysOf(m), laid: null, wayBins: null, luWays: null };
+      C.laying = raKey(N) !== R.railsKey; if (!C.laying) return;
+      _layTimer = setTimeout(() => inTurns(raLay(N), () => cart === C && C.laidFor === m, () => {
+        C.R = N; C.laying = false; N.fields.inns = C.quarters = C.shapes = null; render(model, params); }), 160);
+    }
     // where the pylons of a wire stand: at each bend, and every `span` or so between
     const pylons = (p, span) => p.flatMap((a, i) => {
       const b = p[i + 1]; if (!b) return [a];
@@ -514,8 +528,8 @@ const d3 = globalThis.d3;
       k *= Math.min(1, Math.sqrt(2.4e6 / (w * h * k * k))); // ponytail: 2.4 Mpx a view; move to a worker if 4K screens want more
       const OW = Math.round(w * k), OH = Math.round(h * OW / w);
       const T = C.tile && ["x", "y", "w"].every((q, i) => Math.abs(C.tile[q] - [x, y, w][i]) < 1e-6) && (C.tile.sea || C.tile.calm).width === OW ? C.tile : null;
-      const sown = tillFields(C, x, y, w, h) + "|" + C.wires.filter(e => e.pts.some(p => p[0] > x - 20 && p[0] < x + w + 20 && p[1] > y - 20 && p[1] < y + h + 20)).map(e => e.a + ":" + e.b + e.cls).join(); // and the lumen lines it can see
-      if (T && T[kind] && (kind === "grey" || T.sown === sown)) return;
+      const sown = tillFields(C, x, y, w, h) + "|" + C.wires.filter(e => e.pts.some(p => p[0] > x - 20 && p[0] < x + w + 20 && p[1] > y - 20 && p[1] < y + h + 20)).map(e => e.a + ":" + e.b + e.cls).join() + "|" + C.R.railsKey; // and the lumen lines it can see, and the roads and railways
+      if (C.laying || T && T[kind] && (kind === "grey" || T.sown === sown)) return; // a picture of railways about to move is not worth painting
       inTurns(shadeTile(C, { x, y, w, h: OH * w / OW, ...T, ...(kind === "land" && { sown }) }, kind, OW, OH), () => job === _sharpen && C === cart, (t) => { C.tile = t; show(); });
     }
     // Close up the water is painted with the land. Its line is drawn only where that picture
@@ -621,6 +635,7 @@ const d3 = globalThis.d3;
       const cellValue = (reg) => LENS.value(reg, C);
       ensureCart(model);
       ensureCam();
+      layAgain(model);
       // u = world units per screen pixel: marks and type are set in pixels and
       // hold their size at any zoom or window width
       const box = mapBox(), fit = box ? clamp(box.width / 1050, 0.74, 1.12) : 1;

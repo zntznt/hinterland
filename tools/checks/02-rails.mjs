@@ -1,13 +1,13 @@
 // Railways: node tools/checks/02-rails.mjs /path/to/worktree/src
 import { resolve } from "node:path"; import { pathToFileURL } from "node:url"; import * as d3 from "d3-delaunay";
 globalThis.d3 = d3;
-const from = (f) => import(pathToFileURL(resolve(process.argv[2] || "src", f)).href), eng = await from("engine/engine.mjs"), { buildRelief, growFields, rlTown, rlPlant, rlAerie, rlMine } = await from("relief.mjs"), { ctRivers, ctJoin, ctSmooth } = await from("carto.mjs"), { raLines, raTrack } = await from("rails.mjs");
+const from = (f) => import(pathToFileURL(resolve(process.argv[2] || "src", f)).href), eng = await from("engine/engine.mjs"), { buildRelief, growFields, rlTown, rlPlant, rlAerie, rlMine } = await from("relief.mjs"), { ctRivers, ctJoin, ctSmooth } = await from("carto.mjs"), { raLines, raLay, raKey, raTrack } = await from("rails.mjs");
 let bad = 0; const say = (good, m) => { console.log((good ? "ok  : " : "FAIL: ") + m); if (!good) bad++; };
 const flat = (p) => [p[0], 1000 - p[1]], run = (g) => { let r; do r = g.next(); while (!r.done); return r.value; };
 
 // the ground, roads and towns as app.mjs hands them to the drawing; `year` is one of its epochs
-function world(seed, regions, year) {
-  const S = eng.parseHash(`#seed=${seed}&regions=${regions}&ep=10`), T = eng.buildTopology(S), geo = eng.buildGeology(T, S), m = eng.applyAttributes(T, S, geo), shapes = (q) => (q || []).map(s => [s.outer, ...s.holes].map(rg => rg.map(flat)));
+function world(seed, regions, year, more = "") {
+  const S = eng.parseHash(`#seed=${seed}&regions=${regions}&ep=10${more}`), T = eng.buildTopology(S), geo = eng.buildGeology(T, S), m = eng.applyAttributes(T, S, geo), shapes = (q) => (q || []).map(s => [s.outer, ...s.holes].map(rg => rg.map(flat)));
   const half = (flow, t) => (0.4 + (0.1 + 1.9 * Math.sqrt(Math.min(1, flow / 100))) * t) * Math.min(1, 0.2 + 10 * t), rivers = ctRivers(m.rivers.map(rv => ({ pts: (rv.trace || []).map(flat), into: rv.confluenceInto >= 0 ? rv.confluenceInto : undefined }))), brooks = ctRivers(m.brooks.map(b => ({ pts: b.pts.map(flat) })));
   const snaps = m.epochSnaps, size = (q, r) => { const p = q.pop[r.id]; return p < 60 ? 0 : Math.round(4 + 0.3 * Math.sqrt(p) + (r.isCapital ? 6 : 0)); };
   const sites = m.regions.map(r => ({ x: r.c[0], y: 1000 - r.c[1], biome: r.biome, rain: r.rainfall, warm: r.temperature, name: r.id, town: size(snaps[year], r), peak: Math.max(...snaps.map(q => size(q, r))), port: r.isPort === 1, aerie: r.isSkyport === 1, works: r.refining > 0, till: 0.5 }));
@@ -16,6 +16,13 @@ function world(seed, regions, year) {
     streams: [...rivers.map((p, i) => p.map((q, k) => [...q, 0.35 * half(m.rivers[i].flow, k / (p.length - 1 || 1))])), ...brooks.map((p, i) => p.map((q, k) => [...q, 0.35 * Math.min(0.65, 0.175 + Math.sqrt(m.brooks[i].area) / 76) * Math.min(1, 0.12 + 1.6 * k / (p.length - 1 || 1))]))] });
   R.ways = ways; R.sites = sites; run(growFields(R, sites));
   return { R, sites, ways };
+}
+
+// a setting moves the roads' rank and the towns' size: laid again on a copy of the ground, the railways are those of a fresh world, and the old ones stand until then
+for (const [seed, n] of [["quay", 30], ["atlas-3", 24]]) {
+  const was = world(seed, n, 10), fresh = world(seed, n, 10, "&db=10"), old = JSON.stringify(raLines(was.R)), N = { ...was.R, ways: fresh.ways, sites: fresh.sites, laid: null, wayBins: null, luWays: null };
+  const moved = raKey(N) !== was.R.railsKey; run(raLay(N));
+  say(moved && N.railsKey === raKey(fresh.R) && JSON.stringify(raLines(N)) === JSON.stringify(raLines(fresh.R)) && JSON.stringify(raLines(was.R)) === old, `${seed}: after a setting the railways are laid as in a fresh world`);
 }
 
 const worlds = [["quay", 30], ["fresh12", 40], ["atlas-1", 24], ["atlas-3", 24], ["atlas-7", 24], ["p5", 24], ["atlas-19", 24], ["atlas-12", 30], ["land-3", 60], ["bord-1", 40], ["harbor", 24], ["mist-4", 36], ["ember", 50], ["vale-2", 24]];

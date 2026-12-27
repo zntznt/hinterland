@@ -53,7 +53,7 @@ import { rlAt, rlBins, rlCore, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYard
       return R.laid = lines;
     }
     // the roads from the stations, once the railways are laid: `lanes` as lists of [x, y]
-    function rdJoin(R, lanes) { R.lanes = lanes; R.laid = null; }
+    function rdJoin(R, lanes) { R.lanes = lanes; R.laid = null; if (lanes.length) { R.fields.lots = []; R.fields.spans = null; } } // a plot may lie in the way of one
     // how far a point is outside the ground the roads keep clear of trees; below 0 is on it
     function rdClear(R, x, y, bare) {
       const net = rdNet(R); let e = 9; if (!net.by[(y / R.cell | 0) * R.W + (x / R.cell | 0)]) return e; for (const [a, b] of net.bins.get(Math.floor(y / 8) * 4096 + Math.floor(x / 8)) || []) e = Math.min(e, rdGap(a, b, x, y) - RD_HALF[a[3]] - (bare ? 0 : RD_VERGE[a[3]]));

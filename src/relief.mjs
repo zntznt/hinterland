@@ -555,7 +555,7 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
     // either side, facing it. `P` is the piece of road, [x, y, way along], or null where there is none.
     function rlHamlet(R, h) {
       if (h.P !== undefined) return h.P; let best = 3, l0 = null, k0 = 0;
-      for (const l of rdNet(R)) l.forEach((p, i) => { const q = l[i + 1] || p, dx = q[0] - p[0], dy = q[1] - p[1], t = Math.max(0, Math.min(1, ((h.x - p[0]) * dx + (h.y - p[1]) * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(h.x - p[0] - t * dx, h.y - p[1] - t * dy); if (d < best) { best = d; l0 = l; k0 = i; } });
+      for (const l of rdNet(R)) if (!l.lane) l.forEach((p, i) => { const q = l[i + 1] || p, dx = q[0] - p[0], dy = q[1] - p[1], t = Math.max(0, Math.min(1, ((h.x - p[0]) * dx + (h.y - p[1]) * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(h.x - p[0] - t * dx, h.y - p[1] - t * dy); if (d < best) { best = d; l0 = l; k0 = i; } });
       if (!l0) return h.P = null; let i = k0, j = k0; while (i > 0 && l0[k0][2] - l0[i][2] < 18) i--; while (j < l0.length - 1 && l0[j][2] - l0[k0][2] < 18) j++;
       return h.P = l0.slice(i, j + 1);
     }

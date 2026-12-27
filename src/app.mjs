@@ -21,7 +21,7 @@ import { growRelief, growFields, growBorders, shadeRelief, shadeSea, rlContour, 
 import { rdDraw } from './roads.mjs';
 import { raLines, raDraw } from './rails.mjs';
 import { luDraw } from './lumen.mjs';
-import { ciDraw } from './cities.mjs';
+import { ciDraw, ciMark } from './cities.mjs';
 import { kyBorders, kySkylane, kyLegend } from './key.mjs';
 import { ctCurve, ctD, ctSmooth, ctBorders, ctRings, ctRivers, ctJoin, ctPlacer, ctSymbol } from './carto.mjs';
 
@@ -518,7 +518,16 @@ const d3 = globalThis.d3;
       const T = cart.tile, all = `M-20,-20H${WX + 20}V${WY + 20}H-20Z`;
       return mapMode === "atlas" && T && T.land && T.w / T.land.width < 0.62 ? all + `M${T.x},${T.y}h${T.w}v${T.h}h${-T.w}Z` : all;
     }
-    const clipWet = () => { const p = document.querySelector("#wetClip path"); if (p) p.setAttribute("d", wetD()); };
+    // whether that picture is all the view shows, so that the towns need no tints under it
+    function painted() {
+      const T = cart.tile, e = T && T.land ? T.w / T.land.width : 1; // give or take a pixel: its height is a whole number of them
+      return !!(mapMode === "atlas" && cam && e < 0.62 && T.x <= Math.max(0, cam.x) + e && T.y <= Math.max(0, cam.y) + e && T.x + T.w >= Math.min(WX, cam.x + cam.w) - e && T.y + T.h >= Math.min(WY, cam.y + cam.h) - e);
+    }
+    let tints = () => ""; // the towns from afar, as the last render would draw them
+    const clipWet = () => {
+      const p = document.querySelector("#wetClip path"), g = document.getElementById("tints"); if (p) p.setAttribute("d", wetD());
+      if (g && !g.firstChild) g.innerHTML = tints(); // left out while the picture covered the view, and now it may not
+    };
     // keep the rasters under the vector map at any pan or zoom
     function placeBase() {
       if (!cam || !HAS_CANVAS) return;
@@ -675,7 +684,8 @@ const d3 = globalThis.d3;
       const brim = inTown ? ` stroke="#4f88a3" stroke-width="${(1.2 * u).toFixed(2)}"` : "";
       parts.push(`<clipPath id="wetClip"><path d="${wetD()}" clip-rule="evenodd"/></clipPath><g clip-path="url(#wetClip)">`);
       // the towns as tints, until the painting has their streets, and the water over them
-      if (atlas && cart.R && cart.R.fields) parts.push(ciDraw(cart, tillFields(cart, 0, 0, WX, WY), { u }));
+      tints = () => !(atlas && cart.R && cart.R.fields) || painted() ? "" : ciDraw(cart, tillFields(cart, 0, 0, WX, WY), { u });
+      parts.push(`<g id="tints">${tints()}</g>`);
       parts.push(`<g fill="${wet}" opacity="${inTown ? 1 : 0.75}"${brim}>` + becks.map(d => d && `<path class="brook" d="${d}"/>`).join("") + `</g>`);
       // rivers: one tapered ribbon, spring thin and mouth broad, scaled by discharge
       broad.forEach(d => parts.push(`<path class="river" d="${d}" fill="${wet}"${brim}/>`));
@@ -728,7 +738,7 @@ const d3 = globalThis.d3;
       const names = []; // [text, x, y, r, px, style] queued by importance
 
       // settlements first: everything else yields to them
-      const townR = (s) => ({ metropolis: 6.4, city: 4.9, "works-town": 3 }[s.tier] || 2) * u;
+      const townR = (s) => ciMark(s.tier) * u;
       const epoch = Math.min(scrubEpoch, snaps.length - 1), fallen = model.regions.filter(r => !r.settled && r.abandonedEpoch >= 0);
       // a town that has since died still stands in the years it was lived in
       const towns = model.settlements.concat(fallen.filter(r => epoch < r.abandonedEpoch).map(r => ({ regionId: r.id, name: r.placeName, tier: RP(r) > 2000 ? "works-town" : "frontier-post", x: r.c[0], y: r.c[1] })))
@@ -736,7 +746,7 @@ const d3 = globalThis.d3;
       // close enough to see the streets, the dot shrinks to the square and marks and names keep outside the town
       const streets = atlas && box && cart.R && cam.w / (box.width * (window.devicePixelRatio || 1)) < 0.62;
       if (streets) tillFields(cart, 0, 0, WX, WY);
-      if (streets) towns.forEach(t => { t.dot = 0.6 * t.r; t.r = Math.max(t.r, 0.8 * townReach(snaps[epoch].pop[t.reg.id], t.reg.isCapital)); });
+      if (streets) towns.forEach(t => { t.dot = ciMark(t.s.tier, true) * u; t.r = Math.max(t.r, 0.8 * townReach(snaps[epoch].pop[t.reg.id], t.reg.isCapital)); });
       towns.forEach(t => place.reserve(t.x - t.r, t.y - t.r, t.x + t.r, t.y + t.r));
       const plants = new Map(); // the aetherworks as drawn, for the mark and the names to keep off
       if (streets) cart.sites.forEach((s, i) => { const P = s.works && rlPlant(cart.R, s); if (P) { plants.set(model.regions[i].id, P); place.reserve(P.x - 11, P.y - 11, P.x + 11, P.y + 11); } });
@@ -823,7 +833,7 @@ const d3 = globalThis.d3;
           if (reg.stillair === 1) row.push(["still", "still", "still"]);
           if (reg.eventType !== "none" && reg.eventEpoch <= Math.min(scrubEpoch, snaps.length - 1)) row.push(["evt", "evt", "event"]);
         }
-        const telling = ["counting_house", "temple", "library", "guildhall", "still", "keep", "evt", "healer", "wardstation", "waterworks", "camp", "market", "gar"];
+        const telling = ["counting_house", "temple", "library", "guildhall", "still", "gar", "keep", "evt", "healer", "wardstation", "waterworks", "camp", "market"];
         if (!atlas && !inst) telling.unshift("healer", "waterworks", "wardstation", "gar"); // on a data plate, the services it was asked for
         row.sort((a, b) => telling.indexOf(a[0]) - telling.indexOf(b[0])).splice(near ? 4 : 3);
         const P = plants.get(reg.id), foot = t.r * (streets ? 1.3 : 1) + (streets ? 9 : 19) * u, over = P && Math.abs(P.x - t.x) < 11 + 7 * u * row.length && Math.abs(t.y + foot - P.y) < 13 + 6 * u; // over the town when its works stand below it

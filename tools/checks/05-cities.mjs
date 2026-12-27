@@ -1,4 +1,5 @@
-// Towns from afar: four ranks told apart by size, and at most four symbols to a town, each with its name.
+// Towns from afar: four ranks told apart by size, and at most four symbols to a town, each with its name; hollow marks that
+// can be read close up, and villages that can be seen from afar.
 // node tools/checks/05-cities.mjs /path/to/worktree/src     (reads the index.html beside src, so bundle first)
 import { pathToFileURL } from "node:url"; import { resolve } from "node:path";
 const root = resolve(process.argv[2] || new URL("../../src", import.meta.url).pathname, "..");
@@ -26,5 +27,30 @@ for (const w of ["quay&regions=30", "atlas-3&regions=24", "fresh12&regions=40", 
   if (bare) bad.push(`${w}: ${bare} of ${all} symbols have no title`);
   console.log(`${w}: ${have.map(k => `${k} ${Math.min(...size[k]).toFixed(1)}-${Math.max(...size[k]).toFixed(1)}`).join(", ")}; ${all} symbols, at most ${most} to a town, ${bare} without a title`);
   window.close();
+}
+// close up: the hole in a hollow mark must be wide enough to see, and the ranks still in order
+const src = (f) => import(pathToFileURL(`${root}/src/${f}.mjs`)), { ciDraw, ciMark } = await src("cities"), { buildRelief, growFields } = await src("relief");
+if (!ciMark) bad.push("no sizes for the marks close up");
+else {
+  const near = RANKS.map(k => ciMark(k, true)); console.log(`close up: ${near.map(r => r.toFixed(1)).join(", ")} px`);
+  if (near[3] < 2.3) bad.push(`close up an outpost is ${near[3]} px, too small to see that it is hollow`);
+  near.slice(1).forEach((r, i) => { if (near[i] < 1.15 * r) bad.push(`close up ${RANKS[i]} is hardly larger than ${RANKS[i + 1]}`); });
+}
+// the whole map: a village stands out from green and from dry ground, and under a town's edge
+{
+  const site = { x: 800, y: 500, biome: "steppe", rain: 45, warm: 50, town: 30, peak: 32, stood: 30, till: 1, was: 1 };
+  const R = buildRelief({ seed: 5, WX: 1600, WY: 1000, seaLevel: 10, grid: { nx: 96, ny: 96, v: new Float32Array(9216).fill(16) }, seas: [], lakes: [], rivers: [], dry: [] });
+  const job = growFields(R, [site]); let r; do r = job.next(); while (!r.done); R.fields = r.value;
+  const paths = ciDraw({ R, sites: [site] }, "k", { u: 1.1, atlas: true }).match(/<path[^>]*>/g), of = (p, k) => p?.match(new RegExp(` ${k}="([^"]*)"`))?.[1];
+  const village = paths.find(p => of(p, "class") === "village"), edge = paths.filter(p => of(p, "stroke") && of(p, "fill") === "none").pop(), rgb = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), sum = (c) => c[0] + c[1] + c[2];
+  if (!of(village, "d")) bad.push("villages are not drawn apart from towns");
+  else {
+    const over = (ink, a, g) => Math.hypot(...rgb(ink).map((v, i) => a * (v - g[i])));
+    for (const [name, g] of [["green", [150, 178, 130]], ["dry", [228, 206, 170]]]) {
+      const fill = over(of(village, "fill"), +of(village, "fill-opacity"), g), line = over(of(village, "stroke"), +of(village, "stroke-opacity"), g); console.log(`village on ${name} ground: fill ${fill.toFixed(0)}, edge ${line.toFixed(0)} levels away`);
+      if (fill < 25 || line < 60) bad.push(`villages are lost on ${name} ground`);
+    }
+    if (!(+of(village, "stroke-width") < +of(edge, "stroke-width") && sum(rgb(of(village, "stroke"))) > sum(rgb(of(edge, "stroke"))))) bad.push("a village's edge is as strong as a town's");
+  }
 }
 bad.forEach(b => console.error("FAIL: " + b)); console.log(bad.length ? "FAILED" : "ok"); process.exit(bad.length ? 1 : 0);

@@ -638,7 +638,7 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
       const bank = rlAt(R, F.bank, x, y) < 6 ? rlEdge(R, x, y) : 9; // the water keeps its bed, between quays
       const old = d < Math.max(core, 1.8), rd = old ? 9 : rdClear(R, x, y, 1); // a road ends at the old town, whose avenues lead on
       if (rd < 0) return F.eff[c0] < town ? { kind: "street", e: -1, C: null, up: 0, road: true } : null;
-      if (bank < 0.75) return town && bank >= 0 && F.eff[c0] < town ? street(-1, bank < 0.16 ? [158, 142, 116] : [226, 214, 188]) : null;
+      if (bank < 0.75) return town && bank >= 0 && rlAt(R, F.eff, x, y) < town ? street(-1, bank < 0.16 ? [158, 142, 116] : [226, 214, 188]) : null;
       let e, at = 0, X, Y, a, b, type, tint, fu, lu, fv, lv, row = -1, is = 2;
       if (old) { // the old town: avenues to eight gates, and ring streets
         if (d < 1.8) return town > 0 ? street(1) : rub("street", 0);
@@ -727,6 +727,42 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
       });
       const weirs = out.filter(q => q.kind === "weir"), got = out.filter(q => q.kind !== "barge" || weirs.every(p => Math.hypot(p.x - q.x, p.y - q.y) > 5)); got.key = key; return F.works = got; // no barge on a weir
     }
+    // The domes that stand alone in a town, as [x, y, radius, colour, height]: the great house on the square, or
+    // where it is driest there, the four small ones about it, and a pair at each gate of the wall.
+    function rlDomes(R, F, S, j) {
+      const core = rlCore(S), key = S.peak, was = (F.domes = F.domes || [])[j]; if (was && was.key === key) return was;
+      const polar = (r, a) => [S.x + r * Math.cos(F.lay[j] + a), S.y + r * Math.sin(F.lay[j] + a)], out = F.domes[j] = []; out.key = key;
+      if (S.peak >= 9) {
+        const g = core ? 2.1 : 1.1, turn = [0, 1, -1, 2, -2, 3, -3, 4].map(q => polar(2 + g, 0.39 + q * 0.785)), [X, Y] = turn.find(([x, y]) => rlEdge(R, x, y) > 1.4 * g + 0.9) || turn.reduce((p, q) => rlEdge(R, ...q) > rlEdge(R, ...p) ? q : p);
+        out.push([X, Y, g, RL_DOME[1], 0.8]);
+        for (let t = 0; t < 4; t++) { const a = F.lay[j] + 0.39 + 0.785 + t * 1.571, p = [X + 1.4 * g * Math.cos(a), Y + 1.4 * g * Math.sin(a)]; if (rlEdge(R, ...p) > 0.9) out.push([...p, 0.4, RL_DOME[0], 2.8]); }
+      }
+      if (core) for (let t = 0; t < RL_AVES; t++) for (const o of [-1, 1]) { const p = polar(core, t * RL_TAU / RL_AVES + o * 1.1 / core); if (rlEdge(R, ...p) > 1.1) out.push([...p, 0.62, RL_DOME[3], 1.4]); }
+      return out;
+    }
+    // The piers of a port, and the ships beside them: `u` out along a pier from the shore point, `v` across.
+    // Each starts on the land and has deep water all the way to its end, by the true line of the shore.
+    function rlQuays(R, F, S, j) {
+      const n = Math.min(4, 1 + Math.floor(S.town / 9)), was = (F.quays = F.quays || [])[j]; if (was && was.n === n) return was;
+      const { x: hx, y: hy, dx, dy } = F.shore[j], out = F.quays[j] = [], line = R.sea.concat(R.lakes).flatMap(rg => rg.map((a, i) => [a, rg[(i + 1) % rg.length]])).filter(([a]) => Math.hypot(a[0] - hx, a[1] - hy) < 45); out.n = n;
+      const side = (a, b, p) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) > 0, open = [hx + 10 * dx, hy + 10 * dy]; // out on the water
+      const wet = (u, v, m) => { // is it water, and none of the shore within `m`
+        const p = [hx + u * dx - v * dy, hy + u * dy + v * dx]; let odd = false;
+        for (const [a, b] of line) {
+          if (side(p, open, a) !== side(p, open, b) && side(a, b, p) !== side(a, b, open)) odd = !odd;
+          if (m) { const X = b[0] - a[0], Y = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * X + (p[1] - a[1]) * Y) / (X * X + Y * Y || 1))); if (Math.hypot(p[0] - a[0] - t * X, p[1] - a[1] - t * Y) < m) return false; }
+        }
+        return !odd;
+      };
+      for (let q = -n; q <= n; q++) {
+        const v = q * 4.6, long = 9 + 4 * rlHash(q + 9, j, 97), both = (u) => wet(u, v - 0.5) + wet(u, v + 0.5); if (!wet(long, v, 1.2)) continue;
+        let a = long; while (a > -9 && both(a) === 2) a -= 0.25; if (long - a < 4) continue; // how far the water reaches in
+        let from = a; while (from > a - 3 && both(from)) from -= 0.25;
+        const at = 0.62 * long, z = rlHash(q + 9, j, 98) < 0.5 ? 1 : -1, fits = (z) => Array.from({ length: 14 }, (_, k) => k * RL_TAU / 14).every(t => wet(at + 3 * Math.cos(t), v + z * (1.35 + 0.66 * Math.sin(t)), 0.4));
+        out.push({ v, from: from - 0.4, long, at, side: z, ship: rlHash(q + 9, j, 99) < 0.75 ? [z, -z].find(fits) || 0 : 0, salt: j * 16 + q + 9 });
+      }
+      return out;
+    }
     const rlYards = (R, sites) => sites.flatMap(S => [S.works && [rlPlant(R, S), 13], S.aerie && [rlAerie(R, S), 9], S.mine && [rlMine(R, S), 11]].filter(q => q && q[0]));
 
     // One picture of everything built in a window of `PW` x `PH` pixels from (x0, y0): rgb
@@ -778,6 +814,8 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
       for (const [X, Y, r, a] of rlBridges(R, sites)) { const c = Math.cos(a), s = Math.sin(a); box(X, Y, r + 0.5, (k, x, y) => { const u = Math.abs((x - X) * c + (y - Y) * s), v = Math.abs((y - Y) * c - (x - X) * s); if (u > r || v > 0.5) return; put(k, v > 0.36 ? [156, 140, 116] : [222, 210, 184], 1, v > 0.36 ? 0.95 : 0.6); }); } // as rdPaint's: a deck between parapets
       yield;
       const B = { rgb, cover, up, wet, px, x0, y0, PW, PH, box, put, disc, dome, touches }; // for whoever else builds here
+      // the yards of the aetherworks, sooty downwind: laid before the roads and railways that run through them
+      for (const S of sites) { const P = S.works && touches(S, 125) && rlPlant(R, S); if (P) disc(P.x + wind[0] * 2, P.y + wind[1] * 2, 16, (k, d, x, y) => { const q = 1 - rlSmooth(0.62, 1, d + 0.22 * noise(x * 0.1, y * 0.1)); if (q > 0.45 || !cover[k]) put(k, [146, 134, 132], 0.85 * q); }); }
       yield* rdPaint(B, R, F, sites); yield* raPaint(B, R, F, sites); yield* luPaint(B, R, F, sites);
       // a ship of the air: hull, keel line and tail, pointing along (cx, cy)
       const flown = []; // drawn last, with a shadow well clear of it
@@ -786,17 +824,29 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
         const S = sites[j]; if (!touches(S, 0.72 * (S.peak || 0) + 125)) continue; yield;
         const lay = F.lay[j], core = rlCore(S), polar = (r, a) => [S.x + r * Math.cos(lay + a), S.y + r * Math.sin(lay + a)];
         if (S.town) { // the great house on the square, and the wall with its gates
-          if (S.peak >= 9) { const g = core ? 2.1 : 1.1, turn = [0, 1, -1, 2, -2, 3, -3, 4].map(q => polar(2 + g, 0.39 + q * 0.785)), [X, Y] = turn.find(([x, y]) => rlEdge(R, x, y) > 1.4 * g + 0.9) || turn.reduce((p, q) => rlEdge(R, ...q) > rlEdge(R, ...p) ? q : p); /* or the driest there is */ disc(X, Y, g * 1.5, (k) => put(k, [240, 230, 206], 1, 0.5)); dome(X, Y, g, RL_DOME[1], 0.8);
-            for (let t = 0; t < 4; t++) { const a = lay + 0.39 + 0.785 + t * 1.571; const p = [X + 1.4 * g * Math.cos(a), Y + 1.4 * g * Math.sin(a)]; if (rlEdge(R, ...p) > 0.9) dome(...p, 0.4, RL_DOME[0], 2.8); } }
-          if (core) { box(S.x, S.y, core + 1, (k, x, y) => { const r = Math.hypot(x - S.x, y - S.y), a = ((Math.atan2(y - S.y, x - S.x) - lay) / RL_TAU + 2) % 1 * RL_AVES, gate = Math.abs(a - Math.round(a)) * RL_TAU * r / RL_AVES; if (Math.abs(r - core) < 0.42 && gate > 0.6 && rlEdge(R, x, y) > 0.5) put(k, [204, 184, 148], 1, 1.7); });
-            for (let t = 0; t < RL_AVES; t++) for (const o of [-1, 1]) { const [X, Y] = polar(core, t * RL_TAU / RL_AVES + o * 1.1 / core); if (rlEdge(R, X, Y) > 1.1) dome(X, Y, 0.62, RL_DOME[3], 1.4); } }
+          const [great, ...rest] = rlDomes(R, F, S, j); if (great) disc(great[0], great[1], great[2] * 1.5, (k) => put(k, [240, 230, 206], 1, 0.5));
+          if (core) { box(S.x, S.y, core + 1, (k, x, y) => { const r = Math.hypot(x - S.x, y - S.y), a = ((Math.atan2(y - S.y, x - S.x) - lay) / RL_TAU + 2) % 1 * RL_AVES, gate = Math.abs(a - Math.round(a)) * RL_TAU * r / RL_AVES; if (Math.abs(r - core) < 0.42 && gate > 0.6 && rlEdge(R, x, y) > 0.5) put(k, [204, 184, 148], 1, 1.7); }); }
+          if (great) dome(...great); rest.forEach(q => dome(...q));
         }
         if (S.port && S.town >= 6 && F.shore[j]) { // quays, sheds behind them, and ships alongside
-          const { x: hx, y: hy, dx, dy } = F.shore[j], n = Math.min(4, 1 + Math.floor(S.town / 9));
-          box(hx, hy, 9 + 5 * n, (k, x, y) => { const u = (x - hx) * dx + (y - hy) * dy, v = (y - hy) * dx - (x - hx) * dy, q = Math.round(v / 4.6), w = v - q * 4.6, c = Math.max(0, Math.min(R.H - 1, y / R.cell | 0)) * R.W + Math.max(0, Math.min(R.W - 1, x / R.cell | 0)); if (Math.abs(q) > n || R.toWater[c] > 0.8) return; // from the water's edge outward
-            const long = 9 + 4 * rlHash(q + 9, j, 97), wt = () => { wet[k] = 1; };
-            if (u > -5 && u < long && Math.abs(w) < 0.5) { put(k, [176, 156, 126], 1, 0.4); return wt(); }
-            const side = rlHash(q + 9, j, 98) < 0.5 ? 1 : -1, m = (w * side - 1.35) / 0.62, l = (u - long * 0.62) / 2.9; if (rlHash(q + 9, j, 99) < 0.75 && m * m + l * l * l * l < 1) { put(k, Math.abs(m) < 0.3 ? [214, 196, 160] : [96, 74, 62], 1, 0.6); wt(); } });
+          const { x: hx, y: hy, dx, dy } = F.shore[j], sun = dy > dx ? 1 : -1, fine = 1 - rlSmooth(0.12, 0.25, px); // the side of a pier that the sun is on
+          for (const Q of rlQuays(R, F, S, j)) box(hx + Q.at * dx - Q.v * dy, hy + Q.at * dy + Q.v * dx, 1.5 + Math.max(Q.long - Q.at, Q.at - Q.from), (k, x, y) => {
+            const u = (x - hx) * dx + (y - hy) * dy, v = (y - hy) * dx - (x - hx) * dy - Q.v, w = Math.abs(v), lay = (C, h) => { put(k, C, 1, h); wet[k] = 1; };
+            const z = Q.ship || Q.side, over = v * z; // over > 0: on the ship's side, where the crane swings
+            if (Q.ship && Math.abs(u - Q.at) < 0.13 && over > 0.1 && over < 1.3) return lay([92, 104, 108], 1.7);
+            if (u > Q.from && u < Q.long && (w < 0.5 || over < 0 && over > -1.1 && u > Q.long - 1.7)) { // planks, with a wider head to turn on
+              const head = u > Q.long - 1.7 ? 1.1 : 0.5, p = z < 0 ? v + 0.5 : v + head, q = z < 0 ? head - v : 0.5 - v, rim = sun > 0 ? q : p, dim = sun > 0 ? p : q, i = Math.floor(u / 0.42), h = rlHash(i, Q.salt, 94), post = Math.abs((u + 50) % 1.9 - 0.95) < 0.12;
+              if (Q.ship && Math.abs(u - Q.at) < 0.28 && w < 0.3) return lay([70, 82, 88], 1.8);
+              if (rim < 0.13) return lay(post && fine > 0.5 ? [88, 72, 62] : [226, 210, 178], 0.4);
+              if (dim < 0.15 || Q.long - u < 0.13) return lay(post && fine > 0.5 ? [70, 58, 54] : [130, 108, 86], 0.4);
+              if (over < 0.16 && over > -0.3 && h < 0.3 && u > 1 && Math.abs(u / 0.42 - i - 0.5) < 0.4) return lay([[176, 120, 84], [204, 176, 120], [118, 134, 142]][h * 9.9 | 0], 0.8); // goods
+              const t = Math.abs(u * 1.6 % 1) < 0.14 ? 1 : 0; return lay([190 - 34 * t * fine, 168 - 34 * t * fine, 134 - 32 * t * fine], 0.4);
+            }
+            const m = (over - 1.35) / 0.62, l = (u - Q.at) / 2.9, hull = Q.ship ? m * m + l * l * l * l : 9; if (hull >= 1) return;
+            if (hull > 0.62) return lay(v - 1.35 * z < 0 === sun < 0 ? [122, 92, 74] : [78, 58, 52], 0.6); // the rail, then a deck with its hatches, and sails furled on two yards
+            if (Math.abs(Math.abs(l - 0.05) - 0.42) < 0.05) return lay([240, 230, 206], 1.5);
+            lay(Math.abs(m) < 0.3 && Math.abs(Math.abs(l) - 0.14) < 0.07 || l > 0.72 ? [120, 92, 70] : l < -0.62 ? [176, 136, 96] : [206, 178, 134], 0.6);
+          });
         }
         const A = S.aerie && S.town && rlAerie(R, S);
         if (A) { for (const [dx, dy, r] of [[0, 0, 5], [6.8, 2.6, 2.4], [2.4, 6.8, 2.4], [-6.4, 3, 2]]) if (rlEdge(R, A.x + dx, A.y + dy) > r) disc(A.x + dx, A.y + dy, r, (k, d) => { // lamps under glass, in a ring and in the middle: bright along the line and fading into the stone
@@ -824,8 +874,7 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
         const P = S.works && rlPlant(R, S); if (!P) continue;
         // the aetherworks: a lit core, six halls round it, and lumen in tanks between them
         const hall = (t) => lay + t * RL_TAU / 6;
-        disc(P.x + wind[0] * 2, P.y + wind[1] * 2, 16, (k, d, x, y) => { const q = 1 - rlSmooth(0.62, 1, d + 0.22 * noise(x * 0.1, y * 0.1)); if (q > 0.45 || !cover[k]) put(k, [146, 134, 132], 0.85 * q); });
-        for (let t = 0; t < 4; t++) { const a = Math.atan2(wind[1], wind[0]) + (t - 1.5) * 0.42; if (R.siding && (R.siding(j) || { pts: [] }).pts.some(p => Math.hypot(p[0] - P.x - 12.6 * Math.cos(a), p[1] - P.y - 12.6 * Math.sin(a)) < 3.4)) continue; disc(P.x + 12.6 * Math.cos(a), P.y + 12.6 * Math.sin(a), 2.1 + 0.7 * rlHash(t, j, 80), (k, d, x, y) => { const g = noise(x * 0.7, y * 0.7); if (d + 0.5 * g < 0.85) put(k, [124 + 14 * g, 112 + 12 * g, 122 + 16 * g], 0.95, 1.6 * (1 - d) + 0.5 * g); }); } // the spoil
+        for (let t = 0; t < 4; t++) { const a = Math.atan2(wind[1], wind[0]) + (t - 1.5) * 0.42; if (raClear(R, P.x + 12.6 * Math.cos(a), P.y + 12.6 * Math.sin(a)) < 1.8) continue; disc(P.x + 12.6 * Math.cos(a), P.y + 12.6 * Math.sin(a), 2.1 + 0.7 * rlHash(t, j, 80), (k, d, x, y) => { const g = noise(x * 0.7, y * 0.7); if (d + 0.5 * g < 0.85) put(k, [124 + 14 * g, 112 + 12 * g, 122 + 16 * g], 0.95, 1.6 * (1 - d) + 0.5 * g); }); } // the spoil
         box(P.x, P.y, 11, (k, x, y) => {
           const dx = x - P.x, dy = y - P.y, r = Math.hypot(dx, dy), th = ((Math.atan2(dy, dx) - lay) / RL_TAU + 2) % 1 * 6, off = Math.abs(th - Math.round(th)) * RL_TAU / 6, v = r * Math.sin(off), u = r * Math.cos(off);
           if (Math.abs(r - 9.9) < 0.4) return put(k, [92, 78, 72], 1, 1);
@@ -901,7 +950,7 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
     // Trees, close enough to count: each crown is a small height added to the ground, so
     // the same sun lights it. Placed by world position, so strips and pans agree. Broad
     // crowns are heaps of leaf, conifers are ragged spires; a few of each, worked out once.
-    const RL_LEAF = [[112, 146, 90], [96, 134, 86], [134, 158, 90], [74, 114, 92], [90, 126, 96], [146, 158, 104]], RL_CROWN = 48; // oak, elm, lime; fir, pine; scrub
+    const RL_LEAF = [[112, 146, 90], [96, 134, 86], [134, 158, 90], [74, 114, 92], [90, 126, 96], [146, 158, 104]], RL_CROWN = 48, RL_WOODS = [101, 131, 88], RL_SOWN = [188, 192, 130]; // oak, elm, lime; fir, pine; scrub; all of them and all crops seen from afar
     let _crowns = null;
     function rlCrowns() {
       if (_crowns) return _crowns; const n = RL_CROWN;
@@ -916,7 +965,7 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
     function rlTrees(R, F, sites, h, PW, PH, x0, y0, px, amt, timber) {
       const { W, H, noise } = R, WX0 = W * R.cell, WY0 = H * R.cell, crown = new Float32Array(PW * PH), leaf = new Uint8Array(PW * PH), shade = new Uint8Array(PW * PH), shapes = rlCrowns();
       const g = Math.max(0.9, Math.min(3.2, 3.2 * 2 ** (Math.round(2 * Math.log2(5.6 * px / 3.2)) / 2))); // one crown to a step, about the same size on screen at any zoom
-      const yards = rlYards(R, sites).concat(rlRiverworks(R, F, sites).filter(q => q.kind === "weir").map(q => [q, q.w + 3.4]), rdInns(R, F, sites).map(q => [q, 2.6])).filter(([P, r]) => P.x + r > x0 - 14 && P.y + r > y0 - 14 && P.x - r < x0 + PW * px + 14 && P.y - r < y0 + PH * px + 14);
+      const yards = rlYards(R, sites).concat(rlRiverworks(R, F, sites).filter(q => q.kind === "weir").map(q => [q, q.w + 3.4]), rdInns(R, F, sites).map(q => [q, 2.6])).concat(sites.flatMap((S, j) => S.town && S.x > x0 - 40 && S.y > y0 - 40 && S.x < x0 + PW * px + 40 && S.y < y0 + PH * px + 40 ? rlDomes(R, F, S, j).map(q => [{ x: q[0], y: q[1] }, q[2] * 1.4, 1]) : [])).filter(([P, r]) => P.x + r > x0 - 14 && P.y + r > y0 - 14 && P.x - r < x0 + PW * px + 14 && P.y - r < y0 + PH * px + 14);
       const co = (f, x, y) => { const u = Math.max(0, Math.min(F.cw - 1.001, x * F.cw / WX0 - 0.5)), v = Math.max(0, Math.min(F.ch - 1.001, y * F.cw / WX0 - 0.5)), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * F.cw + i; return (f[k] * (1 - a) + f[k + 1] * a) * (1 - b) + (f[k + F.cw] * (1 - a) + f[k + F.cw + 1] * a) * b; };
       const stamp = (S, cx, cy, rad, put) => { const q = RL_CROWN / (2 * rad), n = RL_CROWN;
         for (let y = Math.max(0, Math.ceil(cy - rad)); y <= Math.min(PH - 1, cy + rad); y++) for (let x = Math.max(0, Math.ceil(cx - rad)); x <= Math.min(PW - 1, cx + rad); x++) {
@@ -940,10 +989,11 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
         const b = rlTown(R, F, sites, x, y); if (b) p = b.kind === "park" ? 0.8 : b.kind === "garden" ? 0.3 : b.kind === "gone" ? 0.12 : 0;
         if (rlClear(R, x, y, b) < 0) p = 0;
         if (p && cnHeld(R, F, x, y)) p = 0; // pools and peat cuttings stay open
-        if (yards.some(([P, r]) => Math.abs(x - P.x) < r && Math.abs(y - P.y) < r && Math.hypot(x - P.x, y - P.y) < r)) p = 0;
+        if (p && yards.some(([P, r, bough]) => { if (bough) r += 0.7 * g; return Math.abs(x - P.x) < r && Math.abs(y - P.y) < r && Math.hypot(x - P.x, y - P.y) < r; })) p = 0; // and no bough over a dome
         if (rlHash(i, j, 23) >= p) continue;
         // sizes run from saplings to the odd giant, smaller at a wood's edge and up at the tree line
         const s = rlHash(i, j, 24), rows = t && !t.cut, rad = g * big * (rows ? 0.56 + 0.1 * s : (0.4 + 0.3 * s + 0.5 * s ** 9) * (0.72 + 0.28 * wood + 0.12 * stand) * (0.7 + 0.3 * high) * (fir ? 1.22 : 1.1)), cx = (x - x0) / px, cy = (y - y0) / px; if (rdClear(R, x, y, 1) < rad) continue; // no bough over a road
+        if (b && [0, 1, 2, 3, 4, 5].some(k => { const t = rlTown(R, F, sites, x + 0.8 * rad * Math.cos(k * 1.047), y + 0.8 * rad * Math.sin(k * 1.047)); return t && t.up > 1.75; })) continue; // nor over a tower or a dome
         const S = shapes[fir || rows ? 6 + (rlHash(i, j, 28) * 4 | 0) : rlHash(i, j, 28) * 6 | 0], fall = kind === 3 || kind === 4 ? 0.8 : 0.5, tall = rad * (fall > 0.6 ? 1.3 : 1.25), code = kind * 8 + Math.max(0, Math.min(7, 3.5 + 2.2 * stand + 4 * (rlHash(i, j, 25) - 0.5))) | 0;
         stamp(S, cx + fall * rad / px, cy + fall * rad / px, rad / px, (k) => { shade[k] = 1; });
         stamp(S, cx, cy, rad / px, (k, z) => { z *= tall; if (z > crown[k]) { crown[k] = z; leaf[k] = code; } });
@@ -982,6 +1032,15 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
         kind[0][i] = 1 - rlSmooth(8, 32, wet); kind[1][i] = 1 - rlSmooth(27, 37, warm); kind[2][i] = marsh; // desert, moor and marsh, for cnGround
       } }
       bio.concat(kind).forEach(f => rlBlur(f, cw, ch, 1)); rlBlur(pine, cw, ch, 1);
+      yield;
+      const mot = Float32Array.from({ length: 4 * cw * ch }, (_, i) => { const x = (i % (2 * cw) + 0.5) * WX0 / cw / 2, y = ((i / (2 * cw) | 0) + 0.5) * WX0 / cw / 2; return 5 * noise(x * 0.012, y * 0.012 + 80) + 3 * noise(x * 0.05, y * 0.05 + 80); }); // the ground's own unevenness of colour, too slow a change to ask for at every pixel
+      // how much of the ground rlTrees covers there, for a view too far off to draw a tree
+      const leafy = bio[3].map((thick, i) => {
+        const x = (i % cw + 0.5) * WX0 / cw, y = ((i / cw | 0) + 0.5) * WX0 / cw, c = Math.min(H - 1, y / R.cell | 0) * W + (x / R.cell | 0), e = R.h[c], fir = rlSmooth(0.32, 0.68, pine[i]);
+        const high = 1 - rlSmooth(0.34 + 0.08 * fir, 0.5 + 0.1 * fir, e), wood = rlSmooth(0.3, 0.8, thick + 0.35 * noise(x * 0.02, y * 0.02) + 0.22 * noise(x * 0.075, y * 0.075 + 25)) * (1 - 0.9 * rlSmooth(0.5, 0.7, noise(x * 0.045 + 11, y * 0.045)));
+        const copse = 0.55 * rlSmooth(0.25, 0.6, noise(x * 0.035 + 70, y * 0.035)) + 0.6 * rlSmooth(0.012, 0.05, wide[c] - e);
+        return 1 - Math.exp(-0.8 * high * Math.max(0.97 * wood, 0.03 + copse * (0.35 + 0.65 * thick)));
+      });
       yield;
       const dry = R.water.map(v => v ? 0 : 1);
       // The sea floor. Shallows run out far from low country and drop away under high; rivers
@@ -1035,7 +1094,7 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
       const shore = sites.map(S => { // the nearest open water to a town, and the way out onto it
         let b = null, bd = 60; for (let a = 0; a < RL_TAU; a += 0.1) for (let d = 3; d < bd; d += 1) { const x = S.x + d * Math.cos(a), y = S.y + d * Math.sin(a), k = (y / RC | 0) * W + (x / RC | 0); if (x < 0 || y < 0 || x >= WX0 || y >= H * RC) break; if (R.water[k]) { const o = ((y + 10 * Math.sin(a)) / RC | 0) * W + ((x + 10 * Math.cos(a)) / RC | 0); if (R.water[o]) { bd = d; b = { x, y, dx: Math.cos(a), dy: Math.sin(a) }; } break; } }
         return b; });
-      const F = { eff, who, road: Rd.d, bank: Bk.d, shore, farm, lord, lords, sole, wooded, hamlets, village, hem, lots: [], towns: sites, lay, plough: lay.map(a => ({ ca: Math.cos(a), sa: Math.sin(a), row: NaN, col: NaN, L: 0.5, off: 0.5, h: 0.5, good: 0.5, crop: 0.5 })), wide, gx, gy, cw, ch, bio, kind, pine, steep, deep, lit, off: off.d };
+      const F = { eff, who, road: Rd.d, bank: Bk.d, shore, farm, lord, lords, sole, wooded, hamlets, village, hem, lots: [], towns: sites, lay, plough: lay.map(a => ({ ca: Math.cos(a), sa: Math.sin(a), row: NaN, col: NaN, L: 0.5, off: 0.5, h: 0.5, good: 0.5, crop: 0.5 })), wide, gx, gy, cw, ch, bio, leafy, mot, kind, pine, steep, deep, lit, off: off.d };
       if (!later) yield* cnGrow(R, F, sites);
       return R.fields = F;
     }
@@ -1145,14 +1204,15 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
           const pw = [(V.x - px) / WX0, (V.y - px) / WY0, (V.w + 2 * px) / WX0, (V.h + 2 * px) / WY0];
           const GX = rlResize(F.gx, W, H, PW, PH, pw), GY = rlResize(F.gy, W, H, PW, PH, pw);
           for (let i = 0; i < h.length; i++) {
-            const m = rlHypot(GX[i], GY[i]), a = 1.02 * rlSmooth(0.10, 0.9, m) - 0.02; if (a <= 0) continue;
+            const m = rlHypot(GX[i], GY[i]), top = h[i] > 0.4 ? rlSmooth(0.42, 0.58, h[i]) : 0, a0 = 1.02 * rlSmooth(0.10, 0.9, m) - 0.02; if (a0 <= 0 && !top) continue;
+            const lie = top && top * rlSmooth(0.04, 0.3, m), a = Math.max(0.4 * lie, a0), rough = Math.max(0.8 * top, a0); // a summit is level, and rough for all that: broken stone where no slope says which way to cut
             const wx = V.x + (i % PW - 0.5) * px, wy = V.y + (((i / PW) | 0) - 0.5) * px;
             // uneven on purpose: some faces are cut deep, some stand as bare rock, and none runs straight
-            const cut = rlSmooth(-0.55, 0.6, noise(wx * 0.021 + 9, wy * 0.021)), bend = 0.9 * noise(wx * 0.06, wy * 0.06 + 40), k = 1.05 / m;
+            const cut = rlSmooth(-0.55, 0.6, noise(wx * 0.021 + 9, wy * 0.021)), bend = 0.9 * noise(wx * 0.06, wy * 0.06 + 40), k = 1.05 / (m || 1);
             const ux = (GX[i] - bend * GY[i]) * k, uy = (GY[i] + bend * GX[i]) * k; // direction only; steepness sets the depth
-            const rock = rlSmooth(0.24, 0.42, h[i] + 0.06 * noise(wx * 0.03, wy * 0.03 + 70)) * rlSmooth(0.2, 0.6, m), e = h[i];
+            const rock = rlSmooth(0.24, 0.42, h[i] + 0.06 * noise(wx * 0.03, wy * 0.03 + 70)) * Math.max(0.5 * lie, rlSmooth(0.2, 0.6, m)), e = h[i];
             h[i] += a * 0.0115 * (0.3 + 0.7 * cut) * rlGully(wx + 2.5 * noise(wx * 0.11, wy * 0.11), wy + 2.5 * noise(wx * 0.11 + 7, wy * 0.11), ux, uy, px, rock) * (1 - 0.4 * rock) + (rock > 0 && px < 7 / 9.5 ? 0.0145 * rock * (0.55 + 0.45 * cut) * rlRib(wx + 0.7 * noise(wx * 0.13, wy * 0.13), wy + 0.7 * noise(wx * 0.13 + 7, wy * 0.13), GX[i], GY[i], px) : 0);
-            for (let f = 0.16, q = 0.0052; f < 2.6 && f * px < 0.16; f *= 2.1, q *= 0.46) h[i] += a * q * (1 - 0.5 * cut) * (1 - 0.7 * rock) * (0.5 - Math.abs(noise(wx * f + 3, wy * f))) * (1 - rlSmooth(0.07, 0.16, f * px)); // crags
+            for (let f = 0.16, q = 0.0052; f < 2.6 && f * px < 0.16; f *= 2.1, q *= 0.46) h[i] += rough * q * (1 - 0.5 * cut) * (1 - 0.7 * rock) * (0.5 - Math.abs(noise(wx * f + 3, wy * f))) * (1 - rlSmooth(0.07, 0.16, f * px)); // crags
             fine[i] = h[i] - e;
           }
         }
@@ -1165,19 +1225,26 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
       const timber = rlTimber(R, F, sites), T = amt > 0 ? rlTrees(R, F, sites, h, PW, PH, V.x - 0.5 * px, V.y - 0.5 * px, px, amt, timber) : null, U = T && (pre || rlRun(growBuilt(R, F, sites, V.x - 0.5 * px, V.y - 0.5 * px, PW, PH, px)));
       const u0 = U && (U.row + U.M) * U.PW + U.M, uw = U && U.PW - PW;
       if (U) for (let y = 0, c = 0; y < PH; y++) for (let x = 0, k = y * U.PW + u0; x < PW; x++) h[c++] += 0.0052 * amt * U.up[k++];
-      const [BR, BG, BB, BF] = F.bio.map((f, i) => i === 3 && !nap ? null : rlResize(f, F.cw, F.ch, OW, OH, win)); // close up the woods are trees, not a tint
-      const WD = rlResize(F.wide, W, H, OW, OH, win);
+      const [BR, BG, BB, BF] = F.bio.map((f, i) => i === 3 && !nap ? null : rlResize(i === 3 && !neutral ? F.leafy : f, F.cw, F.ch, OW, OH, win)); // close up the woods are trees, not a tint
+      const WD = rlResize(F.wide, W, H, OW, OH, win), MO = neutral ? null : rlResize(F.mot, 2 * F.cw, 2 * F.ch, OW, OH, win);
       const land = new Uint8ClampedArray(N * 4);
       const Z = 62 / px, L1 = [-0.60, -0.60, 0.53], L2 = [-0.95, 0.10, 0.30], L3 = [0.05, -0.95, 0.30]; // NW sun, W and N fill
       const sw = 0.12 + 0.5 * rlSmooth(0.1, 1, px); // how soft the snow's edge is
       const flat = 0.66 * L1[2] + 0.17 * L2[2] + 0.17 * L3[2];
       for (let y = 0; y < OH; y++) for (let x = 0; x < OW; x++) {
         const i = y * OW + x, c = (y + 1) * PW + x + 1, k2 = U ? c + (y + 1) * uw + u0 : 0;
-        const e = h[c], wv = V.x + x * px, wu = V.y + y * px;
+        const e = h[c], wv = V.x + x * px, wu = V.y + y * px, c0 = Math.min(H - 1, wu / R.cell | 0) * W + Math.min(W - 1, wv / R.cell | 0);
+        if (!T && F.off[c0] > 4) continue; // far out, where only the sea is ever shown
         let gx = (h[c + 1] - h[c - 1]) * Z, gy = (h[c + PW] - h[c - PW]) * Z;
-        const fo = BF ? BF[i] * (1 - rlSmooth(0.38, 0.6, e)) : 0;
+        let q = null, t = null, fo = BF ? BF[i] : 0;
+        if (neutral) fo *= 1 - rlSmooth(0.38, 0.6, e);
+        else if (!T) { // from afar the same fields and planted woods lie there, as this year has them
+          const at = Math.min(F.ch - 1, wu * F.cw / WX0 | 0) * F.cw + Math.min(F.cw - 1, wv * F.cw / WX0 | 0);
+          if (F.sole[at] !== -1 && (q = rlField(F, sites, WX0, noise, wv, wu))) fo = q.wild ? 0.12 : 0;
+          else if (F.wooded[at].length && (t = timber(wv, wu))) fo = t.cut ? 0.05 : 0.8;
+        }
         if (fo > 0.05) { // canopy: a fine nap that only shows where trees stand
-          const q = 0.30 * nap * fo * rlSmooth(0.35, 0.75, fo + 0.35 * noise(wv * 0.02, wu * 0.02));
+          const f = neutral ? fo : Math.min(1, 1.7 * fo), q = 0.30 * nap * f * rlSmooth(0.35, 0.75, f + 0.35 * noise(wv * 0.02, wu * 0.02));
           gx += q * noise(wv * 0.42, wu * 0.42); gy += q * noise(wv * 0.42 + 50, wu * 0.42);
         }
         gx += 0.05 * noise(wv * 0.2, wu * 0.2 + 11); gy += 0.05 * noise(wv * 0.2 + 11, wu * 0.2);
@@ -1186,7 +1253,6 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
         const d1 = Math.max(0, (-gx * L1[0] - gy * L1[1] + L1[2]) * m), d2 = Math.max(0, (-gx * L2[0] - gy * L2[1] + L2[2]) * m), d3 = Math.max(0, (-gx * L3[0] - gy * L3[1] + L3[2]) * m);
         // signed light: 0 on flat ground, so a flat cell keeps exactly its own colour
         let s = 0.66 * d1 + 0.17 * d2 + 0.17 * d3 - flat, sand = 0, crag = 0, brim = 9;
-        const c0 = Math.min(H - 1, wu / R.cell | 0) * W + Math.min(W - 1, wv / R.cell | 0);
         if (amt > 0 && R.toWater[c0] < 4) { // the sea's edge: a beach, or a cliff with the sun on it or behind it
           const [se, nx, ny] = rlStrand(R, wv, wu), bw = rlBeach(R, F, wv, wu), st = F.steep[c0]; brim = se;
           sand = amt * (1 - rlSmooth(bw - 0.25, bw + 0.25, se)); crag = amt * rlSmooth(0.3, 0.6, st) * (1 - rlSmooth(1, 1.7, se + 0.7 * noise(wv * 0.35, wu * 0.35)));
@@ -1200,7 +1266,7 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
         const k1 = e < 0.16 ? 0 : rlSmooth(0.22, 0.62, e + 0.05 * noise(wv * 0.03, wu * 0.03)), steep = e > 0.12 ? rlSmooth(0.35, 1.2, Math.sqrt(gx * gx + gy * gy)) * rlSmooth(0.12, 0.35, e) : 0;
         let deepIn = 0, fall = 0, blue = 0;
         const k = Math.min(1, k1 * 0.85 + steep * 0.4), sn = e < 0.5 ? 0 : rlSmooth(-sw, sw, deepIn = rlSnow(R, fine[c] / 0.0115, e, WD[i], fall = Math.sqrt(gx * gx + gy * gy), s, sw, wv, wu)); // noise stays within 1.07, so lower ground has no rock and no snow
-        const mot = 5 * noise(wv * 0.012, wu * 0.012 + 80) + 3 * noise(wv * 0.05, wu * 0.05 + 80);
+        const mot = MO[i];
         let r = BR[i] + (RL_ROCK[0] - BR[i]) * k + mot, gg = BG[i] + (RL_ROCK[1] - BG[i]) * k + mot, b = BB[i] + (RL_ROCK[2] - BB[i]) * k + mot * 0.6;
         if (k1 > 0.1 && px < 0.5) { // dark in the creases of the rock, and loose stone where it runs out
           const deep = Math.max(-1, Math.min(1, fine[c] / 0.012)) * k1, a = 9 * deep, scree = k1 * (1 - rlSmooth(0.2, 0.5, px)) * (1 - rlSmooth(0.5, 1, rlHypot(gx, gy))) * rlSmooth(-0.1, 0.4, noise(wv * 0.06 + 14, wu * 0.06)), f = 3.2 * 2 ** Math.round(Math.log2(0.1 / px)), n = scree > 0.05 ? noise(wv * f, wu * f) : 0, st = scree * (n > 0.32 ? 16 : n < -0.38 ? -22 : 0);
@@ -1208,20 +1274,26 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
         }
         let far = false; // from any river: then there is no water to look for
         if (T) {
-          let t; const z = T.crown[c], built = U.cover[k2] > 0.9, by = !built && F.bank[(wu / R.cell | 0) * W + (wv / R.cell | 0)] < 7, bank = by ? rlEdge(R, wv, wu) : 9, q = z || built || sand > 0.3 || crag > 0.3 || bank < 1.6 && bank < 1.1 + 0.5 * noise(wv * 0.12, wu * 0.12) ? null : rlField(F, sites, WX0, noise, wv, wu);
+          const z = T.crown[c], built = U.cover[k2] > 0.9, by = !built && F.bank[(wu / R.cell | 0) * W + (wv / R.cell | 0)] < 7, bank = by ? rlEdge(R, wv, wu) : 9; q = z || built || sand > 0.3 || crag > 0.3 || bank < 1.6 && bank < 1.1 + 0.5 * noise(wv * 0.12, wu * 0.12) ? null : rlField(F, sites, WX0, noise, wv, wu);
           far = by && bank > 2.1;
           if (bank < 3) { const a = 0.5 * amt * rlSmooth(3, 0.6, bank) * (1 - rlSmooth(0.4, 0.6, e)); r += (142 - r) * a; gg += (170 - gg) * a; b += (112 - b) * a; } // water meadow
-          if (q) {
-            const C = q.wild ? RL_FALLOW : RL_CROP[q.crop * RL_CROP.length | 0], hedge = 1 - rlSmooth(0.5 * px, 1.5 * px + 0.15, q.edge), a = (q.wild ? 0.4 : 0.46) * amt, w = (q.wild ? 2 : 5) * amt * Math.sin(q.furrow * 1.5708 / Math.max(px, 0.16)) * (1 - hedge);
-            r += (C[0] - r) * a + w; gg += (C[1] - gg) * a + w; b += (C[2] - b) * a + w;
-            r += (222 - r) * 0.6 * amt * hedge; gg += (212 - gg) * 0.6 * amt * hedge; b += (184 - b) * 0.6 * amt * hedge; // a farm road, not a hedge
-          } else if (!z && !built && !sand && !crag && bank > 1.6 && (t = timber(wv, wu))) { // a ride round the block; in a felled one the brash in rows, and logs stacked by the ride
-            const ride = 1 - rlSmooth(0.5, 0.8, t.edge), a = amt * (t.cut ? 0.72 : 0.4), n = t.cut ? 7 * noise(wv * 0.5, wu * 0.5) + 9 * Math.sin(t.v * 2.6 + noise(wv * 0.2, wu * 0.2)) * (1 - rlSmooth(0.3, 0.7, px)) : 0;
-            r += ((t.cut ? 182 : 158) + n - r) * a; gg += ((t.cut ? 166 : 176) + n - gg) * a; b += ((t.cut ? 134 : 118) + n - b) * a;
-            const pile = t.cut && t.edge > 0.9 && t.lip < 2.6 && ((t.u % 6) + 6) % 6 < 4.2 ? amt : 0, w = 14 * Math.sin(t.lip * 11); r += (216 + w - r) * pile; gg += (180 + w - gg) * pile; b += (128 + w - b) * pile;
-            r += (214 - r) * 0.6 * amt * ride; gg += (202 - gg) * 0.6 * amt * ride; b += (166 - b) * 0.6 * amt * ride;
-          }
-          else if (!z && !built && !sand && !crag && bank > 0 && (t = cnGround(R, F, sites, wv, wu, px, c0, e))) { r += t[0] * amt; gg += t[1] * amt; b += t[2] * amt; s += t[3] * amt; }
+          if (!q && !z && !built && !sand && !crag && bank > 1.6) t = timber(wv, wu);
+          const g = !q && !t && !z && !built && !sand && !crag && bank > 0 ? cnGround(R, F, sites, wv, wu, px, c0, e) : null; if (g) { r += g[0] * amt; gg += g[1] * amt; b += g[2] * amt; s += g[3] * amt; }
+          if (nap && (q || t || built)) fo = q ? q.wild ? 0.12 : 0 : t && !t.cut ? 0.8 : 0;
+        }
+        if (q) {
+          const C = q.wild ? RL_FALLOW : RL_CROP[q.crop * RL_CROP.length | 0], hedge = (0.6 - 0.35 * nap) * (1 - rlSmooth(0.5 * px, 1.5 * px + 0.15, q.edge)), a = q.wild ? 0.4 : 0.46, w = amt && (q.wild ? 2 : 5) * amt * Math.sin(q.furrow * 1.5708 / Math.max(px, 0.16)) * (1 - hedge / 0.6), soft = 0.4 * nap; // paler patches from afar, but the same on the whole
+          r += (C[0] + (RL_SOWN[0] - C[0]) * soft - r) * a + w; gg += (C[1] + (RL_SOWN[1] - C[1]) * soft - gg) * a + w; b += (C[2] + (RL_SOWN[2] - C[2]) * soft - b) * a + w;
+          r += (222 - r) * hedge; gg += (212 - gg) * hedge; b += (184 - b) * hedge; // a farm road, not a hedge
+        } else if (t) { // a ride round the block; in a felled one the brash in rows, and logs stacked by the ride
+          const ride = 0.6 * (1 - rlSmooth(0.5, 0.8, t.edge)), a = t.cut ? 0.72 : 0.4, n = t.cut && amt ? amt * (7 * noise(wv * 0.5, wu * 0.5) + 9 * Math.sin(t.v * 2.6 + noise(wv * 0.2, wu * 0.2)) * (1 - rlSmooth(0.3, 0.7, px))) : 0;
+          r += ((t.cut ? 182 : 158) + n - r) * a; gg += ((t.cut ? 166 : 176) + n - gg) * a; b += ((t.cut ? 134 : 118) + n - b) * a;
+          const pile = t.cut && t.edge > 0.9 && t.lip < 2.6 && ((t.u % 6) + 6) % 6 < 4.2 ? amt : 0, w = 14 * Math.sin(t.lip * 11); r += (216 + w - r) * pile; gg += (180 + w - gg) * pile; b += (128 + w - b) * pile;
+          r += (214 - r) * ride; gg += (202 - gg) * ride; b += (166 - b) * ride;
+        }
+        if (fo > 0.01) { const a = 0.78 * nap * fo, fir = t ? 0 : Math.max(0, Math.min(1, (150 - BR[i]) / 22)); r += (RL_WOODS[0] - 24 * fir - r) * a; gg += (RL_WOODS[1] - 20 * fir - gg) * a; b += (RL_WOODS[2] - 6 * fir + (t ? 10 : 0) - b) * a; } // trees too small to see, darker where they are firs
+        if (T) {
+          const z = T.crown[c];
           if (sand) { const w = rlSmooth(0.2, 0.7, brim), g = 4 * noise(wv * 0.5, wu * 0.5); r += (208 + 27 * w + g - r) * sand; gg += (194 + 27 * w + g - gg) * sand; b += (158 + 26 * w + g - b) * sand; }
           if (crag) { r += (RL_ROCK[0] - r) * crag; gg += (RL_ROCK[1] - gg) * crag; b += (RL_ROCK[2] - b) * crag; }
           if (U.cover[k2]) { const a = U.cover[k2] * (U.wet[k2] ? 1 : amt); r += (U.rgb[k2 * 3] - r) * a; gg += (U.rgb[k2 * 3 + 1] - gg) * a; b += (U.rgb[k2 * 3 + 2] - b) * a; }

@@ -1,5 +1,6 @@
 // Open country has something on it close up, in every kind of land, without changing its colour,
-// its strips join both ways, and its walls, pens and flocks keep off roads, rivers and fields. usage: node tools/checks/04-country.mjs path/to/src
+// its strips join both ways, and its walls, pens and flocks keep off roads, rivers and fields. From afar
+// the land has the colours it has close up. usage: node tools/checks/04-country.mjs path/to/src
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -70,5 +71,24 @@ if (process.argv[3] !== "--print") { // real worlds: a field ends at its own edg
     for (let y = 3; y < 997; y += 0.8) for (let x = 3; x < 1597; x += 0.8) { const c = (y / 2 | 0) * R.W + (x / 2 | 0); if (F.open[c * 8 + 2] < 0.36 || R.water[c] || !cnHeld(R, F, x, y)) continue; pools++; if ([[0, 0], [0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]].some(([p, q]) => field(x + p, y + q))) wet++; }
   }
   say(!steps, `${steps} square steps in the fields`); say(pools > 1000 && !wet, `marsh water at ${pools} spots, ${wet} of them by ploughed ground`);
+}
+if (process.argv[3] !== "--print") { // the whole map (0.8 units to a pixel) against the painting (0.5), in patches of 20 units that are one kind of land, without its towns
+  const { world } = await import("./01-roads.mjs"), { rlTimber } = await import(pathToFileURL(resolve(process.argv[2] || "src", "relief.mjs"))), got = {};
+  for (const hash of ["#seed=quay&regions=30&ep=10", "#seed=atlas-7&regions=24&ep=10", "#seed=dust&regions=60&ep=10"]) {
+    const { R, F, sites } = world(hash), timber = rlTimber(R, F, sites), here = {}; for (const S of sites) S.town = S.stood = 0;
+    for (let y = 10; y < 970; y += 20) for (let x = 10; x < 1570; x += 20) {
+      const kinds = new Set(); let n = 0;
+      for (let v = 2; v < 20; v += 4) for (let u = 2; u < 20; u += 4) {
+        const X = x + u, Y = y + v, c = (Y / 2 | 0) * R.W + (X / 2 | 0), i = (Y / 8 | 0) * F.cw + (X / 8 | 0), q = rlField(F, sites, 1600, R.noise, X, Y); if (R.toWater[c] < 6 || F.bank[c] < 6 || F.road[c] < 3) n = -99;
+        n++; kinds.add(q ? (q.wild ? "fallow" : "farmland") : timber(X, Y) ? "planted wood" : R.h[c] > 0.4 ? "high" : F.bio[3][i] > 0.7 ? "forest" : F.kind[2][i] > 0.6 ? "marsh" : F.kind[1][i] > 0.6 ? "moor" : F.kind[0][i] > 0.6 ? "desert" : F.bio[3][i] < 0.2 ? "steppe" : "open wood");
+      }
+      if (n > 0 && kinds.size === 1) { const [k] = kinds; (here[k] = here[k] || []).push([x, y]); }
+    }
+    for (const [k, all] of Object.entries(here)) for (let i = 0; i < Math.min(10, all.length); i++) {
+      const [x, y] = all[Math.floor((i + 0.5) * all.length / Math.min(10, all.length))], mean = (n) => { const o = shadeRelief(R, sites, n, n, false, { x, y, w: 20, h: 20 }), m = [0, 0, 0]; o.forEach((v, k) => { if (k % 4 < 3) m[k % 4] += v / n / n; }); return m; };
+      const far = mean(25), near = mean(40); (got[k] = got[k] || []).push(near.map((v, c) => v - far[c]));
+    }
+  }
+  for (const [k, all] of Object.entries(got)) { if (all.length < 5) continue; const off = [0, 1, 2].map(c => all.reduce((a, d) => a + d[c], 0) / all.length); say(Math.max(...off.map(Math.abs)) < 7, `${k}: from afar its colour is ${off.map(v => v.toFixed(1)).join(", ")} from the painting's (${all.length} patches)`); }
 }
 process.exit(failures ? 1 : 0);

@@ -15,7 +15,7 @@ export function world(hash) {
   const sites = m.regions.map(r => { const town = last.pop[r.id] < 60 ? 0 : Math.round(4 + 0.3 * Math.sqrt(last.pop[r.id])); return { x: r.c[0], y: WY - r.c[1], biome: r.biome, rain: r.rainfall, warm: r.temperature, till: town ? 1 : 0, was: town ? 1 : 0, town, peak: town, stood: town }; });
   const R = run(rl.growRelief({ seed: 5, WX, WY, seaLevel: m.seaLevel, grid: geo.reliefGrid, seas: rings(m.seaShapes), lakes: rings(m.lakeShapes), rivers, brooks, dry: sites.map(s => [s.x, s.y]), roads: ways.map(w => w.pts),
     streams: [...rivers.map((l, i) => hw(l, t => (0.4 + (0.1 + 1.9 * Math.sqrt(Math.min(1, m.rivers[i].flow / 100))) * t) * Math.min(1, 0.2 + 10 * t))), ...brooks.map((l, i) => hw(l, t => Math.min(0.65, 0.175 + Math.sqrt(m.brooks[i].area) / 76) * Math.min(1, 0.12 + 1.6 * t)))] }));
-  R.ways = ways; run(rl.growFields(R, sites)); return { R, F: R.fields, sites, ways };
+  R.ways = ways; run(rl.growFields(R, sites)); return { R, F: R.fields, sites, ways, m };
 }
 if (resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   let blocked = 0, blocks = 0, roads = 0, treed = 0, looked = 0, bad = 0, whole = 0; const shows = { 0.1: [], 0.35: [] }; const wide = { highway: [], road: [], track: [] }, mid = (v) => v.sort((a, b) => a - b)[v.length >> 1] || 0;

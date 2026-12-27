@@ -730,9 +730,9 @@ const d3 = globalThis.d3;
       cart.seaD.forEach(d => parts.push(`<path class="sea" d="${d}" fill="none" fill-rule="evenodd" stroke="#3f7f9d" stroke-width="${(1 * u).toFixed(2)}" stroke-linejoin="round"/>`));
       cart.lakeD.forEach(d => parts.push(`<path class="lake" d="${d}" fill="${lit ? "none" : "#bcd9e4"}" fill-rule="evenodd" stroke="#3f7f9d" stroke-width="${(0.9 * u).toFixed(2)}"/>`));
 
-      if (inTown && lit) { // the streets go over the water
+      if (inTown && lit) { // the streets go over the water; close up they are painted
         const deck = (more) => rlBridges(cart.R, cart.sites).map(([x, y, r, a]) => `M${(x - (r + more) * Math.cos(a)).toFixed(2)},${(y - (r + more) * Math.sin(a)).toFixed(2)}L${(x + (r + more) * Math.cos(a)).toFixed(2)},${(y + (r + more) * Math.sin(a)).toFixed(2)}`).join("");
-        parts.push(`<g opacity="${(1 - fade).toFixed(2)}"><path transform="translate(0.35,0.35)" d="${deck(-0.6)}" fill="none" stroke="#2f4f66" stroke-width="0.9" opacity="0.45"/><path class="span" d="${deck(0)}" fill="none" stroke="#94805f" stroke-width="0.95"/><path d="${deck(0.05)}" fill="none" stroke="#e6d8b6" stroke-width="0.6"/></g>`);
+        parts.push(`<g clip-path="url(#wetClip)"><path transform="translate(0.35,0.35)" d="${deck(-0.6)}" fill="none" stroke="#2f4f66" stroke-width="0.9" opacity="0.45"/><path class="span" d="${deck(0)}" fill="none" stroke="#94805f" stroke-width="0.95"/><path d="${deck(0.05)}" fill="none" stroke="#e6d8b6" stroke-width="0.6"/></g>`);
       }
 
       // ---- lines people made: roads by flow, the railways, the grid as a lit one ----

@@ -1,12 +1,12 @@
 // Hinterland: open country. PREVIEW-ONLY drawing, pure (no DOM). Display coordinates.
 // What covers the ground close up where there is no tree, crop, town, rock, sand or water.
 
-import { rlSmooth, rlHash, rlField, rlEdge } from './relief.mjs';
+import { rlDistance, rlSmooth, rlHash, rlField, rlEdge } from './relief.mjs';
 
     // ---- Country body -------------------------------------------------------
     // What lies open at each cell of R, worked out once in growFields: how far it is desert, moor
     // and marsh, how far it is open at all, how steep it is, two slow noises (the lie of the grass,
-    // the water in the marsh), and how far off a dry stream bed or a road through the marsh is, up to 3.
+    // the water in the marsh), and how far off a dry stream bed is, or in the marsh a road or a field, up to 3.
     const CN_N = 8;
     function* cnGrow(R, F, sites) {
       const { W, H, cell, noise } = R, O = F.open = new Float32Array(W * H * CN_N), k = F.cw / W;
@@ -16,16 +16,19 @@ import { rlSmooth, rlHash, rlField, rlEdge } from './relief.mjs';
         const moor = of(F.kind[1]), marsh = of(F.kind[2]), wood = of(F.bio[3]), steep = Math.hypot(F.gx[c], F.gy[c]);
         O[o] = of(F.kind[0]) * (1 - marsh) * (1 - moor) * (1 - wood) * rlSmooth(2, 5, F.bank[c]); O[o + 1] = moor * (1 - marsh); O[o + 2] = marsh; // a river's verge is never sand
         O[o + 3] = (1 - rlSmooth(0.24, 0.46, R.h[c])) * (1 - 0.55 * wood) * (1 - 0.6 * rlSmooth(0.5, 1, steep)); O[o + 4] = steep;
-        O[o + 5] = noise(X * 0.06 + 31, Y * 0.06); O[o + 6] = noise(X * 0.05, Y * 0.05 + 90); O[o + 7] = marsh > 0.2 ? Math.min(3, F.road[c] - 2) : 3;
+        O[o + 5] = noise(X * 0.06 + 31, Y * 0.06); O[o + 6] = noise(X * 0.05, Y * 0.05 + 90); O[o + 7] = marsh > 0.1 ? Math.min(3, F.road[c] - 3) : 3;
       } }
+      // nor does marsh water lie by ground that the plough could ever reach
+      const ever = sites.map(S => ({ x: S.x, y: S.y, till: 1, was: 1 })), sown = new Uint8Array(W * H); for (let c = 0; c < W * H; c++) { if (c % 6e4 === 0) yield; if (F.kind[2][Math.min(F.ch - 1, (c / W | 0) * k | 0) * F.cw + Math.min(F.cw - 1, c % W * k | 0)] > 0.02 && rlField(F, ever, W * cell, noise, (c % W + 0.5) * cell, ((c / W | 0) + 0.5) * cell)) sown[c] = 1; }
+      yield; const off = rlDistance(sown, W, H).d; for (let c = 0; c < W * H; c++) if (O[c * CN_N + 2] > 0.1) O[c * CN_N + 7] = Math.min(O[c * CN_N + 7], off[c] * cell - 3.4);
       yield; cnBeds(R, F); yield;
       // noise is dear and this is asked of every pixel: a sheet of it that repeats every 64, and
       // the light on the same sheet, from the north-west
       const n = 512, wave = F.wave = new Float32Array(n * n), lump = F.lump = new Float32Array(n * n);
       for (let j = 0; j < n; j++) { if (j % 64 === 0) yield; for (let i = 0; i < n; i++) { const x = i / 8, y = j / 8, a = rlSmooth(56, 64, x), b = rlSmooth(56, 64, y), row = (y) => noise(x, y) * (1 - a) + (a && noise(x - 64, y) * a); wave[j * n + i] = row(y) * (1 - b) + (b && row(y - 64) * b); } }
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) lump[j * n + i] = wave[j * n + i] - wave[j * n + (i + 2 & 511)];
-      yield; const w = F.rareW = Math.ceil(W * cell / CN_D), all = sites.map(S => ({ x: S.x, y: S.y, till: 1, was: 1 })); F.rare = [];
-      for (let k = 0; k < w * Math.ceil(H * cell / CN_D); k++) { if (k % 100 === 0) yield; F.rare.push(cnRare(R, F, all, k % w, k / w | 0)); }
+      yield; const w = F.rareW = Math.ceil(W * cell / CN_D); F.rare = [];
+      for (let k = 0; k < w * Math.ceil(H * cell / CN_D); k++) { if (k % 100 === 0) yield; F.rare.push(cnRare(R, F, ever, k % w, k / w | 0)); }
       F.grown = true; // a picture dropped half way leaves this to the next
     }
     // Streams of the desert that seldom run: each starts on a slope and finds its own way down,
@@ -44,7 +47,7 @@ import { rlSmooth, rlHash, rlField, rlEdge } from './relief.mjs';
         path.forEach(([x, y, m], s) => {
           been[(y / cell | 0) * W + (x / cell | 0)] = 1;
           const t = s / path.length, hw = (0.8 + 1.3 * t) * (0.85 + 1.3 * noise(x * 0.09 + 40, y * 0.09)) * rlSmooth(0, 0.25, t) * rlSmooth(1, 0.85, t) * (1 - rlSmooth(0.35, 0.8, m)); if (hw < 0.25) return;
-          for (let v = Math.max(0, y / cell - 3 | 0); v <= Math.min(H - 1, y / cell + 2); v++) for (let u = Math.max(0, x / cell - 3 | 0); u <= Math.min(W - 1, x / cell + 2); u++) { const o = (v * W + u) * CN_N + 7; if (O[o - 5] <= 0.2) O[o] = Math.min(O[o], Math.hypot((u + 0.5) * cell - x, (v + 0.5) * cell - y) - hw); }
+          for (let v = Math.max(0, y / cell - 3 | 0); v <= Math.min(H - 1, y / cell + 2); v++) for (let u = Math.max(0, x / cell - 3 | 0); u <= Math.min(W - 1, x / cell + 2); u++) { const o = (v * W + u) * CN_N + 7; if (O[o - 5] <= 0.1) O[o] = Math.min(O[o], Math.hypot((u + 0.5) * cell - x, (v + 0.5) * cell - y) - hw); }
         });
       }
     }
@@ -114,7 +117,7 @@ import { rlSmooth, rlHash, rlField, rlEdge } from './relief.mjs';
         l += moor * (3.5 - 7.5 * on + (4 + 22 * on) * lump); r += moor * (3.5 * on - 1.2); g -= moor * (4 * on - 1.8); thick = thick * (1 - moor) + moor * (0.12 + 0.6 * on);
       }
       if (marsh > 0) { // still water in winding channels and pools, darkest in the middle, reeds along it; a road goes through on a bank
-        const s = V[6] + a * D[6] + 0.07 * mid, d = Math.max(Math.min(Math.abs(s) - 0.036 - 0.03 * big, 0.44 - s), 0.05 * (1.4 - V[7] - a * D[7])), t = px * 0.05; wet = d > 0.02 + t ? 0 : marsh * rlSmooth(0.016 + t, -0.012 - t, d);
+        const s = V[6] + a * D[6] + 0.07 * mid, d = Math.max(Math.min(Math.abs(s) - 0.036 - 0.03 * big, 0.44 - s), 0.05 * (1.4 - V[7] - a * D[7] + 1.4 * big + 0.8 * mid)), t = px * 0.05; wet = d > 0.02 + t ? 0 : marsh * rlSmooth(0.016 + t, -0.012 - t, d);
         const reed = d > 0.16 ? 0 : marsh * (1 - wet) * rlSmooth(0.11, 0.01, d + 0.06 * mid), deep = wet && wet * rlSmooth(0.004, -0.032, d);
         l += marsh * 3.5 - 12 * reed; r += 4 * reed - 13 * wet - 17 * deep; g += -3 * wet - 13 * deep; blue = 13 * wet - 4 * deep;
         if (wet && F.bank[c0] < 7) { const v = 0.5 * wet * rlSmooth(3, 0.6, rlEdge(R, x, y)); l += 26 * v; blue += 30 * v; } // the green of a river's verge stops at the water

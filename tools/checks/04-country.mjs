@@ -61,4 +61,14 @@ else { // four farmed worlds, each with a river and two roads: every corner of w
   }
   say(n.wall > 5 && n.pen > 1 && n.pen < 0.6 * n.wall && n.flock > 5 && !on.road && !on.river && !on.field, `${n.wall} walls (${n.pen} with a pen), ${n.flock} flocks and ${n.peat} peat cuttings: ends on a road ${on.road}, in a river ${on.river}, in a field ${on.field}`);
 }
+if (process.argv[3] !== "--print") { // real worlds: a field ends at its own edge, never along the coarse grid it was looked up in, and marsh water keeps off the plough
+  const { world } = await import("./01-roads.mjs"), { cnHeld } = await import(pathToFileURL(resolve(process.argv[2] || "src", "country.mjs"))); let steps = 0, pools = 0, wet = 0;
+  for (const hash of ["#seed=quay&regions=30&ep=10", "#seed=fresh12&regions=24&ep=10", "#seed=atlas-1&regions=24&ep=10", "#seed=atlas-19&regions=24&ep=10"]) {
+    const { R, F, sites } = world(hash), field = (x, y) => rlField(F, sites, 1600, R.noise, x, y), id = (q) => (q ? q.crop + (q.wild ? 9 : 0) : -1), inner = (q) => !q || q.edge > 0.15;
+    const along = (len, at) => { let run = 0; for (let t = 1; t < len; t++) { const [a, b] = at(t); run = id(a) !== id(b) && inner(a) && inner(b) ? run + 1 : 0; if (run === 4) steps++; } };
+    for (let k = 1; k < 200; k++) along(1000, t => [field(8 * k - 0.02, t), field(8 * k + 0.02, t)]); for (let k = 1; k < 125; k++) along(1600, t => [field(t, 8 * k - 0.02), field(t, 8 * k + 0.02)]);
+    for (let y = 3; y < 997; y += 0.8) for (let x = 3; x < 1597; x += 0.8) { const c = (y / 2 | 0) * R.W + (x / 2 | 0); if (F.open[c * 8 + 2] < 0.36 || R.water[c] || !cnHeld(R, F, x, y)) continue; pools++; if ([[0, 0], [0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]].some(([p, q]) => field(x + p, y + q))) wet++; }
+  }
+  say(!steps, `${steps} square steps in the fields`); say(pools > 1000 && !wet, `marsh water at ${pools} spots, ${wet} of them by ploughed ground`);
+}
 process.exit(failures ? 1 : 0);

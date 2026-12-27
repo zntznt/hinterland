@@ -79,4 +79,30 @@ else {
   }
   for (const u in seen) { console.log(`at ${u} units to the pixel, roads and railways over the painting: ${seen[u].join(" px; ")} px`); if (new Set(seen[u]).size > 1) bad.push(`at ${u} the two kinds of screen show different maps`); }
 }
+// close up, in every year: works, landing fields and mines stand clear of plots, roads and rivers and never move; a road
+// leaves no sliver of a house beside it; no barge on a weir, no bridge on another
+{
+  const { world } = await import("./01-roads.mjs"), { rlTown, rlEdge, rlPlant, rlAerie, rlMine, rlRiverworks, rlBridges } = await src("relief"), { rdClear } = await src("roads"), n = { big: 0, plots: 0, roads: 0, rivers: 0, moved: 0, blocks: 0, slivers: 0, barges: 0, bridges: 0 };
+  for (const [w, k] of [["quay", 30], ["fresh12", 24], ["atlas-1", 24], ["atlas-3", 24], ["atlas-19", 24], ["ember", 50]]) {
+    const { R, F, sites, m } = world(`#seed=${w}&regions=${k}&ep=10`), snaps = m.epochSnaps, size = (q, r) => (q.pop[r.id] < 60 ? 0 : Math.round(4 + 0.3 * Math.sqrt(q.pop[r.id]) + (r.isCapital ? 6 : 0))), first = new Map(), over = { plots: new Set(), roads: new Set(), rivers: new Set() };
+    R.wind = [Math.cos(m.windDeg * Math.PI / 180), -Math.sin(m.windDeg * Math.PI / 180)]; sites.forEach((S, i) => { S.peak = Math.max(...snaps.map(q => size(q, m.regions[i]))); S.aerie = m.regions[i].isSkyport === 1; });
+    snaps.forEach((snap, e) => {
+      sites.forEach((S, i) => { S.town = size(snap, m.regions[i]); S.stood = Math.max(0, ...snaps.slice(Math.max(0, e - 3), e).map(q => size(q, m.regions[i]))); });
+      sites.forEach((S, i) => { if (S.peak) for (const [what, P, parts] of [["works", rlPlant(R, S), [[0, 0, 10]]], ["landing field", S.aerie && rlAerie(R, S), [[0, 0, 5], [6.8, 2.6, 2.4], [2.4, 6.8, 2.4], [-6.4, 3, 2]]], ["mine", rlMine(R, S), [[0, 0, 10]]]]) {
+        if (!P) continue; const id = what + i, at = P.x + "," + P.y; if (!first.has(id)) { first.set(id, at); n.big++; } else if (first.get(id) !== at) n.moved++;
+        for (const [u, v, r] of parts) for (let y = -r; y <= r; y += 1.3) for (let x = -r; x <= r; x += 1.3) { if (x * x + y * y > r * r) continue; const X = P.x + u + x, Y = P.y + v + y, T = rlTown(R, F, sites, X, Y); if (T && T.kind !== "gone") over.plots.add(id); if (rdClear(R, X, Y, 1) < 0) over.roads.add(id); if (rlEdge(R, X, Y) < 0) over.rivers.add(id); }
+      } });
+      const at = rlRiverworks(R, F, sites), weirs = at.filter(q => q.kind === "weir"), spans = rlBridges(R, sites), close = (p, q) => Math.hypot(p.x - q.x, p.y - q.y) < 4;
+      n.barges += at.filter(q => q.kind === "barge" && weirs.some(p => close(p, q))).length; spans.forEach(([x, y], i) => { if (spans.some(([X, Y], j) => j < i && close({ x, y }, { x: X, y: Y }))) n.bridges++; });
+    });
+    for (const q in over) n[q] += over[q].size;
+    if (["quay", "atlas-19", "fresh12"].includes(w)) for (const S of sites) { // what is built within 3 of a road, piece by piece; two spots of the grid are only the tip of a corner
+      S.town = S.peak; S.stood = 0; if (!S.town) continue; const G = 460, D = 0.2, on = new Uint8Array(G * G);
+      for (let v = 0; v < G; v++) for (let u = 0; u < G; u++) { const x = S.x + (u - G / 2) * D, y = S.y + (v - G / 2) * D, e = rdClear(R, x, y, 1); if (e < 0 || e > 3 || Math.hypot(x - S.x, y - S.y) < 17) { on[v * G + u] = e < 0 ? 0 : 3; continue; } const T = rlTown(R, F, sites, x, y); if (T && (T.kind === "roof" || T.kind === "yard")) on[v * G + u] = e < 1 ? 2 : 1; }
+      for (let c = 0; c < G * G; c++) if (on[c] === 2) { let whole = false, area = 0; const heap = [c]; on[c] = 0; while (heap.length) { const k = heap.pop(); area++; if (rlEdge(R, S.x + (k % G - G / 2) * D, S.y + ((k / G | 0) - G / 2) * D) < 1.2) whole = true; for (const o of [k - 1, k + 1, k - G, k + G]) { if (on[o] === 3 || o < G || o >= G * G - G || o % G === 0) whole = true; else if (on[o]) { on[o] = 0; heap.push(o); } } } if (whole || area < 3) continue; n.blocks++; if (area * D * D < 0.5) n.slivers++; }
+    }
+  }
+  console.log(`close up: ${n.big} works, landing fields and mines, on plots ${n.plots}, on roads ${n.roads}, on rivers ${n.rivers}, moved ${n.moved}; ${n.blocks} houses and blocks by a road, ${n.slivers} slivers; barges on a weir ${n.barges}, bridges on another ${n.bridges}`);
+  if (n.big < 100 || n.plots + n.roads + n.rivers + n.moved) bad.push("a works, landing field or mine stands on something, or moves"); if (n.blocks < 500 || n.slivers) bad.push("a road leaves slivers of houses"); if (n.barges) bad.push("a barge lies on a weir"); if (n.bridges) bad.push("two bridges stand on each other");
+}
 bad.forEach(b => console.error("FAIL: " + b)); console.log(bad.length ? "FAILED" : "ok"); process.exit(bad.length ? 1 : 0);

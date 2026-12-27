@@ -4,7 +4,7 @@
 
 import { ctD, ctFade } from './carto.mjs';
 import { raClear, raLines } from './rails.mjs';
-import { rlAt, rlBins, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYards } from './relief.mjs';
+import { rlAt, rlBins, rlCore, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYards } from './relief.mjs';
 
     // ---- Roads body ---------------------------------------------------------
     // the roads as lines on the map. `o` = { u: world units per pixel, atlas, inTown: close enough for streets }
@@ -108,7 +108,8 @@ import { rlAt, rlBins, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYards } from
       for (let i = 0; i < beside.length; i++) {
         if (i % 2e4 === 0) yield; const k = beside[i], road = 9 - near[k], track = 9 - path[k]; if (road > 0.95 && track > px && segs[(who[k] || whose[k]) - 1][2] < 2) continue;
         const x = x0 + (k % PW) * px, y = y0 + (k / PW | 0) * px, c0 = Math.max(0, Math.min(R.H - 1, y / R.cell | 0)) * R.W + Math.max(0, Math.min(R.W - 1, x / R.cell | 0));
-        const open = R.toWater[c0] < 2 && rlAt(R, R.water, x, y) > 0.5, over = open || F.bank[c0] < 7 && rlEdge(R, x, y) < 0.3, T = over ? null : rlTown(R, F, sites, x, y); if (T && T.kind !== "gone") continue; // in a town the streets rule
+        const open = R.toWater[c0] < 2 && rlAt(R, R.water, x, y) > 0.5, over = open || F.bank[c0] < 7 && rlEdge(R, x, y) < 0.3, T = over ? null : rlTown(R, F, sites, x, y); if (T && T.kind !== "gone" && !T.road) continue; // in a town the streets come up to its paving
+        const S = over && sites[F.who[c0]]; if (S && S.town && Math.hypot(x - S.x, y - S.y) < rlCore(S)) continue; // and the old town has bridges of its own
         const g = noise(x * 1.7, y * 1.7), tooth = fine && (road < px || track < px) ? fine * noise(x * 9, y * 9) : 0;
         const span = (e, C, rail) => { // a deck of stone or planks, its parapets, and the points of its piers
           const a = Math.max(0, Math.min(1, 0.5 - (e - 0.1) / px)); if (!a) return false;

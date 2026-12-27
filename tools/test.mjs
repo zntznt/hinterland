@@ -13,7 +13,7 @@ import * as d3d from "d3-delaunay";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildRelief, growBorders, growBuilt, growFields, growRelief, rlBridges, rlEdge, rlReach, shadeRelief, shadeSea } from '../src/relief.mjs';
+import { buildRelief, growBorders, growBuilt, growFields, growRelief, rlBridges, rlEdge, rlReach, rlTimber, rlTrees, shadeRelief, shadeSea } from '../src/relief.mjs';
 import { ctBorders, ctCurve, ctPlacer, ctRings, ctRivers } from '../src/carto.mjs';
 
 const pool = createPool();
@@ -822,6 +822,15 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
       const wet = avg(over(640, 760, 700)), dry = avg(over(1140, 1260, 700)), fen = avg(over(320, 480, 300)), beyond = avg(over(320, 480, 392)), mixed = [200, 230, 260, 290].flatMap(y => over(1120, 1280, y));
       if (wet > 0.9 && dry < 0.05 && step < 0.5 && fen < 0.35 && beyond > 0.7 && Math.max(...mixed) - Math.min(...mixed) > 0.5) ok(`the ground decides what grows: wood fades into desert (at most ${step.toFixed(2)} a step), a marsh keeps to its river (${fen.toFixed(2)} wooded there, ${beyond.toFixed(2)} beyond), and one region holds both wood and open land`);
       else fail(`land cover follows the regions: wood ${wet.toFixed(2)}, desert ${dry.toFixed(2)}, step ${step.toFixed(2)}, marsh ${fen.toFixed(2)} by the river and ${beyond.toFixed(2)} beyond, mixed ${Math.min(...mixed).toFixed(2)}-${Math.max(...mixed).toFixed(2)}`);
+      // cold woods are conifers and warm ones broad-leaved; a town fells and replants its own in blocks
+      {
+        const woods = (warm, till) => { plain.fields = null; const at = [{ x: 800, y: 620, biome: "forest", rain: 78, warm, till, was: till }], F = runs(growFields(plain, at)); F.farm.fill(0); /* no fields, which cut into the blocks */ const timber = rlTimber(plain, F, at), T = rlTrees(plain, F, at, new Float32Array(720 * 720), 720, 720, 680, 500, 1 / 3, 1, timber);
+          let n = 0, fir = 0; const cut = [0, 0], rows = [0, 0]; T.crown.forEach((z, k) => { if (z) { n++; fir += T.leaf[k] >> 3 === 3 || T.leaf[k] >> 3 === 4; } const x = 680 + k % 720 / 3, y = 500 + (k / 720 | 0) / 3, b = timber(x, y); if (b && b.edge > 2) { const q = b.cut ? cut : rows; q[0]++; q[1] += z > 0; } }); plain.fields = null;
+          return { fir: fir / n, cover: n / T.crown.length, cut, rows }; };
+        const warmW = woods(60, 0), cold = woods(36, 0), town = woods(60, 1), share = (q) => q[1] / (q[0] || 1);
+        if (warmW.fir < 0.15 && cold.fir > 0.7 && warmW.cover > 0.4 && !warmW.cut[0] && !warmW.rows[0] && town.cut[0] > 5000 && town.rows[0] > 5000 && share(town.cut) < 0.15 && share(town.rows) > 0.4) ok(`woods suit their ground (${Math.round(100 * warmW.fir)}% conifer where it is warm, ${Math.round(100 * cold.fir)}% where it is cold), and a town works its own: ${Math.round(100 * share(town.cut))}% of a felled block under trees, ${Math.round(100 * share(town.rows))}% of a planted one, none with nobody there`);
+        else fail(`woods: ${JSON.stringify({ warmW, cold, town })}`);
+      }
       // two straight streams on a level plain: the high ground between them is not a ruled line
       const level = buildRelief({ seed: 7, WX: 1600, WY: 1000, seaLevel: 10, grid: { nx: 96, ny: 96, v: new Float32Array(97 * 97).fill(60) }, seas: [], lakes: [], rivers: [[[400, 300], [400, 700]], [[480, 300], [480, 700]]], dry: [] });
       const tops = Array.from({ length: 60 }, (_, k) => { let b = 0, m = 0; for (let x = 206; x < 236; x++) { const v = level.h[(180 + 2 * k) * level.W + x]; if (v > b) { b = v; m = x; } } return m; }), stray = Math.max(...tops) - Math.min(...tops);

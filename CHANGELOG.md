@@ -1,6 +1,13 @@
 # Hinterland: the design history (newest first)
 
 **Schema history:**
+- **woods worth the name** (render only: no schema change, every fixture byte-identical).
+  Every tree was the same round dome in the same green from the shore to the peaks. Now
+  conifers hold the cold and the high ground and broad-leaved trees the low, in stands of
+  their own shade and size, with glades, ragged edges and the odd giant. Near a town the
+  woods are worked for timber in surveyed blocks: some felled, with the logs stacked by the
+  ride, some planted up again in rows. They follow the town's people as its fields do. The
+  names of mountain ranges no longer run out over water.
 - **a sea and a shore** (render only: no schema change, every fixture byte-identical). The sea
   was flat tints at a fixed distance from land. Now shallows run out far from low country and
   drop away under mountains, rivers bank silt at their mouths, and the floor beyond has

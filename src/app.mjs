@@ -749,9 +749,9 @@ const d3 = globalThis.d3;
       const plants = new Map(); // the aetherworks as drawn, for the mark and the names to keep off
       if (streets) cart.sites.forEach((s, i) => { const P = s.works && rlPlant(cart.R, s); if (P) { plants.set(model.regions[i].id, P); place.reserve(P.x - 11, P.y - 11, P.x + 11, P.y + 11); } });
       const FACE = { town: "'Alegreya Sans'", relief: "Marcellus" };
-      const along = (cls, id, str, pts, px, track, dy, into, view, avoid) => { // `view` null seats it anywhere on the map
+      const along = (cls, id, str, pts, px, track, dy, into, view, avoid, on) => { // `view` null seats it anywhere on the map
         const caps = cls === "n-relief", face = caps ? FACE.relief : "Alegreya", w = (textWidth(caps ? str.toUpperCase() : str, px, face) + str.length * track) * u * 1.05;
-        const fit = cls === "n-sea" ? 0.96 : 0.9, s = place.along(pts, w, px * u, fit, view === undefined ? seen : view, avoid) || (view === undefined && seen && place.along(pts, w, px * u, fit)); if (!s) return false;
+        const fit = cls === "n-sea" ? 0.96 : 0.9, s = place.along(pts, w, px * u, fit, view === undefined ? seen : view, avoid, on) || (view === undefined && seen && place.along(pts, w, px * u, fit, null, null, on)); if (!s) return false;
         into.push(`<defs><path id="${id}" d="${ctD(ctSmooth(ease(s), 2, false).map(p => [p[0] / u, p[1] / u]))}"/></defs><text class="${cls}" transform="scale(${u.toFixed(5)})" font-size="${px}" letter-spacing="${track}" stroke-width="2.4" dy="${dy}"><textPath href="#${id}" startOffset="50%" text-anchor="middle">${esc(str)}</textPath></text>`);
         return true;
       };
@@ -849,9 +849,9 @@ const d3 = globalThis.d3;
       // a range is lettered on its crest, or alongside where summits and passes hold the crest
       if (atlas) model.ridges.forEach((R, i) => {
         if (!(R.name && !R.isSpur || near)) return;
-        const c = ease(R.pts.map(flip));
+        const c = ease(R.pts.map(flip)), T = cart.R, ashore = (p) => !T || !T.water[clamp(p[1] / T.cell | 0, 0, T.H - 1) * T.W + clamp(p[0] / T.cell | 0, 0, T.W - 1)];
         // clear of the coloured frontiers first, over them only if it must; in view before out of it
-        [[seen, frontier], [seen], ...(seen ? [[null, frontier], [null]] : [])].some(([view, shy]) => [5, 20, -12, 30, -22, 42, -34, 56, -48].some(o => along("n-relief", "rdg" + i, `${R.name} ${R.kind}`, aside(c, o), 15, 3.4, 0, late, view, shy)));
+        [[seen, frontier], [seen], ...(seen ? [[null, frontier], [null]] : [])].some(([view, shy]) => [5, 20, -12, 30, -22, 42, -34, 56, -48].some(o => along("n-relief", "rdg" + i, `${R.name} ${R.kind}`, aside(c, o), 15, 3.4, 0, late, view, shy, ashore)));
       });
       // the dots: filled where the grid reaches, hollow where it does not
       towns.forEach(({ s, reg, x, y, r: edge, dot }) => {

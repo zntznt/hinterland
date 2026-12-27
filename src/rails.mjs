@@ -102,7 +102,7 @@ import { rdJoin, rdNet } from './roads.mjs';
       // where a town's station can stand: a straight piece of open, level, dry ground beside its houses, either way along
       const sited = new Map(), sites = (j) => { if (!sited.has(j)) { const S = T[j], got = []; sited.set(j, got);
         for (let n = 0; n < 60; n++) { const a = n * Math.PI / 30, ux = Math.cos(a), uy = Math.sin(a);
-          for (let r = 1.7 * S.peak + 14, hit = 0; r > 4 && hit < 2; r -= 1) { const x = S.x + r * ux, y = S.y + r * uy, d = clear[at(x, y)]; if (d > 7.5 || d < 4.6 || body[at(x, y)] * R.cell - wear[j] > 8) continue; hit++; r -= 3;
+          for (let r = 1.7 * S.peak + 14, hit = 0; r > 4 && hit < 2; r -= 1) { const x = S.x + r * ux, y = S.y + r * uy, d = clear[at(x, y)]; if (d > 7.5 || d < 4.6 || body[at(x, y)] * R.cell - wear[j] > 8 || rlAt(R, body, x + 1, y + 1) * R.cell - wear[j] > 9.7) continue; hit++; r -= 3;
             let house = false; for (let q = 0; q < 24 && !house; q++) { const X = x + 9.5 * Math.cos(q * Math.PI / 12), Y = y + 9.5 * Math.sin(q * Math.PI / 12); for (const f of [0.55, 0.8, 1]) { const px = x + (X - x) * f, py = y + (Y - y) * f, b = F.who[at(px, py)] === j && rlTown(R, F, grown, px, py); if (b && b.kind !== "street") house = true; } } if (!house) continue;
             const gx = rlAt(R, clear, x + 3, y) - rlAt(R, clear, x - 3, y), gy = rlAt(R, clear, x, y + 3) - rlAt(R, clear, x, y - 3), along = Math.atan2(gx, -gy);
             for (const tilt of [0, 0.35, -0.35]) { const h = along + tilt, c = Math.cos(h), s = Math.sin(h); let bad = 0, lo = 9, hi = 0; for (let v = -RA_STOP - 2; v <= RA_STOP + 2; v += 2) { const i = at(x + v * c, y + v * s); if (clear[i] < 3.6 || F.bank[i] < 3 || F.road[i] < 2.5) bad = 1; lo = Math.min(lo, R.h[i]); hi = Math.max(hi, R.h[i]); }
@@ -112,6 +112,7 @@ import { rdJoin, rdNet } from './roads.mjs';
       // the tracks at a town that has its station: every place a line can turn out of them on its way from it, so that no train must back in
       const turnouts = (j) => halts.filter(h => h.j === j).flatMap(h => [1, -1].flatMap(z => { const P = h.line.pts, got = []; let s = 0; for (let i = h.k; P[i]; i += z) { const p = P[i], o = P[i - z]; if (i !== h.k) s += Math.hypot(p[0] - o[0], p[1] - o[1]); if (s > 60) break; if (s < RA_STOP - 0.6 || !P[i + z] && s > RA_STOP + 1) continue; if (halts.some(q => q !== h && Math.hypot(q.x - p[0], q.y - p[1]) < 16)) break; const on = P[i + z] || p, q = { x: p[0], y: p[1], h: Math.atan2(on[1] - o[1], on[0] - o[0]), cost: 0.4 * s, line: h.line, i, stop: h }; got.push(q); } return got; }));
       const flip = (q) => ({ ...q, h: q.h + Math.PI }), near = (bins, x, y) => { let d = 26; for (const [p, q] of bins.get(Math.floor(y / 8) * 4096 + Math.floor(x / 8)) || []) { const dx = q[0] - p[0], dy = q[1] - p[1], t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (y - p[1]) * dy) / (dx * dx + dy * dy || 1))); d = Math.min(d, Math.hypot(x - p[0] - t * dx, y - p[1] - t * dy)); } return d; };
+      const high = rlBins(R.ways.filter(w => w.cls === "highway").map(w => w.pts), 26); // a line keeps by the great roads, its own or another
       const ground = (x, y) => { const c = at(x, y); return clear[c] <= 3.4 || kept[c] ? 0 : 1 + (F.bank[c] < 2 ? 3 : 0) + (F.road[c] < 2.5 ? 1.2 : 0) + 3 * laid[c]; };
 
       const skip = (q, k) => { // the line goes by its town k, or ends before it
@@ -123,27 +124,34 @@ import { rdJoin, rdNet } from './roads.mjs';
       const swing = (P, k) => { let lo = 0, hi = 0; for (const z of [1, -1]) { let s = 0, t = 0; for (let i = k + z; P[i] && P[i + z] && s < 90; i += z) { const a = P[i - z], b = P[i], c = P[i + z], q = Math.atan2((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1])); t += q; s += Math.hypot(c[0] - b[0], c[1] - b[1]); lo = Math.min(lo, t); hi = Math.max(hi, t); } } return hi - lo; };
       const cuts = (P, Q) => P.some((b, i) => i && Q.some((d, k) => { if (!k) return false; const a = P[i - 1], c = Q[k - 1], w = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); return Math.abs(a[0] - c[0]) < 5 && Math.abs(a[1] - c[1]) < 5 && w(a, b, c) * w(a, b, d) < 0 && w(c, d, a) * w(c, d, b) < 0; }));
 
-      while (chains.length) { // a line that ends at a town waits until the line through that town is laid
+      // when the long lines lie, what they left apart is tied together: towns with a station whose lines do not meet, or a town
+      // with none beside one that has, along any highway between them, also through a town without a station
+      const net = T.map((_, i) => i), piece = (i) => net[i] === i ? i : net[i] = piece(net[i]); let tied = false;
+      const tie = () => { tied = true; const roads = R.ways.filter(w => w.cls === "highway" && T[w.a].peak && T[w.b].peak).sort((p, q) => q.traffic - p.traffic || p.a - q.a || p.b - q.b);
+        for (const w of roads) for (const [a, b] of [[w.a, w.b], [w.b, w.a]]) if (stop.has(a) && (stop.has(b) ? a < b && piece(a) !== piece(b) : T[b].peak >= 0)) chains.push({ towns: [a, b], ways: [w], tie: true });
+        T.forEach((_, m) => { if (stop.has(m)) return; const by = roads.filter(w => (w.a === m || w.b === m) && stop.has(other(w, m))); by.forEach((v, i) => by.slice(i + 1).forEach(w => { const a = other(v, m), b = other(w, m); if (piece(a) !== piece(b)) chains.push({ towns: [a, b], ways: [{ a, b, by: [m], pts: [...away(v, m).slice().reverse(), ...away(w, m)] }], tie: true }); })); });
+        return chains.length; };
+      while (chains.length || !tied && tie()) { // a line that ends at a town waits until the line through that town is laid
         const q = chains.splice(Math.max(0, chains.findIndex(q => ![q.towns[0], q.towns[q.towns.length - 1]].some(j => chains.some(o => o !== q && o.towns.slice(1, -1).includes(j))))), 1)[0], { towns, ways } = q;
-        if (!ways.length) continue; const whole = { towns: towns.slice(), ways: ways.slice() }, old = towns.map(j => stop.has(j)); let seeds = old[0] ? turnouts(towns[0]) : sites(towns[0]).map(p => ({ ...leave(p), cost: p.cost, at: p })); const legs = [];
+        if (!ways.length || q.tie && stop.has(towns[1]) && piece(towns[0]) === piece(towns[1])) continue; const whole = { ...q, towns: towns.slice(), ways: ways.slice() }, old = towns.map(j => stop.has(j)); let seeds = old[0] ? turnouts(towns[0]) : sites(towns[0]).map(p => ({ ...leave(p), cost: p.cost, at: p })); const legs = [];
         let spare = null; for (let k = 0; k < ways.length && seeds.length && !(k && old[k]); k++) {
-          const own = rlBins([ways[k].pts], 26), past = [towns[k], towns[k + 1], ...(ways[k].by || [])].map(j => T[j]), long = raLong(ways[k].pts), memo = new Float32Array(N).fill(-1), town = (x, y) => Math.min(...past.map(S => Math.hypot(S.x - x, S.y - y) - 1.45 * S.peak));
-          const strays = (P) => { const D = P.filter(p => town(...p) > 28).map(p => near(own, ...p)); return D.some(d => d > 24.5) || D.filter(d => d > 12).length > 0.16 * D.length; };
-          const price = (x, y) => { const c = at(x, y); let v = memo[c]; if (v >= 0) return v; v = ground(x, y); if (v) { const d = near(own, x, y), by = town(x, y); v = d > 22 && by > 28 ? 0 : v + (d < 5 ? 0.05 * (5 - d) ** 2 : Math.min(by > 22 ? 9 : 1.6, 0.09 * (d - 5))); } return memo[c] = v; };
+          const own = rlBins([ways[k].pts], 26), past = [towns[k], towns[k + 1], ...(ways[k].by || [])].map(j => T[j]), long = raLong(ways[k].pts), memo = new Float32Array(N), town = (x, y) => Math.min(...past.map(S => Math.hypot(S.x - x, S.y - y) - 1.45 * S.peak));
+          const strays = (P) => { const D = P.filter(p => town(...p) > 28).map(p => near(high, ...p)); return D.some(d => d > 24.5) || D.filter(d => d > 12).length > 0.16 * D.length; };
+          let pull; const price = (x, y) => { const c = at(x, y); let v = memo[c]; if (v >= 0) return v; v = ground(x, y); if (v) { const d = near(high, x, y), by = town(x, y); v = d > 22 && by > 28 ? 0 : v + (d < 5 ? 0.05 * (5 - d) ** 2 : Math.min(by > 22 ? 9 : 1.6, pull * (d - 5))); } return memo[c] = v; };
           const goals = old[k + 1] ? turnouts(towns[k + 1]).map(p => ({ ...flip(p), join: p })) : sites(towns[k + 1]).map(p => ({ ...enter(p), cost: p.cost + 0.5 * near(own, p.x, p.y), at: p }));
           for (const g of goals) g.not = (s) => Math.hypot((g.at || g.join.stop).x - (s.at || s.stop).x, (g.at || g.join.stop).y - (s.at || s.stop).y) < 45;
-          const got = yield* raSeek(R, seeds, goals, price, RA_TURN + 0.5, 1e5), next = []; goals.forEach((g, i) => { if (got[i] && !strays(got[i].pts) && raLong(got[i].pts) < Math.min(1.2 * long + 10, 22 + 1.5 * raLong([got[i].pts[0], got[i].pts[got[i].pts.length - 1]]))) next.push({ ...(g.at ? leave(g.at) : g), at: g.at, join: g.join, goal: g, cost: got[i].cost + g.cost, lo: got[i].lo, hi: got[i].hi, back: seeds[got[i].from], way: got[i].pts, strays }); });
+          const next = []; for (pull of [0.2, 0.09]) if (!next.length) { memo.fill(-1); const got = yield* raSeek(R, seeds, goals, price, RA_TURN + 0.5, 1e5); goals.forEach((g, i) => { if (got[i] && !strays(got[i].pts) && raLong(got[i].pts) < Math.min(1.35 * long + 10, 22 + 1.5 * raLong([got[i].pts[0], got[i].pts[got[i].pts.length - 1]]))) next.push({ ...(g.at ? leave(g.at) : g), at: g.at, join: g.join, goal: g, cost: got[i].cost + g.cost, lo: got[i].lo, hi: got[i].hi, back: seeds[got[i].from], way: got[i].pts, strays }); }); } // held close to the road, and if that leads nowhere, more freely
           if (!next.length) {
             if (spare || k + 2 > ways.length || old[k + 1]) { if (spare) { towns.splice(0, towns.length, ...spare[0]); ways.splice(0, ways.length, ...spare[1]); } break; }
             spare = [towns.slice(), ways.slice()]; skip(q, k + 1); old.splice(k + 1, 1); k--; continue; // no good way to this town: the line passes it by
           }
           spare = null; legs.push(next); seeds = next;
         }
-        const K = legs.length, less = () => chains.push({ towns: whole.towns.slice(1), ways: whole.ways.slice(1) }), rest = (k) => { if (ways.length > k) chains.push({ towns: towns.slice(k), ways: ways.slice(k) }); };
+        const K = legs.length, less = () => q.tie || chains.push({ towns: whole.towns.slice(1), ways: whole.ways.slice(1) }), rest = (k) => { if (ways.length > k) chains.push({ towns: towns.slice(k), ways: ways.slice(k) }); };
         if (!K) { less(); continue; }
         let s, calls, run, pts, stops, ok = false; const best = legs[K - 1].sort((p, q) => p.cost - q.cost), tries = best.filter((_, i) => i % 3 === 0).slice(0, 12), shuts = shut.length;
         while (!ok && tries.length) {
-          s = tries.shift(); calls = []; run = []; pts = []; for (; s.back; s = s.back) { if (s.at) calls.unshift(s.at); const ease = (n) => raEase(s.way, s.back.h, s.goal.h, room, RA_TURN, n); let P = ease(40); if (P && s.strays(P)) P = ease(0); run.unshift(P); if (s.join) run.last = s.join; } if (s.at) calls.unshift(s.at);
+          s = tries.shift(); for (let p = s; p; p = p.back) if (shut.includes(p.at)) { s = null; break; } if (!s) continue; calls = []; run = []; pts = []; for (; s.back; s = s.back) { if (s.at) calls.unshift(s.at); const ease = (n) => raEase(s.way, s.back.h, s.goal.h, room, RA_TURN, n); let P = ease(40); if (P && s.strays(P)) P = ease(0); run.unshift(P); if (s.join) run.last = s.join; } if (s.at) calls.unshift(s.at);
           const straight = (p) => [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1].map(t => [p.x + t * RA_STOP * Math.cos(p.h), p.y + t * RA_STOP * Math.sin(p.h)]); ok = run.every(P => P);
           if (ok) { const call = calls.slice(), put = (P) => P.forEach(p => { const e = pts[pts.length - 1]; if (!e || Math.hypot(p[0] - e[0], p[1] - e[1]) > 0.4) pts.push(p); }); if (s.at) put(straight(call.shift())); run.forEach(P => { put(P); if (call.length) put(straight(call.shift())); }); }
           ok = ok && !calls.some(p => swing(pts, pts.reduce((b, o, i) => Math.hypot(o[0] - p.x, o[1] - p.y) < Math.hypot(pts[b][0] - p.x, pts[b][1] - p.y) ? i : b, 0)) > RA_SWING + 0.12) && raLong(pts) >= (s.line || run.last ? 62 : 120) && !calls.some((p, i) => calls.some((o, k) => k < i && Math.hypot(o.x - p.x, o.y - p.y) < 30)) && !rails.some(l => cuts(pts.slice(s.line ? 6 : 0, run.last ? -6 : undefined), l.pts));
@@ -155,6 +163,7 @@ import { rdJoin, rdNet } from './roads.mjs';
         const L = { a: towns[0], b: towns[K], pts, bins: rlBins([pts], 4.5), live: [!!s.line, !!run.last], road: ways.slice(0, K).flatMap((w, k) => away(w, towns[k])) }; rails.push(L); for (const j of [s, run.last]) if (j && j.line) { L.met = j.line.met = true; if (j.i === 0) j.line.live[0] = true; if (j.i === j.line.pts.length - 1) j.line.live[1] = true; }
         for (const h of stops) { h.line = L; halts.push(h); stop.set(h.j, 1); for (const [x, y] of h.lane) for (let v = -2; v <= 2; v += R.cell) for (let u = -2; u <= 2; u += R.cell) kept[at(x + u, y + v)] = 1; }
         for (const [x, y] of pts) for (let v = -5; v <= 5; v += R.cell) for (let u = -5; u <= 5; u += R.cell) laid[at(x + u, y + v)] = 1;
+        for (const j of [towns[0], towns[K]]) for (const h of stops) net[piece(h.j)] = piece(j); if (stop.has(towns[0]) && stop.has(towns[K])) net[piece(towns[0])] = piece(towns[K]);
         rest(K); yield;
       }
       const beside = (l) => { const [i, j] = [l.pts[0], l.pts[l.pts.length - 1]].map(e => l.road.reduce((b, p, k) => Math.hypot(p[0] - e[0], p[1] - e[1]) < Math.hypot(l.road[b][0] - e[0], l.road[b][1] - e[1]) ? k : b, 0)); return raLong(l.road.slice(Math.min(i, j), Math.max(i, j) + 1)); };
@@ -185,21 +194,22 @@ import { rdJoin, rdNet } from './roads.mjs';
       const gap = (a, b, x, y) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy); }, near = (bins, x, y) => bins.get(Math.floor(y / 8) * 4096 + Math.floor(x / 8)) || [];
       for (const side of [town, -town]) { if (!open(-3 * size, 3 * size, 1.6, 3.6, side)) continue; // a proper road if there is one, or else a track
         const at = (v) => [h.x - uy * side * v, h.y + ux * side * v], from = at(4.2);
-        const house = (x, y) => { const b = rlTown(R, F, grown, x, y); return b && b.kind !== "street"; };
+        const house = (x, y) => { const b = rlTown(R, F, grown, x, y); return b && (b.kind !== "street" || b.e > -0.05); }; // and not so near that it brushes a corner
         const cost = (x, y) => { // 0 where it may not go
           if (x < 5 || y < 5 || x > R.W * R.cell - 5 || y > R.H * R.cell - 5) return 0; const c = raCell(R, x, y), dx = x - h.x, dy = y - h.y, u = Math.abs(dx * ux + dy * uy), v = (dy * ux - dx * uy) * side;
-          if (R.toWater[c] < 1.5 || rlEdge(R, x, y) < 0.9 || u < 3.4 && v < 3.9 && v > -3 || yards.some(([P, r]) => Math.hypot(P.x - x, P.y - y) < r + 0.6)) return 0;
+          const e = rlEdge(R, x, y); if (R.toWater[c] < 1.5 || e < -0.3 || u < 3.4 && v < 3.9 && v > -3 || yards.some(([P, r]) => Math.hypot(P.x - x, P.y - y) < r + 0.6)) return 0;
           for (const t of all) for (const [a, b] of near(t.bins, x, y)) if (gap(a, b, x, y) < 1.7) return 0;
+          if (e < 0.9) return house(x, y) ? 0 : 5; // over a brook, and straight over; never a river
           const S = R.sites[F.who[c]]; if (!S || F.eff[c] > S.peak + 9) return 1; if (house(x, y)) return 0; return [[0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]].some(([p, q]) => house(x + p, y + q)) ? 1.6 : 1;
         };
+        const see = (p, q) => { const n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 0.25); for (let i = 1; i < n; i++) if (!cost(p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n)) return false; return true; };
         const road = (x, y, least) => net.by[raCell(R, x, y)] && near(net.bins, x, y).some(([a, b]) => a[3] < least && gap(a, b, x, y) < 0.4);
         const memo = new Float32Array(N * N).fill(-1), best = new Float32Array(N * N).fill(1e9), back = new Int32Array(N * N).fill(-1), spot = (k) => [from[0] + (k % N - N / 2) * G, from[1] + ((k / N | 0) - N / 2) * G], ask = (k) => memo[k] >= 0 ? memo[k] : memo[k] = cost(...spot(k)), s0 = N / 2 * N + N / 2, heap = [[s0]]; let end = -1, less = -1; best[s0] = 0;
         if (ask(s0)) out: for (let q = 0; q < heap.length; q++) for (const k of heap[q] || []) {
           if (best[k] < q * 0.25 - 1e-6) continue; if (road(...spot(k), 2)) { end = k; break out; } if (less < 0 && !spare && road(...spot(k), 3)) less = k; const X = k % N, Y = k / N | 0; if (!X || !Y || X === N - 1 || Y === N - 1) continue;
-          for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const n = k + v * N + u, p = (u || v) && ask(n); if (!p || u && v && !(ask(k + u) && ask(k + v * N))) continue; const c = best[k] + p * G * Math.hypot(u, v); if (c < best[n] - 1e-6) { best[n] = c; back[n] = k; const m = Math.max(q, Math.floor(c / 0.25)); (heap[m] = heap[m] || []).push(n); } }
+          for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const n = k + v * N + u, p = (u || v) && ask(n); if (!p || u && v && !(ask(k + u) && ask(k + v * N))) continue; const c = best[k] + p * G * Math.hypot(u, v); if (c < best[n] - 1e-6 && (p === 1 || see(spot(k), spot(n)))) { best[n] = c; back[n] = k; const m = Math.max(q, Math.floor(c / 0.25)); (heap[m] = heap[m] || []).push(n); } }
         }
         if (end < 0 && less < 0) continue; const P = []; for (let k = end < 0 ? less : end; k >= 0; k = back[k]) P.unshift(spot(k));
-        const see = (p, q) => { const n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 0.25); for (let i = 1; i < n; i++) if (!cost(p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n)) return false; return true; };
         const pull = [P[0]]; for (let i = 0, j; i < P.length - 1; i = j) { for (j = Math.min(P.length - 1, i + 40); j > i + 1 && !see(P[i], P[j]); j--); pull.push(P[j]); }
         const Q = pull.flatMap((p, i) => { const o = pull[i - 1]; if (!o) return [p]; const n = Math.ceil(Math.hypot(p[0] - o[0], p[1] - o[1])); return Array.from({ length: n }, (_, k) => [0, 1].map(c => o[c] + (p[c] - o[c]) * (k + 1) / n)); }); // every corner is kept, so that it cuts none
         for (let r = 0; r < 12; r++) for (let i = 1; i < Q.length - 1; i++) { const m = [0, 1].map(c => (Q[i - 1][c] + Q[i + 1][c]) / 2); if (cost(...m) && see(Q[i - 1], m) && see(m, Q[i + 1])) Q[i] = m; }
@@ -233,7 +243,7 @@ import { rdJoin, rdNet } from './roads.mjs';
       if (single) { // a siding leaves the main line at that line's height
         const main = raTrack(R).find(t => t.P.some(p => Math.hypot(p[0] - P[0][0], p[1] - P[0][1]) < 1.5)); if (main) for (const p of P) if (p[2] < 16) { const segs = main.P.slice(1).map((q, i) => [main.P[i], q]).filter(q => Math.hypot(q[0][0] - p[0], q[0][1] - p[1]) < 9); if (segs.length) p[3] += (raBy(segs, p[0], p[1])[2] - p[3]) * rlSmooth(16, 4, p[2]); }
       }
-      const lie = (p, i) => { const z = roads.reduce((b, z) => !b || Math.abs(z[0] - p[2]) < Math.abs(b[0] - p[2]) ? z : b, null); return z ? low[i] + (z[2] - low[i]) * rlSmooth(5, 1.5, Math.abs(z[0] - p[2])) : low[i]; }; // flat across the road itself, also on a slope
+      const lie = (p, i) => { let near = 99, w = 0, h = 0; for (const z of roads) { const d = Math.abs(z[0] - p[2]), g = 1 / (d * d + 0.01); near = Math.min(near, d); w += g; h += g * z[2]; } return w ? low[i] + (h / w - low[i]) * rlSmooth(5, 1.5, near) : low[i]; }; // flat across the road itself, also on a slope, and even between two that lie close
       P.forEach((p, i) => { p[3] += (lie(p, i) - p[3]) * level(p[2]) * (single ? rlSmooth(4, 10, p[2]) : 1); });
       for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], L = b[2] - a[2], n = Math.ceil(L / 0.25);
         for (let q = 0; q < n; q++) { const x = a[0] + (b[0] - a[0]) * q / n, y = a[1] + (b[1] - a[1]) * q / n, at = a[2] + L * q / n, wet = rlEdge(R, x, y) < 0.35, high = a[3] - rlAt(R, R.h, x, y) > 2.6 * RA_UP; if (!wet && !high) continue; const z = spans[spans.length - 1]; if (z && at - 1.3 < z[1]) z[1] = at + 1.3; else spans.push([at - 1.3, at + 1.3]); }
@@ -241,8 +251,8 @@ import { rdJoin, rdNet } from './roads.mjs';
       for (const z of spans) P.forEach((p, i) => { const up = rlSmooth(12, 1, Math.max(z[0] - p[2], p[2] - z[1])) * (1 - roads.reduce((m, r) => Math.max(m, r[0] > z[0] && r[0] < z[1] ? 0 : rlSmooth(6, 3, Math.abs(p[2] - r[0]))), 0)) * (single ? rlSmooth(0.5, 5, p[2]) : 1); if (up) p[3] = Math.max(p[3], low[i] + 1.15 * RA_UP * up); }); // and it rises to its bridges
       const trains = [], long = s < 170 ? s : s / Math.floor(s / 170); // one to a long stretch
       if (!single && s > 80) for (let k = 0; k * long < s - 1; k++) { const h = (n) => rlHash(Math.round(P[0][0]) + k, Math.round(P[0][1]), n), at = (k + 0.25 + 0.5 * h(131)) * long, i = P.findIndex(p => p[2] >= at); trains.push({ at, way: h(132) < 0.5 ? 1 : -1, cars: 4 + (4 * h(133) | 0), x: P[i][0], y: P[i][1], ux: P[i + 1][0] - P[i][0], uy: P[i + 1][1] - P[i][1] }); }
-      P.forEach((p, i) => { p.wide = (single ? 0.42 : RA_BED) + (spans.some(z => p[2] > z[0] - 2 && p[2] < z[1] + 2) ? 0.65 : 0.2); for (let k = -2; k <= 2; k++) if (P[i + k]) p.wide = Math.max(p.wide, Math.min(4.4, RA_BED + 0.2 + 1.1 * Math.abs(p[3] - low[i + k]) / RA_UP)); p.span = spans.find(z => p[2] > z[0] - 5 && p[2] < z[1] + 5); p.road = roads.find(z => Math.abs(z[0] - p[2]) < z[1] + 1.5); p.train = trains.find(z => Math.abs(z.at - p[2]) < 22); });
-      return { P, live: l.live, bins: rlBins([P], 4.5), spans, roads, trains, single, long: s };
+      P.forEach((p, i) => { p.wide = (single ? 0.42 : RA_BED) + (spans.some(z => p[2] > z[0] - 2 && p[2] < z[1] + 2) ? 0.65 : 0.2); for (let k = -2; k <= 2; k++) if (P[i + k]) p.wide = Math.max(p.wide, Math.min(5.8, RA_BED + 0.2 + 1.3 * Math.abs(p[3] - low[i + k]) / RA_UP)); p.span = spans.find(z => p[2] > z[0] - 5 && p[2] < z[1] + 5); p.road = roads.find(z => Math.abs(z[0] - p[2]) < z[1] + 1.5); p.train = trains.find(z => Math.abs(z.at - p[2]) < 22); });
+      return { P, live: l.live, bins: rlBins([P], 5.8), spans, roads, trains, single, long: s };
     }
     const raTrack = (R) => { const L = raLines(R); return R.track = R.track || L.map(l => raGrade(R, l)); };
     // where a point stands beside these points: [distance, how far along, height, the point before], d with a sign
@@ -321,12 +331,13 @@ import { rdJoin, rdNet } from './roads.mjs';
             if (span) { const n = Math.max(1, Math.round((span[1] - span[0]) / 1.7)), f = (s - span[0]) / (span[1] - span[0]) * n, pier = Math.abs(f - Math.round(f)) * (span[1] - span[0]) / n; // arches, on piers that breast the stream
               if (d > bed && d < bed + 0.17) return put(k, STONE, 1, high + 0.25);
               if (d > bed) { if (pier < 0.3 && d < bed + 0.6 - pier) put(k, [194, 182, 156], 1, 0.6 * high); return; } }
-            const up = span ? high : Math.abs(D) < 0.12 ? 0 : D - 0.12 * Math.sign(D), rim = Math.max(bed, 2.6 * px * line) - d, edge = span || rim > 0.05 + 0.5 * px || rim < -0.05 - 0.5 * px ? rim : rim + 0.05 * noise(x * 3, y * 3);
+            const low = p.span ? 0.4 + 0.6 * rlSmooth(5, 0, Math.max(p.span[0] - s, s - p.span[1])) : 0.4, up = span ? high : low * (Math.abs(D) < 0.12 ? 0 : D - 0.12 * Math.sign(D)), // banks are drawn lower than they are, or their shade is a hole in the ground
+              rim = Math.max(bed, 2.6 * px * line) - d, edge = span || rim > 0.05 + 0.5 * px || rim < -0.05 - 0.5 * px ? rim : rim + 0.05 * noise(x * 3, y * 3);
             if (edge > -0.5 * px) { const g = fine && 9 * fine * noise(x * 7, y * 7); let C = [178 + 36 * line + g, 168 + 36 * line + g, 150 + 30 * line + g];
               if (road) C = road; C = rail(d - mid, road ? 0.2 : s, C); if (line) { const gap = Math.max(1.4, 7.5 * px); C = mix(C, d < Math.max(0.34, 0.95 * px) || (s % gap) / px < 1.4 ? DARK : C, line); } put(k, C, Math.min(1, edge / px + 0.5), up); }
             else if (!road && !span && Math.abs(D) > 0.25) { // grass grows on the banks; they round off where the arches begin
-              const g = 0.25 * noise(x * 0.8, y * 0.8), end = p.span ? rlSmooth(0, 3.2, Math.max(p.span[0] - s, s - p.span[1]) + 0.4 - 0.25 * (d - bed)) : 1, b = Math.abs(D) * end - (d - bed + g) / 0.95;
-              if (b > 0.03 && !paved(x, y)) put(k, D > 0 ? [168, 172, 128] : [186, 174, 138], Math.min(0.42, 0.7 * b), D > 0 ? b : -b); }
+              const g = 0.25 * noise(x * 0.8, y * 0.8), end = p.span ? rlSmooth(0, 3.2, Math.max(p.span[0] - s, s - p.span[1]) + 0.4 - 0.25 * (d - bed)) : 1, b = Math.abs(D) * end - (d - bed + g) / 1.2;
+              if (b > 0.03 && !paved(x, y)) put(k, D > 0 ? [168, 172, 128] : [186, 174, 138], Math.min(0.42, 0.7 * b), D > 0 ? low * b : -low * b); }
             const T = p.train; if (T && px < 0.3) { const u = (T.at - s) * T.way, w = v * T.way - 0.33, car = Math.floor((u - 2.35) / 1.95), g = u - 2.35 - car * 1.95, q = Math.abs(w); if (u < 0 || q > 0.2 || car >= T.cars) return; // an engine, its tender, and the carriages behind
               const h = Math.max(0, up); if (u < 1.55) { if (u < 0.12 ? q < 0.12 : q < (u > 1.05 ? 0.2 : 0.15)) put(k, u > 1.05 ? [150, 78, 66] : Math.abs(u - 0.3) < 0.09 && q < 0.09 ? [44, 40, 44] : Math.abs(u - 0.72) < 0.1 && q < 0.1 ? [206, 168, 88] : [70, 84, 84], 1, h + (u > 1.05 ? 0.85 : 0.8 - q)); }
               else if (u > 1.62 && u < 2.28) put(k, q < 0.13 ? [58, 52, 54] : [150, 78, 66], 1, h + 0.55);

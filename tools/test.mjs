@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildRelief, growBorders, growBuilt, growFields, growRelief, rlBridges, rlEdge, rlReach, rlRiverworks, rlTimber, rlTrees, rlWater, shadeRelief, shadeSea } from '../src/relief.mjs';
-import { ctBorders, ctCurve, ctJoin, ctPlacer, ctRings, ctRivers } from '../src/carto.mjs';
+import { ctBorders, ctCurve, ctJoin, ctPlacer, ctSeats, ctRings, ctRivers } from '../src/carto.mjs';
 
 const pool = createPool();
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
@@ -912,13 +912,13 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
     else fail(`border curve drawn wrong: ${bd}`);
     // labels: whatever the placer seats never overlaps
     const pl = ctPlacer([0, 0, 200, 200]), seats = [];
-    for (let i = 0; i < 40; i++) { const x = (i * 37) % 200, y = (i * 53) % 200, s = pl.point(x, y, 2, 40, 10); if (s) { const x0 = s.anchor === "start" ? s.x : s.anchor === "end" ? s.x - 40 : s.x - 20; seats.push([x0, s.y - 7.8, x0 + 40, s.y + 2.2]); } }
+    for (let i = 0; i < 40; i++) { const x = (i * 37) % 200, y = (i * 53) % 200, s = pl.point(ctSeats(x, y, 2, 10), 40, 10, { x, y, r: 2, own: i }, 4); if (s) { const x0 = s.anchor === "start" ? s.x : s.anchor === "end" ? s.x - 40 : s.x - 20; seats.push([x0, s.y - 7.8, x0 + 40, s.y + 2.2]); } }
     if (seats.length > 5 && seats.length < 40 && seats.every((a, i) => seats.every((b, j) => i === j || a[0] >= b[2] - 1e-9 || b[0] >= a[2] - 1e-9 || a[1] >= b[3] - 1e-9 || b[1] >= a[3] - 1e-9)))
       ok(`no name is stacked on another: ${seats.length}/40 crowded labels seated clear, the rest left off`);
     else fail(`the label placer stacks names (${seats.length}/40 seated)`);
     // and none is cut by the frame: with a view set, a name is wholly in it or wholly out
     const pv = ctPlacer([0, 0, 200, 200], [50, 50, 150, 150]); let sliced = 0, seated = 0;
-    for (let i = 0; i < 60; i++) { const s = pv.point((i * 37) % 200, (i * 53) % 200, 2, 30, 8); if (!s) continue; seated++;
+    for (let i = 0; i < 60; i++) { const x = (i * 37) % 200, y = (i * 53) % 200, s = pv.point(ctSeats(x, y, 2, 8), 30, 8, { x, y, r: 2, own: i }, 4); if (!s) continue; seated++;
       const x0 = s.anchor === "start" ? s.x : s.anchor === "end" ? s.x - 30 : s.x - 15, y0 = s.y - 6.24, x1 = x0 + 30, y1 = y0 + 8;
       const out = x0 >= 150 || x1 <= 50 || y0 >= 150 || y1 <= 50, inn = x0 >= 50 && x1 <= 150 && y0 >= 50 && y1 <= 150; if (!out && !inn) sliced++; }
     if (seated > 10 && !sliced) ok(`no name is cut by the frame: ${seated} seated around a view, each wholly in or wholly out`);

@@ -99,8 +99,8 @@
     }
 
     // a stretch of a line, as an evenly spaced polyline that reads left to right
-    function ctStretch(pts, from, to) {
-      const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    const ctCum = (pts) => { const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); return cum; };
+    function ctStretch(pts, from, to, cum = ctCum(pts)) {
       const total = cum[cum.length - 1], at = (s) => {
         let k = 1; while (k < cum.length - 1 && cum[k] < s) k++;
         const t = (s - cum[k - 1]) / ((cum[k] - cum[k - 1]) || 1);
@@ -112,48 +112,61 @@
     }
     const ctLen = (pts) => { let s = 0; for (let i = 1; i < pts.length; i++) s += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return s; };
 
-    // Label placement: every mark and every word reserves its box; a name that
+    // Label placement: every mark and every word keeps clear air about it; a name that
     // cannot find clear ground is left off rather than stacked on another.
     // `view` is the part of the map on screen: a name sits wholly inside it or wholly
     // out, never cut by the frame. `within` asks one call for a seat inside only.
-    function ctPlacer(bounds, view) {
-      const boxes = [], outside = (b) => b[0] >= view[2] || b[2] <= view[0] || b[1] >= view[3] || b[3] <= view[1];
-      const cut = (bs) => view && !bs.every(outside) && bs.some(b => b[0] < view[0] || b[1] < view[1] || b[2] > view[2] || b[3] > view[3]);
-      const hit = (b, F) => b[0] < F[0] || b[1] < F[1] || b[2] > F[2] || b[3] > F[3] ||
-        boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+    // `u` is a pixel. A mark has an owner (`own`): its own name may stand close by it.
+    function ctPlacer(bounds, view, u = 1) {
+      const boxes = [], marks = [], outside = (b) => b[0] >= view[2] || b[2] <= view[0] || b[1] >= view[3] || b[3] <= view[1];
+      const over = (b, F) => b[0] < F[0] || b[1] < F[1] || b[2] > F[2] || b[3] > F[3];
+      const cut = (bs) => view && !bs.every(outside) && bs.some(b => over(b, view));
+      const near = (b, air) => boxes.some(o => b[0] < o[2] + air && b[2] > o[0] - air && b[1] < o[3] + air && b[3] > o[1] - air);
+      const gap = (b, x, y, r) => Math.hypot(Math.max(b[0] - x, x - b[2], 0), Math.max(b[1] - y, y - b[3], 0)) - r;
       return {
         reserve: (x0, y0, x1, y1) => boxes.push([x0, y0, x1, y1]),
-        // a point label: right of the mark first, then the other conventional seats
-        point: (x, y, r, w, h, below, within) => {
-          const g = r + h * 0.22, m = h * 0.32, t = h + (below || 0);
-          const seats = [[x + g, y + m, "start"], [x - g, y + m, "end"], [x, y - g - h * 0.1, "middle"], [x, y + g + h * 0.72, "middle"],
-            [x + g * 0.8, y - g * 0.6, "start"], [x + g * 0.8, y + g * 0.6 + h * 0.6, "start"], [x - g * 0.8, y - g * 0.6, "end"], [x - g * 0.8, y + g * 0.6 + h * 0.6, "end"]];
+        held: () => boxes.slice(),
+        put: (held) => boxes.splice(0, boxes.length, ...held), // back to what was held then
+        mark: (x, y, r, own) => marks.push([x, y, r, own]),
+        // a point label takes the first clear seat of `seats` (see ctSeats). `of` is the mark it names,
+        // { x, y, r, own }: no other mark may stand as near,
+        // but one on the very spot is taken for its own. `air` is the clear pixels about it.
+        point: (seats, w, h, of, air, below, within) => {
           for (const [sx, sy, anchor] of seats) {
-            const x0 = anchor === "start" ? sx : anchor === "end" ? sx - w : sx - w / 2;
-            const b = [x0, sy - h * 0.78, x0 + w, sy - h * 0.78 + t];
-            if (!hit(b, within || bounds) && !cut([b])) { boxes.push(b); return { x: sx, y: sy, anchor }; }
+            const x0 = anchor === "start" ? sx : anchor === "end" ? sx - w : sx - w / 2, b = [x0, sy - h * 0.78, x0 + w, sy + h * 0.22 + (below || 0)];
+            if (over(b, within || bounds) || cut([b]) || near(b, Math.min(air, 4) * u)) continue;
+            const ink = [x0, b[1] + 0.1 * h, b[2], b[3] - 0.1 * h], far = Math.max(air * u, of ? gap(ink, of.x, of.y, of.r) + air * u / 4 : 0); // the letters do not fill their box
+            if (marks.some(m => gap(ink, m[0], m[1], m[2]) < (of && (m[3] === of.own || Math.hypot(m[0] - of.x, m[1] - of.y) < of.r) ? u : far))) continue;
+            boxes.push(b); return { x: sx, y: sy, anchor };
           }
           return null;
         },
-        // a line label: slide along until the whole run is clear and nearly straight
-        along: (pts, w, h, straight, within, avoid, on) => { // `on`: whether a point is ground this name may stand on
+        // a line label: slide out from the middle until the whole run is clear and nearly straight.
+        // `avoid` are points of other lines: no more than `most` of them under the name, and as few as can be.
+        // One that may cross a line may stand closer to marks and names too
+        along: (pts, w, h, straight, within, avoid, on, most) => { // `on`: whether a point is ground this name may stand on
           const L = ctLen(pts); if (L < w * 1.04) return null;
-          const tries = [0.5, 0.45, 0.55, 0.4, 0.6, 0.35, 0.65, 0.3, 0.7, 0.25, 0.75, 0.2, 0.8, 0.15, 0.85, 0.1, 0.9];
-          // a close view holds a short piece of a long line, so look for it in finer steps
-          if (within) for (let c = 0.025; c < 1; c += 0.025) tries.push(c);
-          for (const c of tries) {
-            const s = ctStretch(pts, L * c - w / 2, L * c + w / 2); if (!s) continue;
+          const step = Math.max(0.0125, 4 * u / L), cum = ctCum(pts), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), far = 2 * h, X0 = Math.min(...xs) - far, X1 = Math.max(...xs) + far, Y0 = Math.min(...ys) - far, Y1 = Math.max(...ys) + far;
+          const shun = (avoid || []).filter(q => q[0] > X0 && q[0] < X1 && q[1] > Y0 && q[1] < Y1); let best = null, least = (most || 0) + 1;
+          for (let k = 0; k * step < 1 - w / L; k++) {
+            const c = 0.5 + (k & 1 ? -1 : 1) * ((k + 1) >> 1) * step, s = ctStretch(pts, L * c - w / 2, L * c + w / 2, cum); if (!s) continue;
+            if (within && over([...s[4], ...s[4]], within)) continue;
             const chord = Math.hypot(s[9][0] - s[0][0], s[9][1] - s[0][1]); if (chord < w * (straight || 0.95) || on && !s.every(on)) continue;
             // boxes at the points and halfway between, so no mark slips through a gap
             const bs = s.flatMap((p, i) => i ? [[(p[0] + s[i - 1][0]) / 2, (p[1] + s[i - 1][1]) / 2], p] : [p]).map(p => [p[0] - h * 0.5, p[1] - h * 1.1, p[0] + h * 0.5, p[1] + h * 0.3]);
-            if (bs.some(b => hit(b, within || bounds)) || cut(bs)) continue;
-            if (avoid && avoid.some(q => bs.some(b => q[0] > b[0] - h / 2 && q[0] < b[2] + h / 2 && q[1] > b[1] - h / 2 && q[1] < b[3] + h / 2))) continue;
-            boxes.push(...bs); return s;
+            if (cut(bs) || bs.some(b => over(b, within || bounds) || near(b, (most ? 2 : 4) * u) || marks.some(m => gap(b, m[0], m[1], m[2]) < (most ? 1 : 4) * u))) continue;
+            const m = h / 2, x0 = Math.min(...bs.map(b => b[0])) - m, y0 = Math.min(...bs.map(b => b[1])) - m, x1 = Math.max(...bs.map(b => b[2])) + m, y1 = Math.max(...bs.map(b => b[3])) + m;
+            const n = shun.filter(q => q[0] > x0 && q[0] < x1 && q[1] > y0 && q[1] < y1 && bs.some(b => q[0] > b[0] - m && q[0] < b[2] + m && q[1] > b[1] - m && q[1] < b[3] + m)).length;
+            if (n < least) { least = n; best = [s, bs]; if (!n) break; }
           }
-          return null;
+          if (best) boxes.push(...best[1]); return best && best[0];
         }
       };
     }
+    // the seats about a mark in the order a cartographer tries them: upper right first, the
+    // right before the left, and all the near ones before a ring a little further out
+    const ctSeats = (x, y, r, h) => [0.22, 0.7].flatMap(o => [[0.8, -0.6], [1, 0], [0.8, 0.6], [0, -1], [-0.8, -0.6], [-1, 0], [0, 1], [-0.8, 0.6], [0.5, -0.87], [0.5, 0.87], [-0.5, -0.87], [-0.5, 0.87]]
+      .map(([cx, cy]) => [x + cx * (r + o * h), y + cy * (r + o * h) + h * (0.31 + 0.41 * cy), cx > 0 ? "start" : cx ? "end" : "middle"]));
 
     // The symbol set, drawn at ~11 screen px about the origin. `c` is the ink.
     const ctInk = "#22303a";
@@ -195,4 +208,4 @@
     }
 
 // ---- Carto API -------------------------------------------------------------
-export { ctCurve, ctHash, ctD, ctSmooth, ctBorders, ctRings, ctRivers, ctJoin, ctStretch, ctLen, ctPlacer, ctSymbol, CT_SYM, ctInk };
+export { ctCurve, ctHash, ctD, ctSmooth, ctBorders, ctRings, ctRivers, ctJoin, ctStretch, ctLen, ctPlacer, ctSeats, ctSymbol, CT_SYM, ctInk };

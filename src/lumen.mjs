@@ -67,7 +67,9 @@ import { rlAt, rlBins, rlEdge, rlPlant, rlTown, rlYards } from './relief.mjs';
       };
       const ink = (d, w) => Math.max(0, Math.min(1, (w - d) / px + 0.5)), SHADE = [58, 62, 88], IRON = [70, 84, 86];
       const spurs = sites.flatMap(S => { const P = S.works && S.town && rlPlant(R, S); if (!P) return []; const n = Math.max(1, Math.round(Math.hypot(S.x - P.x, S.y - P.y) / 9)); return [{ cls: "trunk", from: 9.9, pts: Array.from({ length: n + 1 }, (_, i) => [P.x + (S.x - P.x) * i / n, P.y + (S.y - P.y) * i / n]) }]; });
-      const lines = W.concat(spurs).map(e => luStand(R, F, sites, e)), all = lines.flat().filter(q => B.touches(q, 10)); yield;
+      // a line and its shade stay within 14 of the box round its points, so one further off than that is not worked out
+      const by = ({ pts }) => [[0, B.x0, B.PW], [1, B.y0, B.PH]].every(([k, from, n]) => { const v = pts.map(p => p[k]); return Math.max(...v) > from - 14 && Math.min(...v) < from + n * px + 14; });
+      const lines = W.concat(spurs).filter(by).map(e => luStand(R, F, sites, e)), all = lines.flat().filter(q => B.touches(q, 10)); yield;
       for (const q of all) { // what stands on the ground, and the shade of a mast: its lattice laid out long
         const s = q.big ? 1.3 : 1, H = luHigh(q);
         if (q.kind === "tower") {

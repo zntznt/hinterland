@@ -4,7 +4,7 @@
   "type": "module",
   "description": "The evidence: verification suite, structural stress, and the atlas sweep for ../index.html",
   "scripts": {
-    "test": "node --max-old-space-size=4096 test.mjs",
+    "test": "node --max-old-space-size=4096 test.mjs && for f in checks/*.mjs; do node $f ../src || exit 1; done",
     "stress": "node --max-old-space-size=4096 stress.mjs",
     "sweep": "node --max-old-space-size=4096 sweep.mjs",
     "atlas": "node --max-old-space-size=4096 atlas.mjs",

@@ -435,7 +435,34 @@
     // course as [x, y, half its width] points.
     const RL_BIN = 8;
     function rlBeds(R) {
-      return R.beds = R.beds || rlBins(R.streams || [], 4);
+      return R.beds = R.beds || rlBins((R.streams || []).map(line => { // each point also knows how far it is from the spring, how it bends and how it falls
+        let s = 0; const P = line.map((p, i) => [p[0], p[1], p[2], s += i ? Math.hypot(p[0] - line[i - 1][0], p[1] - line[i - 1][1]) : 0, 0, 0]);
+        P.forEach((p, k) => {
+          let i = k, j = k; while (i > 0 && p[3] - P[i][3] < 5) i--; while (j < P.length - 1 && P[j][3] - p[3] < 5) j++;
+          const ax = p[0] - P[i][0], ay = p[1] - P[i][1], bx = P[j][0] - p[0], by = P[j][1] - p[1], l = Math.hypot(ax, ay) * Math.hypot(bx, by);
+          p[4] = l ? Math.max(-1, Math.min(1, 1.6 * (ax * by - ay * bx) / l)) : 0; p[5] = i < j ? (rlAt(R, R.h, P[i][0], P[i][1]) - rlAt(R, R.h, P[j][0], P[j][1])) / (P[j][3] - P[i][3] || 1) : 0;
+        });
+        return P;
+      }), 4);
+    }
+    // The water at a point, close up: [how much of it covers the ground, colour], or null. It is
+    // deep outside a bend and shoals to gravel on the inside, runs in ripples, and breaks white
+    // where it falls. Never thinner than can be seen, but for the thread below a spring.
+    function rlWater(R, x, y, px) {
+      let e = 9, A, B, T = 0, side = 0; for (const [a, b] of rlBeds(R).get(Math.floor(y / RL_BIN) * 4096 + Math.floor(x / RL_BIN)) || []) {
+        const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l)), hw = a[2] + t * (b[2] - a[2]), d = Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy) - hw;
+        if (d < e) { e = d; A = a; B = b; T = t; side = (dx * (y - a[1]) - dy * (x - a[0])) / Math.sqrt(l); }
+      }
+      if (e > 2) return null;
+      const of = (k) => A[k] + T * (B[k] - A[k]), hw = of(2), s = of(3), show = Math.max(hw, 1.05 * px * rlSmooth(0, 10, s)), n = R.noise; e += hw - show;
+      const inner = of(4) * Math.sign(side), big = rlSmooth(0.22, 0.4, hw), bar = big && big * rlSmooth(0.12, 0.4, inner) * rlSmooth(-0.5, 0.1, n(s * 0.05, 7)), rim = e + 0.1 * bar * n(x * 1.3, y * 1.3), cover = Math.max(0, Math.min(1, 0.5 - (rim - 0.35 * bar) / px)); if (!cover) return null;
+      const dry = Math.max(0, Math.min(1, 0.5 + (rim + 0.55 * bar * hw) / px)) * (bar > 0.02 ? 1 : 0), deep = Math.max(0, Math.min(1, (-e / Math.max(show, 0.2) - 0.45 * inner) * (0.55 + 0.45 * rlSmooth(0.1, 0.6, hw)) + 0.12 * n(x * 0.5, y * 0.5)));
+      const run = 5 * n(s * 1.2, side * 4 + 30) * (1 - rlSmooth(0.15, 0.4, px)), foam = rlSmooth(0.0012, 0.004, of(5)) * rlSmooth(0, 0.45, n(s * 1.1 + 9, side * 5)), edge = 0.6 * (1 - rlSmooth(0, 1.6 * px, Math.abs(e))) * (1 - dry), C = [0, 0, 0];
+      for (let c = 0; c < 3; c++) {
+        let v = deep < 0.5 ? [138, 188, 200][c] + ([112, 170, 194][c] - [138, 188, 200][c]) * 2 * deep : [112, 170, 194][c] + ([90, 146, 176][c] - [112, 170, 194][c]) * (2 * deep - 1);
+        v += run; v += ([242, 248, 248][c] - v) * 0.8 * foam; v += ([72, 112, 122][c] - v) * edge; C[c] = v + ([212 + 9 * n(x * 3, y * 3), 202 + 9 * n(x * 3, y * 3), 174][c] - v) * dry;
+      }
+      return [cover, C];
     }
     function rlBins(lines, m) { // every stretch of these lines, filed under the squares within `m` of it
       const beds = new Map();
@@ -503,7 +530,7 @@
       const dx = x - S.x, dy = y - S.y, d = Math.hypot(dx, dy), core = rlCore(S), rub = (kind, e) => ({ kind: "gone", e: kind === "street" ? -1 : e });
       const street = (e, C) => ({ kind: "street", e, C: C || RL_STREET, up: 0 });
       const bank = rlAt(R, F.bank, x, y) < 6 ? rlEdge(R, x, y) : 9; // the water keeps its bed, between quays
-      if (bank < 0.75) return town && F.eff[c0] < town ? street(-1, bank < 0 ? [126, 172, 192] : bank < 0.16 ? [158, 142, 116] : [226, 214, 188]) : null;
+      if (bank < 0.75) return town && bank >= 0 && F.eff[c0] < town ? street(-1, bank < 0.16 ? [158, 142, 116] : [226, 214, 188]) : null;
       let e, X, Y, a, b, type, tint, fu, lu, fv, lv;
       if (d < Math.max(core, 1.8)) { // the old town: avenues to eight gates, and ring streets
         if (d < 1.8) return town > 0 ? street(1) : rub("street", 0);
@@ -557,12 +584,37 @@
     const rlPlant = (R, S) => rlPut(R, S, "plant", 0, 0.72 * S.peak + 14, 11); // downwind of the houses
     const rlAerie = (R, S) => rlPut(R, S, "aerie", Math.PI, 0.72 * S.peak + 9, 7);
     const rlMine = (R, S) => rlPut(R, S, "mine", 1.9, 0.8 * S.peak + 20, 9);
+    // What people have built on their rivers: { kind, x, y, ux, uy: the way it flows, w: half its
+    // width, side }. A weir where a river comes to a town, with a mill beside it; a wharf in the
+    // town itself, where the water will carry a barge; and barges on their way between them.
+    function rlRiverworks(R, F, sites) {
+      const out = [], cellOf = (x, y) => Math.max(0, Math.min(R.H - 1, y / R.cell | 0)) * R.W + Math.max(0, Math.min(R.W - 1, x / R.cell | 0));
+      (R.streams || []).forEach((line, n) => {
+        const best = new Map(), weirs = new Set(); let was = false, s = 0, due = 14 + 20 * rlHash(n, 1, 91);
+        for (let i = 1; i < line.length - 1; i++) {
+          const [x, y, w] = line[i], a = line[i - 1], b = line[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, c = cellOf(x, y), j = F.who[c], S = sites[j]; s += Math.hypot(x - a[0], y - a[1]);
+          if (R.water[c]) break;
+          const inside = !!(S && S.town >= 9 && F.eff[c] < S.town), at = { x, y, ux, uy, w };
+          if (inside && !was && i > 6 && w > 0.17 && !weirs.has(j)) { // a little way above the first houses, with dry ground for the mill
+            const k = i - Math.min(5, i - 1), [X, Y, W] = line[k], q = line[k + 1], m = Math.hypot(q[0] - X, q[1] - Y) || 1, vx = (q[0] - X) / m, vy = (q[1] - Y) / m;
+            const side = [1, -1].find(z => { const mx = X + vx * 0.5 - vy * z * (W + 1.6), my = Y + vy * 0.5 + vx * z * (W + 1.6); return rlEdge(R, mx, my) > 1 && !R.water[cellOf(mx, my)] && rlAt(R, F.road, mx, my) > 1; });
+            if (side) { weirs.add(j); out.push({ kind: "weir", x: X, y: Y, ux: vx, uy: vy, w: W, side }); }
+          }
+          if (inside && w > 0.36) { const d = Math.hypot(x - S.x, y - S.y); if (!best.has(j) || d < best.get(j).d) best.set(j, { ...at, d, kind: "wharf", side: (S.y - y) * ux - (S.x - x) * uy > 0 ? 1 : -1 }); }
+          if (w > 0.4 && s > due) { due = s + 22 + 30 * rlHash(n, i, 92); if (sites.some(q => q.town && Math.hypot(q.x - x, q.y - y) < 130)) { const p = line[Math.max(0, i - 4)], q = line[Math.min(line.length - 1, i + 4)]; out.push({ ...at, kind: "barge", side: (x - p[0]) * (q[1] - y) - (y - p[1]) * (q[0] - x) > 0 ? -1 : 1 }); } }
+          was = inside;
+        }
+        out.push(...best.values());
+      });
+      return out;
+    }
     const rlYards = (R, sites) => sites.flatMap(S => [S.works && [rlPlant(R, S), 13], S.aerie && [rlAerie(R, S), 9], S.mine && [rlMine(R, S), 11]].filter(q => q && q[0]));
 
     // One picture of everything built in a window of `PW` x `PH` pixels from (x0, y0): rgb
     // and how much of the ground it covers, its height, the shadow it casts, smoke, and
     // what stands in the water. `M` more pixels are kept above and to the left, because
     // the sun is there and shadows come from outside the window.
+    const n0 = (q) => Math.round(q.x * 8) + 4096 * Math.round(q.y * 8); // a number of its own for a thing at a place
     function* growBuilt(R, F, sites, x0, y0, PW0, PH0, px) {
       const M = Math.ceil(9 / px), PW = PW0 + M, PH = PH0 + M, N = PW * PH, { noise, wind } = R; x0 -= M * px; y0 -= M * px;
       const rgb = new Uint8ClampedArray(N * 3), cover = new Float32Array(N), smoke = new Float32Array(N), up = new Float32Array(N), wet = new Uint8Array(N);
@@ -577,6 +629,28 @@
           const wx = x0 + x * px, wy = y0 + y * px, b = rlTown(R, F, sites, wx, wy), k = y * PW + x; if (!b) continue;
           if (b.kind === "gone") { if (b.e > 0 && b.e < 0.5 && noise(wx * 0.4, wy * 0.4) > -0.1) put(k, [216, 204, 178], 0.9, 0.55); else put(k, [180, 172, 148], b.e > 0 ? 0.3 : 0.45); } // roofs fallen in, walls standing in stretches
           else if (b.C) put(k, b.C, b.kind === "garden" ? 0.7 : 0.96, b.up);
+        }
+      }
+      yield;
+      // on the rivers, each drawn in its own frame: `u` with the stream, `v` to the side it stands on
+      for (const q of rlRiverworks(R, F, sites)) {
+        const near = (r, f) => box(q.x, q.y, r, (k, x, y) => { const dx = x - q.x, dy = y - q.y; f(k, dx * q.ux + dy * q.uy, (dy * q.ux - dx * q.uy) * q.side, x, y); });
+        const boat = (U, V, L) => near(Math.abs(U) + L + 0.5, (k, u, v) => { const a = (u - U) / L, b = (v - V) / 0.27, hull = b * b + a * a * a * a * a * a; if (hull < 1) put(k, hull > 0.55 ? [88, 66, 56] : a < -0.62 ? [226, 214, 186] : Math.abs(a * 4 % 1) < 0.16 ? [120, 92, 70] : [190, 150, 104], 1, a < -0.62 ? 0.75 : 0.45); });
+        if (q.kind === "barge") { near(4.2, (k, u, v) => { const a = -u - 1.1; if (a > 0 && a < 2.6 && Math.abs(Math.abs(v) - 0.2 - 0.12 * a) < 0.07 && Math.abs(v) < q.w) put(k, [226, 238, 240], 0.55 * (1 - a / 2.6)); }); boat(0, 0.3 * q.w, 1.15); }
+        else if (q.kind === "weir") {
+          const lip = q.w + 0.3, race = (u) => q.w + 0.95 * (1 - (u / 3.1) ** 2);
+          near(q.w + 4, (k, u, v, x, y) => {
+            if (Math.abs(v) < lip && Math.abs(u) < 0.17) return put(k, [214, 204, 184], 1, 0.35);
+            if (Math.abs(v) < q.w - 0.03 && u > 0.17 && u < 2.4) { const f = (1 - u / 2.4) * (0.75 + 0.6 * noise(x * 2.6, y * 2.6)); if (f > 0.1) put(k, [240, 247, 248], Math.min(0.9, f)); return; }
+            if (Math.abs(u) < 3.1 && v > q.w && Math.abs(v - race(u)) < 0.2) return put(k, Math.abs(v - race(u)) > 0.14 ? [150, 138, 116] : [120, 176, 196], 1); // the mill race
+            const a = (u - 0.4) / 1.25, b = (v - q.w - 2) / 0.72; if (Math.abs(a) < 1 && Math.abs(b) < 1) return put(k, Math.abs(b) < 0.12 ? [156, 92, 70] : b < 0 ? [198, 128, 96] : [180, 112, 84], 1, 1.7 * (1 - 0.45 * Math.abs(b)));
+            if (Math.abs(u - 0.4) < 0.55 && Math.abs(v - q.w - 1.05) < 0.17) return put(k, Math.abs((u * 5) % 1) < 0.3 ? [70, 54, 46] : [128, 98, 72], 1, 0.8); // its wheel
+            if (Math.hypot(a, b * 0.72) < 1.35 && v > q.w + 1.2) put(k, [206, 192, 158], 0.6); // the yard
+          });
+        } else {
+          near(6, (k, u, v) => { if (Math.abs(u) > 5 || v < q.w - 0.06 || v > q.w + 0.72) return; const crate = Math.floor(u / 0.42), c = rlHash(crate, n0(q), 94); put(k, v > q.w + 0.3 && v < q.w + 0.6 && c < 0.45 && Math.abs(u / 0.42 - crate - 0.5) < 0.38 ? [[176, 120, 84], [204, 176, 120], [118, 134, 142]][c * 6.6 | 0] : Math.abs(u * 1.6 % 1) < 0.1 ? [140, 118, 90] : [186, 164, 130], 1, v > q.w + 0.3 && c < 0.45 ? 0.6 : 0.2); });
+          for (const [U, L] of [[-2.7, 1.15], [0.4, 1], [3.1, 1.15]]) if (rlHash(U * 10 | 0, n0(q), 95) < 0.8) boat(U, q.w - 0.33, L);
+          for (const U of [-1.3, 1.9]) near(4, (k, u, v) => { if (Math.abs(u - U) < 0.2 && v > q.w + 0.05 && v < q.w + 0.45) put(k, [92, 104, 108], 1, 1.8); else if (Math.abs(u - U - 0.25 * (q.w - v)) < 0.055 && v > q.w - 0.75 && v <= q.w + 0.05) put(k, [92, 104, 108], 1, 1.4); }); // cranes
         }
       }
       yield;
@@ -708,7 +782,7 @@
     function rlTrees(R, F, sites, h, PW, PH, x0, y0, px, amt, timber) {
       const { W, H, noise } = R, WX0 = W * R.cell, WY0 = H * R.cell, crown = new Float32Array(PW * PH), leaf = new Uint8Array(PW * PH), shade = new Uint8Array(PW * PH), shapes = rlCrowns();
       const g = Math.max(0.9, Math.min(3.2, 3.2 * 2 ** (Math.round(2 * Math.log2(5.6 * px / 3.2)) / 2))); // one crown to a step, about the same size on screen at any zoom
-      const yards = rlYards(R, sites);
+      const yards = rlYards(R, sites).concat(rlRiverworks(R, F, sites).filter(q => q.kind === "weir").map(q => [q, q.w + 3.4]));
       const co = (f, x, y) => { const u = Math.max(0, Math.min(F.cw - 1.001, x * F.cw / WX0 - 0.5)), v = Math.max(0, Math.min(F.ch - 1.001, y * F.cw / WX0 - 0.5)), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * F.cw + i; return (f[k] * (1 - a) + f[k + 1] * a) * (1 - b) + (f[k + F.cw] * (1 - a) + f[k + F.cw + 1] * a) * b; };
       const stamp = (S, cx, cy, rad, put) => { const q = RL_CROWN / (2 * rad), n = RL_CROWN;
         for (let y = Math.max(0, Math.ceil(cy - rad)); y <= Math.min(PH - 1, cy + rad); y++) for (let x = Math.max(0, Math.ceil(cx - rad)); x <= Math.min(PW - 1, cx + rad); x++) {
@@ -999,6 +1073,9 @@
         if (s > 0) { const t = 0.8 * (1 - Math.exp(-s * 2.2)); r += (255 - r) * t; gg += (250 - gg) * t; b += (232 - b) * t * 0.9; } // warm light
         else { const t = 0.62 * (1 - Math.exp(s * 2.6)); r += (70 - r) * t; gg += (78 - gg) * t; b += (104 - b) * t; }             // cool shade
         const k3 = U ? uAt(c) : 0;
+        if (T && !T.crown[c] && F.bank[c0] < 7) { // water lies flat, whatever the ground does; leaves hang over it and shade it
+          const wt = rlWater(R, wv, wu, px); if (wt) { const a = wt[0] * amt * (1 - U.cover[k3]), k = T.shade[c] ? 0.86 : 1; r += (wt[1][0] * k - r) * a; gg += (wt[1][1] * k - gg) * a; b += (wt[1][2] * k - b) * a; }
+        }
         if (U && U.dark[k3]) { const a = U.dark[k3] * amt; r += (58 - r) * a; gg += (62 - gg) * a; b += (88 - b) * a; }
         if (U && U.smoke[k3]) { const a = U.smoke[k3] * amt; r += (112 - r) * a; gg += (100 - gg) * a; b += (126 - b) * a; }
         land[o] = r; land[o + 1] = gg; land[o + 2] = b;
@@ -1041,4 +1118,4 @@
     }
 
 // ---- Relief API ------------------------------------------------------------
-export { rlReach, buildRelief, growRelief, growFields, growBorders, shadeRelief, shadeSea, rlContour, rlNoise, rlArea, rlPlant, rlBridges, rlEdge, rlTimber, rlTrees, growBuilt };
+export { rlReach, buildRelief, growRelief, growFields, growBorders, shadeRelief, shadeSea, rlContour, rlNoise, rlArea, rlPlant, rlBridges, rlEdge, rlWater, rlRiverworks, rlTimber, rlTrees, growBuilt };

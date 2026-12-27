@@ -56,6 +56,22 @@
     // each region's outline, as the lines of its borders laid end to end
     const ctRings = (walks) => walks.map(w => w.map(([e, back]) => back ? e.pts.slice().reverse() : e.pts));
 
+    // One stream led into another, if it ends within `reach` of it: the last of its course is
+    // let go and it bends round to come in slantwise, going the way the other goes.
+    function ctJoin(line, into, reach) {
+      const e = line[line.length - 1]; let at = -1, bd = reach;
+      into.forEach((p, i) => { const d = Math.hypot(p[0] - e[0], p[1] - e[1]); if (d < bd) { bd = d; at = i; } });
+      if (at < 0) return null;
+      let k = line.length - 1, back = 0; const cut = Math.min(0.4 * ctLen(line), Math.max(7, 0.8 * bd)), along = Math.max(3, 0.7 * bd);
+      while (k > 1 && back < cut) { back += Math.hypot(line[k][0] - line[k - 1][0], line[k][1] - line[k - 1][1]); k--; }
+      let j = at, on = 0; while (j < into.length - 1 && on < along) { on += Math.hypot(into[j + 1][0] - into[j][0], into[j + 1][1] - into[j][1]); j++; }
+      const a = line[k], b = into[j], L = Math.hypot(b[0] - a[0], b[1] - a[1]), way = (p, q) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; };
+      const u = way(line[Math.max(0, k - 2)], a), v = way(into[Math.max(0, j - 2)], into[Math.min(into.length - 1, j + 1)]), w = way(a, b), n = Math.max(3, Math.ceil(L / 1.5)), out = line.slice(0, k + 1);
+      const m = [0.9 * L * u[0], 0.9 * L * u[1]], z = [0.6 * L * (v[0] + w[0]), 0.6 * L * (v[1] + w[1])];
+      for (let i = 1; i <= n; i++) { const t = i / n, t2 = t * t, t3 = t2 * t, A = 2 * t3 - 3 * t2 + 1, B = t3 - 2 * t2 + t, C = 3 * t2 - 2 * t3, D = t3 - t2; out.push([A * a[0] + B * m[0] + C * b[0] + D * z[0], A * a[1] + B * m[1] + C * b[1] + D * z[1]]); }
+      return out;
+    }
+
     // The exported traces, eased into curves. A tributary ends ON the river it joins.
     function ctRivers(rivers) {
       const ease = (p) => p.map((q, i) => i && i < p.length - 1 ? [(p[i - 1][0] + 2 * q[0] + p[i + 1][0]) / 4, (p[i - 1][1] + 2 * q[1] + p[i + 1][1]) / 4] : q);
@@ -77,9 +93,7 @@
       const out = rivers.map((rv, i) => ctSmooth(wander(ease(ease(ctSmooth(ease(rv.pts), 1, false))), i), 1, false));
       rivers.forEach((rv, i) => {
         const P = rv.into !== undefined && rv.into !== null && out[rv.into]; if (!P || rv.into === i) return;
-        const e = out[i][out[i].length - 1]; let b = null, bd = 60;
-        for (const p of P) { const d = Math.hypot(p[0] - e[0], p[1] - e[1]); if (d < bd) { bd = d; b = p; } }
-        if (b) out[i].push(b);
+        out[i] = ctJoin(out[i], P, 60) || out[i];
       });
       return out;
     }
@@ -181,4 +195,4 @@
     }
 
 // ---- Carto API -------------------------------------------------------------
-export { ctCurve, ctHash, ctD, ctSmooth, ctBorders, ctRings, ctRivers, ctStretch, ctLen, ctPlacer, ctSymbol, CT_SYM, ctInk };
+export { ctCurve, ctHash, ctD, ctSmooth, ctBorders, ctRings, ctRivers, ctJoin, ctStretch, ctLen, ctPlacer, ctSymbol, CT_SYM, ctInk };

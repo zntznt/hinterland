@@ -18,7 +18,7 @@ import {
   parseHash,
 } from './engine/engine.mjs';
 import { growRelief, growFields, growBorders, shadeRelief, shadeSea, rlContour, rlArea, rlPlant, rlBridges, rlReach, growBuilt } from './relief.mjs';
-import { ctCurve, ctD, ctSmooth, ctBorders, ctRings, ctRivers, ctPlacer, ctSymbol } from './carto.mjs';
+import { ctCurve, ctD, ctSmooth, ctBorders, ctRings, ctRivers, ctJoin, ctPlacer, ctSymbol } from './carto.mjs';
 
 const d3 = globalThis.d3;
 
@@ -351,11 +351,9 @@ const d3 = globalThis.d3;
       const rivers = ctRivers(m.rivers.map(rv => ({ pts: (rv.trace || []).map(flip), into: rv.confluenceInto >= 0 ? rv.confluenceInto : undefined })));
       const wound = ctRivers(m.brooks.map(b => ({ pts: b.pts.map(flip) })));
       const brooks = m.brooks.map((b, i) => { // led on to the river it was making for
-        const pts = wound[i], e = pts[pts.length - 1]; let q = null, bd = 24;
-        for (const rv of rivers) for (const p of rv) { const d = Math.hypot(p[0] - e[0], p[1] - e[1]); if (d < bd) { bd = d; q = p; } }
-        if (!q) { bd = 16; wound.forEach((o, j) => { if (j !== i) for (const p of o) { const d = Math.hypot(p[0] - e[0], p[1] - e[1]); if (d < bd) { bd = d; q = p; } } }); }
-        if (q && bd > 0.5) pts.push(q);
-        return { pts, area: b.area };
+        const pts = wound[i], e = pts[pts.length - 1], gap = (o) => Math.min(...o.map(p => Math.hypot(p[0] - e[0], p[1] - e[1]))), near = (os) => os.filter(o => o !== pts && o.length > 1).sort((p, q) => gap(p) - gap(q))[0];
+        const rv = near(rivers), o = near(wound);
+        return { pts: rv && ctJoin(pts, rv, 24) || o && ctJoin(pts, o, 16) || pts, area: b.area };
       });
       return waterPaths({ geo, R: null, roads: new Map(), borders, cellD: ctRings(borders.walks).map(rg => ctCurve(rg, true)),
         sites: m.regions.map(r => ({ x: r.c[0], y: WY - r.c[1], biome: r.biome, rain: r.rainfall, warm: r.temperature })),
@@ -499,13 +497,13 @@ const d3 = globalThis.d3;
     let _sharpen = 0;
     function sharpen(cv, kind, atlas, fillOf) {
       const job = ++_sharpen, C = cart, box = mapBox();
-      const show = () => { composeBase(cv, C.tile, atlas, fillOf); cv.style.display = ""; placeBase(); };
+      const show = () => { composeBase(cv, C.tile, atlas, fillOf); cv.style.display = ""; placeBase(); clipWet(); };
       if (C.tile && C.tile[kind]) show(); // still true ground, even if the view has moved on
       if (!box || !cam) return;
       const x = Math.max(0, cam.x), y = Math.max(0, cam.y), w = Math.min(WX, cam.x + cam.w) - x, h = Math.min(WY, cam.y + cam.h) - y;
       let k = box.width * (window.devicePixelRatio || 1) / cam.w;
       // the whole map keeps its plain drawing, however fine the screen
-      if (k < 1.04 * RELIEF_W / WX || cam.w > 0.9 * WX) { C.tile = C.keep = null; cv.style.display = "none"; return; }
+      if (k < 1.04 * RELIEF_W / WX || cam.w > 0.9 * WX) { C.tile = C.keep = null; cv.style.display = "none"; clipWet(); return; }
       k *= Math.min(1, Math.sqrt(2.4e6 / (w * h * k * k))); // ponytail: 2.4 Mpx a view; move to a worker if 4K screens want more
       const OW = Math.round(w * k), OH = Math.round(h * OW / w);
       const T = C.tile && ["x", "y", "w"].every((q, i) => Math.abs(C.tile[q] - [x, y, w][i]) < 1e-6) && (C.tile.sea || C.tile.calm).width === OW ? C.tile : null;
@@ -513,6 +511,13 @@ const d3 = globalThis.d3;
       if (T && T[kind] && (kind === "grey" || T.sown === sown)) return;
       inTurns(shadeTile(C, { x, y, w, h: OH * w / OW, ...T, ...(kind === "land" && { sown }) }, kind, OW, OH), () => job === _sharpen && C === cart, (t) => { C.tile = t; show(); });
     }
+    // Close up the water is painted with the land. Its line is drawn only where that picture
+    // does not reach, or is too coarse to show a brook.
+    function wetD() {
+      const T = cart.tile, all = `M-20,-20H${WX + 20}V${WY + 20}H-20Z`;
+      return mapMode === "atlas" && T && T.land && T.w / T.land.width < 0.62 ? all + `M${T.x},${T.y}h${T.w}v${T.h}h${-T.w}Z` : all;
+    }
+    const clipWet = () => { const p = document.querySelector("#wetClip path"); if (p) p.setAttribute("d", wetD()); };
     // keep the rasters under the vector map at any pan or zoom
     function placeBase() {
       if (!cam || !HAS_CANVAS) return;
@@ -642,6 +647,11 @@ const d3 = globalThis.d3;
       // ---- on the land: allegiance ribbons, borders, rivers ----
       const blocOf = (i) => { const r = model.regions[i]; return live.bloc ? live.bloc[r.id] : (RO(r) === 1 ? "dominion" : r.bloc); };
       parts.push(`<g clip-path="url(#landClip)">`);
+      const inTown = atlas && box && cart.R && cam.w / (box.width * (window.devicePixelRatio || 1)) < 0.62; // close enough for streets
+      const wide = Math.max(u, 0.35), becks = cart.brooks.map(b => b.pts.length < 2 ? "" : ribbon(b.pts, t => brookHalf(b.area, t) * wide)), broad = cart.rivers.map((ctr, ri) => ctr.length < 2 ? "" : ribbon(ctr, t => riverHalf(model.rivers[ri].flow, t) * wide));
+      // a border that follows a river leaves the water its own colour
+      if (inTown) parts.push(`<mask id="dry" maskUnits="userSpaceOnUse" x="0" y="0" width="${WX}" height="${WY}"><rect width="${WX}" height="${WY}" fill="#fff"/><path d="${becks.concat(broad).join("")}" fill="#000" stroke="#000" stroke-width="${(1.2 * u).toFixed(2)}"/></mask>`);
+      parts.push(`<g${inTown ? ` mask="url(#dry)"` : ""}>`);
       const inner = cart.borders.edges.filter(e => !e.rim && e.regions.length === 2);
       const rival = inner.filter(e => blocOf(e.regions[0]) !== blocOf(e.regions[1]));
       if (atlas) { // the political-map convention: a tint hugging each frontier from inside
@@ -659,15 +669,15 @@ const d3 = globalThis.d3;
         parts.push(`<path d="${inner.map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="#fff" stroke-width="${(1.5 * u).toFixed(2)}" opacity="0.85" stroke-linejoin="round"/>`);
         if (lensId !== "bloc") parts.push(`<path d="${rival.map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="#2c3a42" stroke-width="${(0.9 * u).toFixed(2)}" opacity="0.6" stroke-dasharray="${(6 * u).toFixed(1)} ${(2.5 * u).toFixed(1)}"/>`);
       }
-      const inTown = atlas && box && cart.R && cam.w / (box.width * (window.devicePixelRatio || 1)) < 0.62; // close enough for streets
+      parts.push(`</g>`);
       // brooks: the small water that feeds them, and drains everywhere else. Up close water
       // is a surface between two banks; from afar it is a line of ink
       const wet = inTown ? "#8cbccf" : atlas ? "#4387a8" : "#5b93ae";
-      const wide = Math.max(u, 0.35), brim = inTown ? ` stroke="#4f88a3" stroke-width="${(1.2 * u).toFixed(2)}"` : "";
-      parts.push(`<g fill="${wet}" opacity="${inTown ? 1 : 0.75}"${brim}>` + cart.brooks.map(b => b.pts.length < 2 ? "" : `<path class="brook" d="${ribbon(b.pts, t => brookHalf(b.area, t) * wide)}"/>`).join("") + `</g>`);
+      const brim = inTown ? ` stroke="#4f88a3" stroke-width="${(1.2 * u).toFixed(2)}"` : "";
+      parts.push(`<clipPath id="wetClip"><path d="${wetD()}" clip-rule="evenodd"/></clipPath><g clip-path="url(#wetClip)">`, `<g fill="${wet}" opacity="${inTown ? 1 : 0.75}"${brim}>` + becks.map(d => d && `<path class="brook" d="${d}"/>`).join("") + `</g>`);
       // rivers: one tapered ribbon, spring thin and mouth broad, scaled by discharge
-      cart.rivers.forEach((ctr, ri) => parts.push(`<path class="river" d="${ctr.length < 2 ? "" : ribbon(ctr, t => riverHalf(model.rivers[ri].flow, t) * wide)}" fill="${wet}"${brim}/>`));
-      parts.push(`</g>`);
+      broad.forEach(d => parts.push(`<path class="river" d="${d}" fill="${wet}"${brim}/>`));
+      parts.push(`</g></g>`);
 
       // the shore: one fine line, drawn once
       cart.seaD.forEach(d => parts.push(`<path class="sea" d="${d}" fill="none" fill-rule="evenodd" stroke="#3f7f9d" stroke-width="${(1 * u).toFixed(2)}" stroke-linejoin="round"/>`));

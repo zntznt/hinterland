@@ -1,6 +1,13 @@
 # Hinterland: the design history (newest first)
 
 **Schema history:**
+- **rivers that run** (render only: no schema change, every fixture byte-identical). A river was
+  a flat blue ribbon, and a brook met it at a hard corner, sometimes a right angle. Now streams
+  bend round and come in with the current. Close up the water is painted with the land: deep
+  outside a bend, gravel on the inside, white where it falls out of the hills, under the leaves
+  of its own trees. People work it too: a weir and a mill above a town, a wharf with cranes
+  where the river is broad enough, and barges between them. A border that follows a river
+  leaves the water its own colour.
 - **rock and snow** (render only: no schema change, every fixture byte-identical). Close up
   the high ground was out of focus: a face in shade was one flat tone, sunlit snow burnt out
   to white, and the snowline was a wide blur at one height. Now rock is cut in ribs down the

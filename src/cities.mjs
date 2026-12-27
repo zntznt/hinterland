@@ -7,10 +7,18 @@ import { ctD, ctSmooth } from './carto.mjs';
     // From afar a city is its outline, where it reaches this year, and inside it the same
     // old town, avenues and districts that rlTown paints close up, as flat tints. Its
     // villages are a handful of roofs each.
-    const CI_TINT = { park: "#aebd8a", villa: "#c6bf94", mill: "#a5a29f", poor: "#c09a7c", grand: "#d3bd98" }, CI_ROW = ["#d3bd98", "#c99d7b", "#b9afa2", "#d0ac82"]; // terraces by their roofs
+    const CI_TINT = { park: "#aebd8a", villa: "#c6bf94", mill: "#b4a08c", poor: "#c09a7c", grand: "#d3bd98" }, CI_ROW = ["#d3bd98", "#c99d7b", "#c6b094", "#d0ac82"]; // terraces by their roofs
     const ciIn = (p, rg) => { let q = false; for (let i = 0, j = rg.length - 1; i < rg.length; j = i++) if ((rg[i][1] > p[1]) !== (rg[j][1] > p[1]) && p[0] < (rg[j][0] - rg[i][0]) * (p[1] - rg[i][1]) / (rg[j][1] - rg[i][1]) + rg[i][0]) q = !q; return q; };
     // how big a town's mark is, in pixels: smaller among its streets, but never too small to see that it is hollow
     const ciMark = (tier, close) => { const r = { metropolis: 6.4, city: 4.9, "works-town": 3 }[tier] || 2; return close ? 1.4 + 0.5 * r : r; };
+    // the mark itself, `r` its radius: a star in a ring, a ringed dot, a dot, a small dot; filled where the grid
+    // reaches (`on`), hollow where it does not. The key draws it too
+    const ciDot = (tier, on, x, y, r, u) => {
+      const k = r / (ciMark(tier) * u), cap = tier === "metropolis", city = tier === "city", w = (cap ? 1.5 : tier === "works-town" ? 1.3 : 1) * k * u;
+      const disc = (cls, r, fill) => `<circle class="${cls}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(2)}" fill="${fill}" stroke="#22303a" stroke-width="${w.toFixed(2)}"/>`;
+      return (city ? disc("ring", 4.9 * k * u, "#fbf5e6") : "") + disc("settle", city ? 2.9 * k * u : r, cap || !on ? "#fff" : "#22303a") +
+        (cap ? `<path d="M0,-4.4L1.25,-1.4L4.4,-1.3L1.9,0.7L2.8,3.9L0,2.1L-2.8,3.9L-1.9,0.7L-4.4,-1.3L-1.25,-1.4Z" transform="translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${(k * u).toFixed(3)})" fill="#b14a36"/>` : "");
+    };
     // the districts as { type, tint, pts }: the ground nearer one centre of rlTown's lattice than any other.
     // They lie the same in every year, so all that the towns could ever reach are found once: `eff` says when.
     function ciQuarters(R, sites) {
@@ -56,10 +64,10 @@ import { ctD, ctSmooth } from './carto.mjs';
       return `<clipPath id="ciClip"><path d="${s.d}" clip-rule="evenodd"/></clipPath>` +
         `<path class="village" d="${s.hamlets}" fill="#d9bb8d" fill-opacity="${(0.55 + 0.37 * far).toFixed(2)}" fill-rule="evenodd" stroke="#93694a" stroke-width="${(0.6 * o.u).toFixed(2)}" stroke-opacity="${(0.9 * far).toFixed(2)}"/>` +
         (far < 1 ? `<path d="${s.roofs}" fill="none" stroke="#9c7759" stroke-width="${w(1.1, 1)}" stroke-opacity="${(1 - far).toFixed(2)}"/>` : "") +
-        `<path class="cities" d="${s.d}" fill="#d0b28a" fill-rule="evenodd"/><g clip-path="url(#ciClip)">` + Object.entries(s.tints).map(([c, d]) => `<path d="${d}" fill="${c}"/>`).join("") + street(s.quarters, w(0.8, 0.5), 0.6) +
+        `<path class="cities" d="${s.d}" fill="#d0b28a" fill-rule="evenodd"/><g clip-path="url(#ciClip)">` + Object.entries(s.tints).map(([c, d]) => `<path d="${d}" fill="${c}"/>`).join("") + street(s.quarters, w(0.8, 0.5), 0.6 - 0.3 * far) +
         `<path d="${s.core}" fill="#b0906c"/>` + street(s.avenues, w(0.7, 0.5), 0.8) + street(s.wall, w(1, 0.7), 0.9) + `</g>` +
         `<path d="${s.d}" fill="none" stroke="#694a35" stroke-width="${(0.8 * o.u).toFixed(2)}" stroke-linejoin="round"/>`;
     }
 
 // ---- Cities API ------------------------------------------------------------
-export { ciDraw, ciMark };
+export { ciDraw, ciMark, ciDot };

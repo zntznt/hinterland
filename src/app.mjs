@@ -355,10 +355,14 @@ const d3 = globalThis.d3;
       const borders = ctBorders(m.regions.map(r => r.ring.map(flip)), WX, WY);
       const rivers = ctRivers(m.rivers.map(rv => ({ pts: (rv.trace || []).map(flip), into: rv.confluenceInto >= 0 ? rv.confluenceInto : undefined })));
       const wound = ctRivers(m.brooks.map(b => ({ pts: b.pts.map(flip) })));
-      const brooks = m.brooks.map((b, i) => { // led on to the river it was making for
-        const pts = wound[i], e = pts[pts.length - 1], gap = (o) => Math.min(...o.map(p => Math.hypot(p[0] - e[0], p[1] - e[1]))), near = (os) => os.filter(o => o !== pts && o.length > 1).sort((p, q) => gap(p) - gap(q))[0];
-        const rv = near(rivers), o = near(wound);
-        return { pts: rv && ctJoin(pts, rv, 24) || o && ctJoin(pts, o, 16) || pts, area: b.area };
+      const brooks = []; // each led on to the water it was making for: a river, or a brook laid before it, so no two end in each other
+      m.brooks.forEach((b, i) => {
+        const pts = wound[i], e = pts[pts.length - 1], near = (ls, d) => ls.map(l => [l, Math.min(...l.map(p => Math.hypot(p[0] - e[0], p[1] - e[1])))]).filter(q => q[1] < d).sort((p, q) => p[1] - q[1]).map(q => q[0]);
+        const becks = brooks.map(q => q.pts), rv = near(rivers, 24)[0], o = near(becks, 24)[0];
+        let out = rv && ctJoin(pts, rv, 24) || o && ctJoin(pts, o, 24) || pts;
+        for (const l of near([...rivers, ...becks], 40)) for (let k = Math.max(1, out.length - 40); k < out.length - 1; k++) // where its bends would take it over another, it goes in there
+          if (l.some((q, j) => j && segInt(out[k - 1], out[k], l[j - 1], q))) { out = ctJoin(out.slice(0, k), l, 24) || out; break; }
+        brooks.push({ pts: out, area: b.area });
       });
       return waterPaths({ geo, R: null, roads: new Map(), borders, cellD: ctRings(borders.walks).map(rg => ctCurve(rg, true)),
         sites: m.regions.map(r => ({ x: r.c[0], y: WY - r.c[1], biome: r.biome, rain: r.rainfall, warm: r.temperature })),
@@ -370,7 +374,7 @@ const d3 = globalThis.d3;
       const R = yield* growRelief({ seed: hashStr(String(params.seed)), WX, WY, seaLevel: m.seaLevel, grid: plain.geo.reliefGrid,
         seas: plain.seas, lakes: plain.lakes, rivers: plain.rivers, brooks: plain.brooks.map(b => b.pts), streams: [...plain.rivers.map((p, i) => p.map((q, k) => [...q, 0.35 * riverHalf(m.rivers[i].flow, k / (p.length - 1 || 1))])), ...plain.brooks.map(b => b.pts.map((q, k) => [...q, 0.35 * brookHalf(b.area, k / (b.pts.length - 1 || 1))]))], dry: plain.sites.map(s => [s.x, s.y]), roads: m.roadEdges.map(e => routeOf(e.a, e.b)), wind: [Math.cos(m.windDeg * Math.PI / 180), -Math.sin(m.windDeg * Math.PI / 180)] });
       // courses that end in no other are led on to the redrawn shore
-      const all = [...plain.rivers, ...plain.brooks.map(b => b.pts)], ends = all.map((l, i) => { const e = l[l.length - 1]; return !e || (i < plain.rivers.length ? m.rivers[i].confluenceInto >= 0 : all.some((o, j) => j !== i && o.some(p => Math.hypot(p[0] - e[0], p[1] - e[1]) < 0.6))); }), reach = (l, i) => ends[i] ? l : rlReach(R, l);
+      const all = [...plain.rivers, ...plain.brooks.map(b => b.pts)], ends = all.map((l, i) => { const e = l[l.length - 1]; return !e || (i < plain.rivers.length ? m.rivers[i].confluenceInto >= 0 : all.some((o, j) => j < i && o.some(p => Math.hypot(p[0] - e[0], p[1] - e[1]) < 0.6))); }), reach = (l, i) => ends[i] ? l : rlReach(R, l, i < plain.rivers.length);
       R.streams = R.streams.map(reach); R.ways = waysOf(m);
       const c = waterPaths({ ...plain, R, rivers: plain.rivers.map(reach), brooks: plain.brooks.map((b, i) => ({ ...b, pts: reach(b.pts, plain.rivers.length + i) })), roads: new Map(), seas: R.sea.length ? [R.sea.map(rg => ctSmooth(rg, 1, true))] : [], lakes: R.lakes.map(rg => [ctSmooth(rg, 1, true)]) });
       yield* growFields(R, c.sites);

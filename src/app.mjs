@@ -19,7 +19,7 @@ import {
 } from './engine/engine.mjs';
 import { growRelief, growFields, growBorders, shadeRelief, shadeSea, rlContour, rlArea, rlPlant, rlBridges, rlReach, growBuilt } from './relief.mjs';
 import { rdDraw } from './roads.mjs';
-import { raLines, raDraw } from './rails.mjs';
+import { raLines, raLay, raDraw } from './rails.mjs';
 import { luDraw } from './lumen.mjs';
 import { ciDraw, ciMark } from './cities.mjs';
 import { kyBorders, kySkylane, kyLegend } from './key.mjs';
@@ -377,9 +377,9 @@ const d3 = globalThis.d3;
         seas: plain.seas, lakes: plain.lakes, rivers: plain.rivers, brooks: plain.brooks.map(b => b.pts), streams: [...plain.rivers.map((p, i) => p.map((q, k) => [...q, 0.35 * riverHalf(m.rivers[i].flow, k / (p.length - 1 || 1))])), ...plain.brooks.map(b => b.pts.map((q, k) => [...q, 0.35 * brookHalf(b.area, k / (b.pts.length - 1 || 1))]))], dry: plain.sites.map(s => [s.x, s.y]), roads: m.roadEdges.map(e => routeOf(e.a, e.b)), wind: [Math.cos(m.windDeg * Math.PI / 180), -Math.sin(m.windDeg * Math.PI / 180)] });
       // courses that end in no other are led on to the redrawn shore
       const all = [...plain.rivers, ...plain.brooks.map(b => b.pts)], ends = all.map((l, i) => { const e = l[l.length - 1]; return !e || (i < plain.rivers.length ? m.rivers[i].confluenceInto >= 0 : all.some((o, j) => j < i && o.some(p => Math.hypot(p[0] - e[0], p[1] - e[1]) < 0.6))); }), reach = (l, i) => ends[i] ? l : rlReach(R, l, i < plain.rivers.length);
-      R.streams = R.streams.map(reach); R.ways = waysOf(m);
+      R.streams = R.streams.map(reach); R.ways = waysOf(m); R.sites = plain.sites;
       const c = waterPaths({ ...plain, R, rivers: plain.rivers.map(reach), brooks: plain.brooks.map((b, i) => ({ ...b, pts: reach(b.pts, plain.rivers.length + i) })), roads: new Map(), seas: R.sea.length ? [R.sea.map(rg => ctSmooth(rg, 1, true))] : [], lakes: R.lakes.map(rg => [ctSmooth(rg, 1, true)]) });
-      yield* growFields(R, c.sites);
+      yield* growFields(R, c.sites); tillFields(c, 0, 0, WX, WY); yield* raLay(R);
       c.borders = yield* growBorders(R, c.sites, c.borders); c.cellD = ctRings(c.borders.walks).map(rg => ctCurve(rg, true));
       c.whole = yield* shadeTile(c, { x: 0, y: 0, w: WX, h: WY }, mapMode === "atlas" ? "land" : "grey", RELIEF_W, RELIEF_H);
       return c;

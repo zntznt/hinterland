@@ -13780,11 +13780,280 @@
     const rdNum = (q) => Math.round(q.x * 8) + Math.round(q.y * 8);
 
     // ---- Rails body ---------------------------------------------------------
-    // the lines, worked out once per terrain: [{ a, b, pts }]
-    const raLines = (R) => R.rails = R.rails || [];
-    function raDraw(R, o) { return ""; }
-    function* raPaint(B, R, F, sites) {}
-    const raClear = (R, x, y) => 9;
+    const RA_TURN = 13, RA_BED = 0.75, RA_UP = 0.0052, RA_STOP = 8; // the tightest curve; half the bed's width; one unit of building height in terrain height; half the straight track at a station
+    const raCell = (R, x, y) => Math.max(0, Math.min(R.H - 1, y / R.cell | 0)) * R.W + Math.max(0, Math.min(R.W - 1, x / R.cell | 0));
+    const raTurn = (P, i, n) => { // the radius of the curve through three points n apart
+      const a = P[Math.max(0, i - n)], b = P[i], c = P[Math.min(P.length - 1, i + n)], ax = b[0] - a[0], ay = b[1] - a[1], bx = c[0] - b[0], by = c[1] - b[1], cr = Math.abs(ax * by - ay * bx);
+      return cr < 1e-9 ? 1e9 : Math.hypot(ax, ay) * Math.hypot(bx, by) * Math.hypot(c[0] - a[0], c[1] - a[1]) / (2 * cr);
+    };
+    const raLong = (P) => P.reduce((s, p, i) => s + (i ? Math.hypot(p[0] - P[i - 1][0], p[1] - P[i - 1][1]) : 0), 0);
+    const raEven = (P) => { // points about two units apart, evenly
+      const all = raLong(P), n = Math.max(1, Math.round(all / 2)), out = [P[0]]; let s = 0;
+      for (let i = 1; i < P.length; i++) { const [x, y] = P[i - 1], l = Math.hypot(P[i][0] - x, P[i][1] - y); for (let d; out.length < n && (d = out.length * all / n - s) <= l; ) out.push([x + (P[i][0] - x) * d / l, y + (P[i][1] - y) * d / l]); s += l; }
+      out.push(P[P.length - 1]); return out;
+    };
+
+    // The easiest way for a train: from any of `from` to every one of `goals`, all of them
+    // { x, y, h: heading, cost }. It is felt out in short pieces, each straight on or a little to
+    // one side and never tighter than `turn`, so it comes out as track, and meets what is there
+    // already head on. `price(x, y)` is what the ground costs, or 0 where no track may lie.
+    // Answers for each goal { cost, from, pts } or undefined.
+    function* raSeek(R, from, goals, price, turn, reach) {
+      const bend = Math.PI / 8, step = 1.08 * turn * bend, X = [], Y = [], H = [], C = [], back = [], root = [], heap = [], done = new Set(), out = []; let top = Infinity, n = 0;
+      const add = (x, y, h, c, b, r) => { const k = c | 0; (heap[k] = heap[k] || []).push(X.length); X.push(x); Y.push(y); H.push(h); C.push(c); back.push(b); root.push(r); };
+      from.forEach((q, i) => add(q.x, q.y, q.h, q.cost, -1, i));
+      for (let k = 0; k < heap.length && k < Math.min(top + 90, reach); k++) if (heap[k]) for (const i of heap[k]) {
+        const x = X[i], y = Y[i], h = H[i], g = 0.72 * step, key = (Math.floor(y / g) * 4096 + Math.floor(x / g)) * 16 + (Math.round(h / bend) % 16 + 16) % 16; if (done.has(key)) continue; done.add(key); if (++n % 500 === 0) yield;
+        goals.forEach((q, j) => { // close by and well aimed, it can run straight in
+          const dx = q.x - x, dy = q.y - y; if (Math.abs(dx) > 2 * turn || Math.abs(dy) > 2 * turn) return; const L = Math.hypot(dx, dy); if (L > 2 * turn || L < 0.5 * turn || dx * Math.cos(h) + dy * Math.sin(h) < 0.8 * L || dx * Math.cos(q.h) + dy * Math.sin(q.h) < 0.8 * L || out[j] && out[j].cost <= C[i] + L || q.not && q.not(from[root[i]])) return;
+          const pts = Array.from({ length: 11 }, (_, m) => { const t = m / 10, a = t * (1 - t) ** 2 * L, b = t * t * (1 - t) * L, w = t * t * (3 - 2 * t); return [x + dx * w + a * Math.cos(h) - b * Math.cos(q.h), y + dy * w + a * Math.sin(h) - b * Math.sin(q.h)]; }); let c = C[i];
+          for (let m = 1; m < 11; m++) { if (m < 10 && raTurn(pts, m, 1) < turn) return; const p = price(...pts[m]); if (!p) return; c += p * Math.hypot(pts[m][0] - pts[m - 1][0], pts[m][1] - pts[m - 1][1]); }
+          if (!out[j] || c < out[j].cost) { out[j] = { cost: c, from: root[i], end: i, pts }; top = Math.min(top, c); } });
+        const e = rlAt(R, R.h, x, y);
+        for (const t of [0, -1, 1]) { let c = C[i], nx, ny, k = 1; for (; k < 5; k++) { const l = k * step / 4, a = h + t * bend * k / 8, p = price(nx = x + l * Math.cos(a), ny = y + l * Math.sin(a)); if (!p) break; c += p * step / 4; } if (k > 4) add(nx, ny, h + t * bend, c + 90 * Math.abs(rlAt(R, R.h, nx, ny) - e) + (t ? 1 : 0), i, root[i]); }
+      }
+      for (const q of out) if (q) { const P = []; for (let i = q.end; i >= 0; i = back[i]) { P.push([X[i], Y[i]]); const b = back[i]; if (b >= 0) for (const t of [0.75, 0.5, 0.25]) { const a = H[b] + (H[i] - H[b]) * t / 2; P.push([X[b] + t * step * Math.cos(a), Y[b] + t * step * Math.sin(a)]); } } q.pts = P.reverse().concat(q.pts.slice(1)); }
+      return out;
+    }
+    // that way eased into long curves between its two ends, which keep their place and direction
+    // (`h0`, `h1`); as it was if it will not be
+    function raEase(P, h0, h1, room, turn, rounds = 40) {
+      const a = P[0], b = P[P.length - 1], lead = (p, h, o) => o.map(d => [p[0] + d * Math.cos(h), p[1] + d * Math.sin(h)]), good = (A) => A.every((p, i) => i < 2 || i > A.length - 3 || room(...p, 2.1) && raTurn(A, i, 2) >= turn - 0.6);
+      let Q = P; for (let r = 0; r < rounds; r++) {
+        Q = raEven(Q); const A = [...lead(a, h0, [-4, -2]), ...Q, ...lead(b, h1, [2, 4])]; if (r > 7 && good(A)) return Q;
+        for (let k = 0; k < 8; k++) for (let i = 3; i < A.length - 3; i++) { const p = A[i - 1], q = A[i + 1], even = k % 4 || r > 7, m = (c) => even ? (4 * (p[c] + q[c]) - A[i - 2][c] - A[i + 2][c]) / 6 : (p[c] + q[c]) / 2, x = m(0), y = m(1); if (room(x, y)) A[i] = [x, y]; }
+        Q = A.slice(2, -2);
+      }
+      Q = raEven(P); return good([...lead(a, h0, [-4, -2]), ...Q, ...lead(b, h1, [2, 4])]) ? Q : null;
+    }
+
+    // The lines, worked out once per terrain: [{ a, b: the towns it joins, pts: [x, y], live: for
+    // each end, whether track goes on from it }]. The busiest roads that join towns no other
+    // railway joins yet are run together into long lines, laid first; the rest are branches. A
+    // town has one station, at the edge of its houses, and every line that calls there goes
+    // through it or turns out of its track. What cannot be laid well is not laid.
+    const raKey = (R) => { let k = 0; for (const S of R.sites) k = k * 31 + S.peak | 0; return k; }; // a longer history can raise a town's peak, and its edge moves out
+    function raLines(R) {
+      if (!R.sites || !R.fields || !R.ways || R.sites.some(S => !(S.peak >= 0))) return [];
+      if (R.railsKey !== raKey(R)) { const g = raLay(R); while (!g.next().done); }
+      return R.rails;
+    }
+    function* raLay(R) {
+      const T = R.sites, F = R.fields, W = R.W, N = R.h.length, grown = T.map(S => ({ ...S, town: S.peak })), rails = [], halts = [], stop = new Map(), at = (x, y) => raCell(R, x, y);
+      // what track keeps off: water, the frame, everything a town has ever covered, big works
+      const taken = new Uint8Array(N); for (let c = 0; c < N; c++) { if (c % 30000 === 0) yield; const x = c % W, y = c / W | 0, S = T[F.who[c]], e = S && S.peak ? F.eff[c] - S.peak : 9; if (R.water[c] || x < 3 || y < 3 || x > W - 4 || y > R.H - 4 || e < 0 || e < 6 && rlTown(R, F, grown, (x + 0.5) * R.cell, (y + 0.5) * R.cell)) taken[c] = 1; }
+      const solid = taken.slice(); for (const S of T) if (S.peak) for (const [P, r] of [[rlPlant(R, S), 11], [S.aerie && rlAerie(R, S), 9], [rlMine(R, S), 11]]) if (P) for (let y = P.y - r; y <= P.y + r; y += R.cell) for (let x = P.x - r; x <= P.x + r; x += R.cell) if (Math.hypot(x - P.x, y - P.y) <= r) taken[at(x, y)] = 1;
+      yield; const clear = rlDistance(taken, W, R.H).d.map(d => d * R.cell); yield;
+      const room = (x, y, least = 2.9) => clear[at(x, y)] > least, laid = new Uint8Array(N);
+
+      const root = T.map((_, i) => i), find = (i) => root[i] === i ? i : root[i] = find(root[i]), ends = T.map(() => []);
+      for (const w of R.ways.filter(w => w.cls === "highway").sort((p, q) => q.traffic - p.traffic || p.a - q.a || p.b - q.b)) if (T[w.a].peak && T[w.b].peak && find(w.a) !== find(w.b)) { root[find(w.a)] = find(w.b); ends[w.a].push(w); ends[w.b].push(w); }
+      // at each town the two busiest that do not double back are one line
+      const mate = new Map(), other = (w, j) => w.a === j ? w.b : w.a, away = (w, j) => { const P = w.pts, S = T[j], d = (p) => Math.hypot(p[0] - S.x, p[1] - S.y); return d(P[0]) < d(P[P.length - 1]) ? P : P.slice().reverse(); }, out = (w, j) => { const S = T[j], p = away(w, j).find(p => Math.hypot(p[0] - S.x, p[1] - S.y) > S.peak + 12) || [T[other(w, j)].x, T[other(w, j)].y]; return Math.atan2(p[1] - S.y, p[0] - S.x); };
+      ends.forEach((ws, j) => { let best = 0, pair; ws.forEach((v, i) => ws.slice(i + 1).forEach(w => { const d = Math.PI - Math.abs(Math.abs(out(v, j) - out(w, j)) - Math.PI), q = v.traffic + w.traffic + 25 * d; if (d > 1.1 && q > best) { best = q; pair = [v, w]; } })); if (pair) for (const [v, w] of [pair, pair.slice().reverse()]) mate.set(v, { ...mate.get(v), [j]: w }); });
+      const on = (w, j) => (mate.get(w) || {})[j], used = new Set(), chains = [];
+      for (const w0 of ends.flat()) for (const j0 of [w0.a, w0.b]) {
+        if (used.has(w0) || on(w0, j0)) continue; const q = { towns: [j0], ways: [] };
+        for (let w = w0, j = j0; w; w = on(w, j)) { used.add(w); j = other(w, j); q.towns.push(j); q.ways.push(w); }
+        q.long = q.ways.reduce((s, w) => s + raLong(w.pts), 0); chains.push(q);
+      }
+      chains.sort((p, q) => q.long - p.long);
+
+      // where a town's station can stand: a straight piece of open, level, dry ground beside its houses, either way along
+      const sited = new Map(), sites = (j) => { if (!sited.has(j)) { const S = T[j], got = []; sited.set(j, got);
+        for (let n = 0; n < 60; n++) { const a = n * Math.PI / 30, ux = Math.cos(a), uy = Math.sin(a);
+          for (let r = 1.7 * S.peak + 14, hit = 0; r > 4 && hit < 2; r -= 1) { const x = S.x + r * ux, y = S.y + r * uy, d = clear[at(x, y)]; if (d > 7.5 || d < 4.6) continue; hit++; r -= 3;
+            let house = false; for (let q = 0; q < 24 && !house; q++) { const X = x + 9.5 * Math.cos(q * Math.PI / 12), Y = y + 9.5 * Math.sin(q * Math.PI / 12); for (const f of [0.55, 0.8, 1]) { const px = x + (X - x) * f, py = y + (Y - y) * f, b = F.who[at(px, py)] === j && rlTown(R, F, grown, px, py); if (b && b.kind !== "street") house = true; } } if (!house) continue;
+            const gx = rlAt(R, clear, x + 3, y) - rlAt(R, clear, x - 3, y), gy = rlAt(R, clear, x, y + 3) - rlAt(R, clear, x, y - 3), along = Math.atan2(gx, -gy);
+            for (const tilt of [0, 0.35, -0.35]) { const h = along + tilt, c = Math.cos(h), s = Math.sin(h); let bad = 0, lo = 9, hi = 0; for (let v = -RA_STOP - 2; v <= RA_STOP + 2; v += 2) { const i = at(x + v * c, y + v * s); if (clear[i] < 3.6 || F.bank[i] < 3 || F.road[i] < 2.5) bad = 1; lo = Math.min(lo, R.h[i]); hi = Math.max(hi, R.h[i]); }
+              if (!bad) for (const z of [0, Math.PI]) got.push({ j, x, y, h: h + z, cost: 6 + 5 * Math.abs(tilt) + 400 * (hi - lo) }); } } } }
+        return sited.get(j).filter(q => !halts.some(o => Math.hypot(o.x - q.x, o.y - q.y) < 45)); };
+      const enter = (q) => ({ x: q.x - RA_STOP * Math.cos(q.h), y: q.y - RA_STOP * Math.sin(q.h), h: q.h }), leave = (q) => ({ x: q.x + RA_STOP * Math.cos(q.h), y: q.y + RA_STOP * Math.sin(q.h), h: q.h });
+      // the tracks at a town that has its station: every place a line can turn out of them, best on its way from it, else facing it, where trains must back in
+      const turnouts = (j) => halts.filter(h => h.j === j).flatMap(h => [1, -1].flatMap(z => { const P = h.line.pts, got = []; let s = 0; for (let i = h.k; P[i]; i += z) { const p = P[i], o = P[i - z]; if (i !== h.k) s += Math.hypot(p[0] - o[0], p[1] - o[1]); if (s > 60) break; if (s < RA_STOP - 0.6 || !P[i + z] && s > RA_STOP + 1) continue; if (halts.some(q => q !== h && Math.hypot(q.x - p[0], q.y - p[1]) < 16)) break; const on = P[i + z] || p, q = { x: p[0], y: p[1], h: Math.atan2(on[1] - o[1], on[0] - o[0]), cost: 0.4 * s, line: h.line, i, stop: h }; got.push(q); if (s > 22 && P[i + z]) got.push({ ...q, h: q.h + Math.PI, cost: q.cost + 40 }); } return got; }));
+      const flip = (q) => ({ ...q, h: q.h + Math.PI }), near = (bins, x, y) => { let d = 26; for (const [p, q] of bins.get(Math.floor(y / 8) * 4096 + Math.floor(x / 8)) || []) { const dx = q[0] - p[0], dy = q[1] - p[1], t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (y - p[1]) * dy) / (dx * dx + dy * dy || 1))); d = Math.min(d, Math.hypot(x - p[0] - t * dx, y - p[1] - t * dy)); } return d; };
+      const ground = (x, y) => { const c = at(x, y); return clear[c] <= 3.4 ? 0 : 1 + (F.bank[c] < 2 ? 3 : 0) + (F.road[c] < 2.5 ? 1.2 : 0) + 3 * laid[c]; };
+
+      for (const q of chains) for (let k = q.towns.length - 1; k >= 0; k--) if (!sites(q.towns[k]).length) { // no room for a station: the line goes by, or ends before it
+        const [v, w] = [q.ways[k - 1], q.ways[k]], j = q.towns.splice(k, 1)[0];
+        if (v && w) q.ways.splice(k - 1, 2, { a: q.towns[k - 1], b: q.towns[k], pts: [...away(v, j).slice().reverse(), ...away(w, j)], by: [j, ...(v.by || []), ...(w.by || [])] }); else q.ways.splice(v ? k - 1 : 0, 1);
+      }
+
+      const cuts = (P, Q) => P.some((b, i) => i && Q.some((d, k) => { if (!k) return false; const a = P[i - 1], c = Q[k - 1], w = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); return Math.abs(a[0] - c[0]) < 5 && Math.abs(a[1] - c[1]) < 5 && w(a, b, c) * w(a, b, d) < 0 && w(c, d, a) * w(c, d, b) < 0; }));
+
+      while (chains.length) { // a line that ends at a town waits until the line through that town is laid
+        const q = chains.splice(Math.max(0, chains.findIndex(q => ![q.towns[0], q.towns[q.towns.length - 1]].some(j => chains.some(o => o !== q && o.towns.slice(1, -1).includes(j))))), 1)[0], { towns, ways } = q;
+        if (!ways.length) continue; const old = towns.map(j => stop.has(j)); let seeds = old[0] ? turnouts(towns[0]) : sites(towns[0]).map(p => ({ ...leave(p), cost: p.cost, at: p })); const legs = [];
+        for (let k = 0; k < ways.length && seeds.length && !(k && old[k]); k++) {
+          const own = rlBins([ways[k].pts], 26), past = [towns[k], towns[k + 1], ...(ways[k].by || [])].map(j => T[j]), long = raLong(ways[k].pts), memo = new Float32Array(N).fill(-1), town = (x, y) => Math.min(...past.map(S => Math.hypot(S.x - x, S.y - y) - 1.45 * S.peak));
+          const strays = (P) => { const D = P.filter(p => town(...p) > 28).map(p => near(own, ...p)); return D.some(d => d > 24.5) || D.filter(d => d > 12).length > 0.18 * D.length; };
+          const price = (x, y) => { const c = at(x, y); let v = memo[c]; if (v >= 0) return v; v = ground(x, y); if (v) { const d = near(own, x, y), by = town(x, y); v = d > 22 && by > 28 ? 0 : v + (d < 5 ? 0.05 * (5 - d) ** 2 : Math.min(by > 22 ? 9 : 1.6, 0.09 * (d - 5))); } return memo[c] = v; };
+          const goals = old[k + 1] ? turnouts(towns[k + 1]).map(p => ({ ...flip(p), join: p })) : sites(towns[k + 1]).map(p => ({ ...enter(p), cost: p.cost, at: p }));
+          for (const g of goals) g.not = (s) => Math.hypot((g.at || g.join.stop).x - (s.at || s.stop).x, (g.at || g.join.stop).y - (s.at || s.stop).y) < 45;
+          const got = yield* raSeek(R, seeds, goals, price, RA_TURN + 0.5, 1e5), next = []; goals.forEach((g, i) => { if (got[i] && !strays(got[i].pts) && raLong(got[i].pts) < Math.min(1.2 * long + 10, 22 + 1.5 * raLong([got[i].pts[0], got[i].pts[got[i].pts.length - 1]]))) next.push({ ...(g.at ? leave(g.at) : g), at: g.at, join: g.join, goal: g, cost: got[i].cost + g.cost, back: seeds[got[i].from], way: got[i].pts, strays }); });
+          if (!next.length) break; legs.push(next); seeds = next;
+        }
+        const K = legs.length, rest = (k) => { if (ways.length > k) chains.push({ towns: towns.slice(k), ways: ways.slice(k) }); };
+        if (!K) { rest(1); continue; }
+        let s, calls, run, pts, ok = false; const tries = legs[K - 1].sort((p, q) => p.cost - q.cost).filter((_, i) => i % 3 === 0).slice(0, 12);
+        while (!ok && tries.length) {
+          s = tries.shift(); calls = []; run = []; pts = []; for (; s.back; s = s.back) { if (s.at) calls.unshift(s.at); const ease = (n) => raEase(s.way, s.back.h, s.goal.h, room, RA_TURN, n); let P = ease(40); if (P && s.strays(P)) P = ease(0); run.unshift(P); if (s.join) run.last = s.join; } if (s.at) calls.unshift(s.at);
+          const straight = (p) => [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1].map(t => [p.x + t * RA_STOP * Math.cos(p.h), p.y + t * RA_STOP * Math.sin(p.h)]); ok = run.every(P => P);
+          if (ok) { const call = calls.slice(), put = (P) => P.forEach(p => { const e = pts[pts.length - 1]; if (!e || Math.hypot(p[0] - e[0], p[1] - e[1]) > 0.4) pts.push(p); }); if (s.at) put(straight(call.shift())); run.forEach(P => { put(P); if (call.length) put(straight(call.shift())); }); }
+          ok = ok && raLong(pts) >= (s.line || run.last ? 62 : 120) && !calls.some((p, i) => calls.some((o, k) => k < i && Math.hypot(o.x - p.x, o.y - p.y) < 30)) && !rails.some(l => cuts(pts.slice(s.line ? 6 : 0, run.last ? -6 : undefined), l.pts));
+        }
+        if (!ok) { if (K > 1) { chains.push({ towns: towns.slice(0, K), ways: ways.slice(0, K - 1) }); rest(K - 1); } else rest(1); continue; }
+        const L = { a: towns[0], b: towns[K], pts, live: [!!s.line, !!run.last] }; rails.push(L); for (const j of [s, run.last]) if (j && j.line) { if (j.i === 0) j.line.live[0] = true; if (j.i === j.line.pts.length - 1) j.line.live[1] = true; }
+        for (const p of calls) { let k = 0; pts.forEach((o, i) => { if (Math.hypot(o[0] - p.x, o[1] - p.y) < Math.hypot(pts[k][0] - p.x, pts[k][1] - p.y)) k = i; }); halts.push({ j: p.j, line: L, k, x: pts[k][0], y: pts[k][1] }); stop.set(p.j, 1); }
+        for (const [x, y] of pts) for (let v = -5; v <= 5; v += R.cell) for (let u = -5; u <= 5; u += R.cell) laid[at(x + u, y + v)] = 1;
+        rest(K); yield;
+      }
+      R.rails = rails; R.halts = halts; R.track = R.railNear = null; R.railsKey = raKey(R);
+      yield; raTrack(R); yield; raHalts(R); yield;
+
+      // a siding from the nearest track to a town's aetherworks, up to a gate in the ring wall; or null
+      const sidings = new Map(), siding = function* (j) {
+        const P = rlPlant(R, T[j]), S = halts.find(h => h.j === j); if (!P || !S) return null; const from = [];
+        for (const l of rails) l.pts.forEach((p, i) => { const b = l.pts[i + 1], a = l.pts[i - 1], d = Math.hypot(p[0] - P.x, p[1] - P.y); if (!a || !b || d > 95 || halts.some(h => Math.hypot(h.x - p[0], h.y - p[1]) < RA_STOP + 1)) return; const h = Math.atan2(b[1] - a[1], b[0] - a[0]); from.push({ x: p[0], y: p[1], h, cost: 0 }, { x: p[0], y: p[1], h: h + Math.PI, cost: 0 }); });
+        const goals = Array.from({ length: 24 }, (_, i) => { const a = i * Math.PI / 12, x = P.x + 13 * Math.cos(a), y = P.y + 13 * Math.sin(a); return { x, y, h: a + Math.PI, a, cost: 0 }; }), yard = halts.filter(h => h.yard).map(h => h.yard);
+        const price = (x, y) => { const c = at(x, y), d = Math.hypot(x - P.x, y - P.y); if (yard.some(q => Math.hypot(q.x - x, q.y - y) < 8)) return 0; if (clear[c] > 4.5) return 1 + (F.bank[c] < 2 ? 2 : 0); return d > 11.5 && d < 18 && ![0, 1, -1, 2, -2, W, -W, 2 * W, -2 * W].some(o => solid[c + o]) ? 1 : 0; };
+        const got = yield* raSeek(R, from, goals.filter(g => price(g.x, g.y)), price, 8, 150); const open = goals.filter(g => price(g.x, g.y)); let best = null; got.forEach((q, i) => { if (q && !rails.some(l => cuts(q.pts.slice(4), l.pts)) && (!best || q.cost < best.cost)) best = { ...q, g: open[i] }; }); if (!best) return null;
+        const pts = raEase(best.pts, from[best.from].h, best.g.h, (x, y) => price(x, y) > 0, 7.5); return pts ? { pts: [...pts, [P.x + 10.2 * Math.cos(best.g.a), P.y + 10.2 * Math.sin(best.g.a)]], live: [true, true] } : null;
+      };
+      R.siding = (j) => { if (!sidings.has(j)) { const g = siding(j); let r; do r = g.next(); while (!r.done); sidings.set(j, r.value); } return sidings.get(j); };
+      for (let j = 0; j < T.length; j++) if (T[j].works) sidings.set(j, yield* siding(j));
+      return rails;
+    }
+
+    // On the page: a dark thread with ticks across it. Close up it is painted, and this shows
+    // only where that picture does not reach yet.
+    function raDraw(R, o) {
+      const { u, inTown } = o, L = raLines(R), d = L.map(l => ctD(l.pts)).join(""), line = (C, w, more) => `<path d="${d}" fill="none" stroke="${C}" stroke-width="${(w * u).toFixed(2)}" stroke-linejoin="round"${more || ""}/>`;
+      return L.length ? (inTown ? '<g clip-path="url(#wetClip)">' : "<g>") + line("#f4ecd8", 2.6, ' opacity="0.55"') + line("#4b4442", 1, ' class="rail"') + line("#4b4442", 4.2, ` stroke-dasharray="${(0.9 * u).toFixed(2)} ${(4.6 * u).toFixed(2)}"`) + "</g>" : "";
+    }
+
+    // A line made ready to build: its points as [x, y, how far along, height of the rails], the
+    // spans where it is carried on arches, the roads that cross it, and squares to find it by.
+    function raGrade(R, l, single) {
+      let s = 0; const P = ctSmooth(l.pts, 1, false).map((p, i, A) => [p[0], p[1], s += i ? Math.hypot(p[0] - A[i - 1][0], p[1] - A[i - 1][1]) : 0, rlAt(R, R.h, p[0], p[1])]), low = P.map(p => p[3]), spans = [], roads = [];
+      P.forEach((p, i) => { let a = 0, w = 0; for (let k = -36; k <= 36; k++) if (P[i + k]) { const g = Math.exp(-k * k / 260); a += g * low[i + k]; w += g; } p[3] = a / w; }); // no hill is climbed as it lies
+      const ways = R.wayBins = R.wayBins || rlBins((R.ways || []).filter(w => w.cls !== "track").map(w => w.pts), 1);
+      for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], L = b[2] - a[2], n = Math.ceil(L / 0.25);
+        for (let q = 0; q < n; q++) { const x = a[0] + (b[0] - a[0]) * q / n, y = a[1] + (b[1] - a[1]) * q / n, at = a[2] + L * q / n, wet = rlEdge(R, x, y) < 0.35, high = a[3] - rlAt(R, R.h, x, y) > 2.6 * RA_UP; if (!wet && !high) continue; const z = spans[spans.length - 1]; if (z && at - 1.3 < z[1]) z[1] = at + 1.3; else spans.push([at - 1.3, at + 1.3]); }
+        for (const [c, d] of ways.get(Math.floor(a[1] / 8) * 4096 + Math.floor(a[0] / 8)) || []) { const ux = b[0] - a[0], uy = b[1] - a[1], vx = d[0] - c[0], vy = d[1] - c[1], k = ux * vy - uy * vx; if (!k) continue; const t = ((c[0] - a[0]) * vy - (c[1] - a[1]) * vx) / k, g = ((c[0] - a[0]) * uy - (c[1] - a[1]) * ux) / k; if (t >= 0 && t < 1 && g >= 0 && g < 1) roads.push([a[2] + t * L, 0.75 / Math.max(0.35, Math.abs(k) / (L * Math.hypot(vx, vy)))]); }
+      }
+      for (const z of spans) P.forEach((p, i) => { p[3] = Math.max(p[3], low[i] + 1.15 * RA_UP * rlSmooth(12, 1, Math.max(z[0] - p[2], p[2] - z[1]))); }); // and it rises to its bridges
+      const trains = [], long = s < 170 ? s : s / Math.floor(s / 170); // one to a long stretch
+      if (!single && s > 80) for (let k = 0; k * long < s - 1; k++) { const h = (n) => rlHash(Math.round(P[0][0]) + k, Math.round(P[0][1]), n), at = (k + 0.25 + 0.5 * h(131)) * long, i = P.findIndex(p => p[2] >= at); trains.push({ at, way: h(132) < 0.5 ? 1 : -1, cars: 4 + (4 * h(133) | 0), x: P[i][0], y: P[i][1], ux: P[i + 1][0] - P[i][0], uy: P[i + 1][1] - P[i][1] }); }
+      P.forEach((p, i) => { p.wide = (single ? 0.42 : RA_BED) + (spans.some(z => p[2] > z[0] - 2 && p[2] < z[1] + 2) ? 0.65 : 0.2); for (let k = -2; k <= 2; k++) if (P[i + k]) p.wide = Math.max(p.wide, Math.min(4.4, RA_BED + 0.2 + 1.1 * Math.abs(p[3] - low[i + k]) / RA_UP)); p.span = spans.find(z => p[2] > z[0] - 5 && p[2] < z[1] + 5); p.road = roads.find(z => Math.abs(z[0] - p[2]) < z[1] + 1.5); p.train = trains.find(z => Math.abs(z.at - p[2]) < 22); });
+      return { P, live: l.live, bins: rlBins([P], 4.5), spans, roads, trains, single, long: s };
+    }
+    const raTrack = (R) => { const L = raLines(R); return R.track = R.track || L.map(l => raGrade(R, l)); };
+    // where a point stands beside these points: [distance, how far along, height, the point before], d with a sign
+    function raBy(segs, x, y) {
+      let e = 1e9, A, B, T = 0; for (const q of segs) { const a = q[0], b = q[1], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))), ex = x - a[0] - t * dx, ey = y - a[1] - t * dy, d = ex * ex + ey * ey; if (d < e) { e = d; A = a; B = b; T = t; } }
+      const side = (B[0] - A[0]) * (y - A[1]) - (B[1] - A[1]) * (x - A[0]) < 0 ? -1 : 1; return [Math.sqrt(e) * side, A[2] + T * (B[2] - A[2]), A[3] + T * (B[3] - A[3]), A];
+    }
+    // f(pixel, x, y, distance, how far along, height, the point before) for every pixel of the
+    // square (X0, Y0) to (X1, Y1) within `reach` of these points. Whole patches of ground are
+    // passed over first, and each keeps only the stretches that can be nearest in it.
+    function raOver(B, segs, X0, Y0, X1, Y1, reach, f) {
+      const { px, x0, y0, PW, PH } = B, far = ([a, b], x, y) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy); };
+      for (let j = Math.floor(Math.max(Y0, y0)); j < Math.min(Y1, y0 + PH * px); j++) for (let i = Math.floor(Math.max(X0, x0)); i < Math.min(X1, x0 + PW * px); i++) {
+        const ds = segs.map(q => far(q, i + 0.5, j + 0.5)), m = Math.min(...ds); if (m > reach + 0.72) continue; const near = segs.filter((_, n) => ds[n] < m + 1.45);
+        for (let Y = Math.max(0, Math.ceil((Math.max(j, Y0) - y0) / px - 1e-6)); Y < PH && y0 + Y * px < Math.min(j + 1, Y1); Y++) for (let X = Math.max(0, Math.ceil((Math.max(i, X0) - x0) / px - 1e-6)); X < PW && x0 + X * px < Math.min(i + 1, X1); X++) { const x = x0 + X * px, y = y0 + Y * px, q = raBy(near, x, y); if (Math.abs(q[0]) < reach) f(Y * PW + X, x, y, q[0], q[1], q[2], q[3]); }
+      }
+    }
+    // the sidings of this year's aetherworks
+    function raSidings(R) {
+      if (!R.halts) return []; let key = 1; for (const h of R.halts) key = (key * 2 + (R.sites[h.j].works && R.sites[h.j].town ? 1 : 0)) % 1e9; if (R.halts.key === key) return R.halts.now;
+      R.halts.key = key; return R.halts.now = R.sites.flatMap((S, j) => { const l = S.works && S.town && R.siding(j); return l ? [l.built = l.built || raGrade(R, l, true)] : []; });
+    }
+
+    // What stands at each stop: the side of the line its house is on, and where its goods yard
+    // lies, both on ground no house, road or water ever takes. 0 where there is no such ground.
+    function raHalts(R) {
+      raLines(R); const F = R.fields; if (!R.halts || R.halts.sited) return R.halts || []; R.halts.sited = true;
+      const grown = R.sites.map(S => ({ ...S, town: S.peak }));
+      for (const h of R.halts) {
+        const P = h.line.pts, p = P[h.k], n = P[h.k + 1], S = R.sites[h.j], l = Math.hypot(n[0] - p[0], n[1] - p[1]); 
+        const near = P.slice(Math.max(0, h.k - 14), h.k + 15); let s = 0; const Q = near.map((q, i) => [q[0], q[1], s += i ? Math.hypot(q[0] - near[i - 1][0], q[1] - near[i - 1][1]) : 0, 0]), s0 = Q[Math.min(h.k, 14)][2]; Q.forEach(q => { q[2] -= s0; }); h.segs = Q.slice(1).map((q, i) => [Q[i], q]); h.live = [h.k > 14 || h.line.live[0], h.k + 15 < P.length || h.line.live[1]]; h.size = Math.max(0.8, Math.min(1.25, 0.7 + 0.014 * S.peak));
+        const spot = (u, v) => { const i = Q.findIndex((q, i) => i && q[2] >= u); if (i < 0 || u < Q[0][2]) return null; const a = Q[i - 1], b = Q[i], L = b[2] - a[2], t = (u - a[2]) / L; return [a[0] + (b[0] - a[0]) * t - (b[1] - a[1]) / L * v, a[1] + (b[1] - a[1]) * t + (b[0] - a[0]) / L * v]; };
+        const beside = R.rails.filter(l => l !== h.line).flatMap(l => l.pts.filter(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 24));
+        const open = (u0, u1, v0, v1, z) => { for (let u = u0; u <= u1; u += 1) for (let v = v0; v <= v1; v += 0.7) { const q = spot(u, v * z); if (!q || R.toWater[raCell(R, ...q)] < 1.5 || rlEdge(R, ...q) < 0.7 || rlAt(R, F.road, ...q) < 1.7 || rlTown(R, F, grown, ...q) || beside.some(p => Math.abs(p[0] - q[0]) < 2.2 && Math.abs(p[1] - q[1]) < 2.2)) return false; } return true; };
+        const town = (n[0] - p[0]) * (S.y - p[1]) - (n[1] - p[1]) * (S.x - p[0]) > 0 ? 1 : -1; h.side = [town, -town].find(z => open(-3 * h.size, 3 * h.size, 1.6, 3.6, z)) || 0;
+        h.yard = null; for (const z of [-town, town]) for (const w of [1, -1]) if (!h.yard && !R.halts.some(o => o !== h && spot(12 * w, 3 * z) && (Math.hypot(o.x - spot(12 * w, 3 * z)[0], o.y - spot(12 * w, 3 * z)[1]) < 14 || o.yard && Math.hypot(o.yard.x - spot(12 * w, 3 * z)[0], o.yard.y - spot(12 * w, 3 * z)[1]) < 18)) && open(w > 0 ? 6.5 : -18, w > 0 ? 18 : -6.5, 1.4, 5, z)) { const m = spot(12 * w, 3 * z); h.yard = { side: z, way: w, x: m[0], y: m[1] }; }
+      }
+      return R.halts;
+    }
+
+    // Close up: a bed of ballast with two tracks on it, sleepers and rails when there is room
+    // for them, and one dark line with a pale edge when there is not. It cuts through rises and
+    // is banked over hollows, and takes deep ones, and all water, on arches.
+    function* raPaint(B, R, F, sites) {
+      if (!R.ways || !raLines(R).length) return; const { px, x0, y0, PW, PH, put, box, rgb, cover } = B, { noise } = R, x1 = x0 + PW * px, y1 = y0 + PH * px, fine = 1 - rlSmooth(0.07, 0.12, px), line = rlSmooth(0.14, 0.2, px), mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+      const DARK = [74, 68, 70], STONE = [216, 204, 178], tint = (k, C, a) => { if (cover[k] > 0.5) for (let c = 0; c < 3; c++) rgb[k * 3 + c] += (C[c] - rgb[k * 3 + c]) * a; else put(k, C, a, B.up[k]); };
+      const rail = (d, s, C) => { // one track, `d` off its middle: the colour there, or the ground's own
+        d = Math.abs(d); if (fine > 0 && d < 0.23) { const steel = Math.abs(d - 0.135) < Math.max(0.024, 0.5 * px); C = mix(C, steel ? [92, 94, 102] : (s / 0.3 % 1 + 1) % 1 < 0.5 ? [120, 98, 82] : C, fine); }
+        return fine < 1 && d < 0.16 ? mix(C, [108, 98, 96], 1 - fine) : C;
+      };
+      const halts = raHalts(R), all = [...raTrack(R), ...raSidings(R)];
+      // goods yards lie under the tracks
+      for (const h of halts) { const S = sites[h.j], Y = h.yard; if (!Y || !S || !S.town || !(S.works || S.port) || Y.x + 11 < x0 || Y.x - 11 > x1 || Y.y + 11 < y0 || Y.y - 11 > y1) continue; yield;
+        raOver(B, h.segs, Y.x - 10, Y.y - 10, Y.x + 10, Y.y + 10, 5.3, (k, x, y, d, s) => { const u = s * Y.way, v = d * Y.side; if (u < 5.6 || u > 18 || v < -0.2 || v > 5.2) return;
+          const rag = 0.35 * noise(x * 0.9, y * 0.9); if (v + rag > 5 || u + rag > 17.7 || v > 0.6 + 5.2 * rlSmooth(5.6, 9, u)) return;
+          let C = [168, 154, 132].map(q => q + 7 * noise(x * 2.4, y * 2.4)), up = 0, c = 0.86;
+          for (let n = 0; n < 3; n++) { const mid = 0.33 + (1.15 + 0.68 * n) * rlSmooth(5.6, 8.6 + 0.9 * n, u), w = v - mid, on = Math.floor(u / 1.2), g = u - on * 1.2; if (Math.abs(w) > 0.34 || u > 16.9) continue;
+            C = rail(w, s, C); if (u > 16.7) C = DARK; const q = rlHash(on + 40 * n, h.j, 134); if (u > 9.8 + 0.9 * n && q < 0.62 && Math.abs(w) < 0.21 && g > 0.08 && g < 1.12 && px < 0.3) { C = [[136, 84, 70], [112, 104, 98], [186, 158, 112], [92, 112, 116]][q * 6.4 | 0]; if (Math.abs(w) < 0.12 && q > 0.2) C = C.map(v => v * 0.8); up = 0.5; c = 1; } }
+          for (const [a, b, r] of [[8.7, 12.1, 0], [13, 16.4, 1]]) if (u > a && u < b && v > 3.35 && v < 4.7) { C = Math.abs(v - 4.02) < 0.07 ? [214, 176, 142] : r ? [150, 104, 88] : [134, 142, 152]; up = 1.35 - 0.75 * Math.abs(v - 4.02); c = 1; }
+          put(k, C, c, up); });
+      }
+      for (const t of all.reverse()) { const bed = t.single ? 0.42 : RA_BED, mid = t.single ? 0 : 0.33; yield;
+        for (let j = Math.floor(y0 / 8); j <= y1 / 8; j++) for (let i = Math.floor(x0 / 8); i <= x1 / 8; i++) { const segs = t.bins.get(j * 4096 + i); if (!segs) continue;
+          raOver(B, segs, i * 8, j * 8, i * 8 + 8, j * 8 + 8, segs.reduce((m, [a]) => Math.max(m, a.wide), 3.2 * px), (k, x, y, v, s, z, p) => {
+            if (s <= 0 && t.live[0] || s >= t.long && t.live[1]) return; // no buffers where the track goes on
+            const d = Math.abs(v); if (d > p.wide + 1.5 && d > 3.2 * px) return; const D = Math.max(-3, Math.min(4, (z - rlAt(R, R.h, x, y)) / RA_UP)), span = p.span && s > p.span[0] && s < p.span[1] && p.span, road = p.road && Math.abs(s - p.road[0]) < p.road[1];
+            const high = span ? Math.max(D, 0.95) : 0;
+            if (span) { const n = Math.max(1, Math.round((span[1] - span[0]) / 1.7)), f = (s - span[0]) / (span[1] - span[0]) * n, pier = Math.abs(f - Math.round(f)) * (span[1] - span[0]) / n; // arches, on piers that breast the stream
+              if (d > bed && d < bed + 0.17) return put(k, STONE, 1, high + 0.25);
+              if (d > bed) { if (pier < 0.3 && d < bed + 0.6 - pier) put(k, [194, 182, 156], 1, 0.6 * high); return; } }
+            const up = span ? high : Math.abs(D) < 0.12 ? 0 : D - 0.12 * Math.sign(D), rim = Math.max(bed, 2.6 * px * line) - d, edge = span || rim > 0.05 + 0.5 * px || rim < -0.05 - 0.5 * px ? rim : rim + 0.05 * noise(x * 3, y * 3);
+            if (edge > -0.5 * px) { const g = fine && 9 * fine * noise(x * 7, y * 7); let C = [178 + 36 * line + g, 168 + 36 * line + g, 150 + 30 * line + g];
+              if (road) C = [198, 178, 142]; C = rail(d - mid, road ? 0.2 : s, C); if (line) { const gap = Math.max(1.4, 7.5 * px); C = mix(C, d < Math.max(0.34, 0.95 * px) || (s % gap) / px < 1.4 ? DARK : C, line); } put(k, C, Math.min(1, edge / px + 0.5), up); }
+            else if (!road && !span && Math.abs(D) > 0.25) { // grass grows on the banks; they round off where the arches begin
+              const g = 0.25 * noise(x * 0.8, y * 0.8), end = p.span ? rlSmooth(0, 3.2, Math.max(p.span[0] - s, s - p.span[1]) + 0.4 - 0.25 * (d - bed)) : 1, b = Math.abs(D) * end - (d - bed + g) / 0.95;
+              if (b > 0.03) put(k, D > 0 ? [168, 172, 128] : [186, 174, 138], Math.min(0.42, 0.7 * b), D > 0 ? b : -b); }
+            const T = p.train; if (T && px < 0.3) { const u = (T.at - s) * T.way, w = v * T.way - 0.33, car = Math.floor((u - 2.35) / 1.95), g = u - 2.35 - car * 1.95, q = Math.abs(w); if (u < 0 || q > 0.2 || car >= T.cars) return; // an engine, its tender, and the carriages behind
+              const h = Math.max(0, up); if (u < 1.55) { if (u < 0.12 ? q < 0.12 : q < (u > 1.05 ? 0.2 : 0.15)) put(k, u > 1.05 ? [150, 78, 66] : Math.abs(u - 0.3) < 0.09 && q < 0.09 ? [44, 40, 44] : Math.abs(u - 0.72) < 0.1 && q < 0.1 ? [206, 168, 88] : [70, 84, 84], 1, h + (u > 1.05 ? 0.85 : 0.8 - q)); }
+              else if (u > 1.62 && u < 2.28) put(k, q < 0.13 ? [58, 52, 54] : [150, 78, 66], 1, h + 0.55);
+              else if (car >= 0 && g > 0.05 && g < 1.88) put(k, q > 0.15 ? [128, 66, 58] : q < 0.05 ? [240, 230, 206] : [222, 208, 180], 1, h + 0.85 - q); }
+          }); }
+        for (const T of t.trains) if (px < 0.3 && T.x + 9 > x0 && T.x - 9 < x1 && T.y + 9 > y0 && T.y - 9 < y1) { // steam, blown back and down the wind
+          const l = Math.hypot(T.ux, T.uy), ux = T.ux / l * T.way, uy = T.uy / l * T.way, X = T.x - 0.3 * ux - 0.33 * uy, Y = T.y - 0.3 * uy + 0.33 * ux; let wx = 0.6 * R.wind[0] - ux, wy = 0.6 * R.wind[1] - uy; const m = Math.hypot(wx, wy) || 1; wx /= m; wy /= m;
+          box(X, Y, 6, (k, x, y) => { const s = (x - X) * wx + (y - Y) * wy, d = (y - Y) * wx - (x - X) * wy + 0.07 * s * s + 0.15 * s * noise(s * 0.5, T.at), w = 0.17 + 0.17 * s; if (s < 0 || s > 5.5 || Math.abs(d) > 2 * w) return; const a = 0.95 * Math.exp(-d * d / (w * w)) * (1 - s / 5.5) * Math.max(0, Math.min(1, 0.75 + 0.7 * noise(x * 1.5, y * 1.5))); if (a > 0.05) tint(k, [244, 243, 236], a); }); }
+      }
+      // stations: two platforms under a roof of iron and glass, and the house on the town's side
+      for (const h of halts) { const S = sites[h.j], q = h.size; if (!S || !S.town || h.x + 9 < x0 || h.x - 9 > x1 || h.y + 9 < y0 || h.y - 9 > y1) continue; yield;
+        raOver(B, h.segs, h.x - 7.5, h.y - 7.5, h.x + 7.5, h.y + 7.5, 5, (k, x, y, d, s) => { const u = Math.abs(s) / q, v = d * (h.side || 1), w = Math.abs(d); if (u > 5.8) return;
+          if (u < 3 && w < 1.5) { const rib = (Math.abs(s) / 0.55 + 0.11) % 1 < 0.2 && px < 0.2; return put(k, u > 2.86 || w > 1.42 ? [128, 108, 92] : w < 0.13 ? [206, 196, 172] : rib ? [118, 126, 128] : [170, 200, 200], 1, 0.35 + 1.5 * Math.sqrt(1 - (w / 1.56) ** 2)); }
+          if (s <= h.segs[0][0][2] && h.live[0] || s >= h.segs[h.segs.length - 1][1][2] && h.live[1]) return; // another line goes on from here
+          if (u < 5.6 && w > RA_BED && w < 1.4) return put(k, w < RA_BED + 0.1 ? [246, 238, 220] : [220, 206, 178], 1, 0.3);
+          if (!h.side || v < 1.4) return; const a = Math.abs(v - 2.45);
+          if (u < 2.7 && a < (u > 1.95 ? 0.85 : 0.65)) return put(k, u > 1.95 ? a < 0.12 || Math.abs(u - 2.32) < 0.05 ? [150, 190, 180] : [92, 160, 152] : a < 0.06 ? [176, 180, 186] : [134, 142, 152], 1, u > 1.95 ? 1.9 - Math.max(a, 2 * Math.abs(u - 2.32)) : 1.45 - 0.7 * a);
+          if (u < 3 && v < 4.4 - 0.12 * u * u && cover[k] < 0.9) put(k, [232, 220, 194], 0.92); });
+        if (h.side) { const [a, b] = h.segs.find(q => q[1][2] > 0), l = Math.hypot(b[0] - a[0], b[1] - a[1]), X = h.x - (b[1] - a[1]) / l * h.side * 2.5, Y = h.y + (b[0] - a[0]) / l * h.side * 2.5; B.disc(X, Y, 0.62, (k) => put(k, [236, 226, 200], 1, 2)); B.dome(X, Y, 0.42, [206, 168, 88], 2.2); }
+      }
+    }
+    // how far a point is outside the ground kept clear of trees; below 0 is on it
+    function raClear(R, x, y) {
+      if (!R.halts && !raLines(R).length || !R.halts.length) return 9; const c = raCell(R, x, y);
+      if (!R.railNear) { const N = R.railNear = new Uint8Array(R.h.length), mark = (X, Y, r) => { for (let v = -r; v <= r; v += R.cell) for (let u = -r; u <= r; u += R.cell) N[raCell(R, X + u, Y + v)] = 1; }; for (const t of raTrack(R)) t.P.forEach(p => mark(p[0], p[1], 4)); for (const h of R.halts) { mark(h.x, h.y, 8); if (h.yard) mark(h.yard.x, h.yard.y, 10); } }
+      const rows = raSidings(R); if (!R.railNear[c] && !rows.length) return 9;
+      let e = 9; const at = Math.floor(y / 8) * 4096 + Math.floor(x / 8), near = (t, m) => { const q = t.bins.get(at); if (q) e = Math.min(e, Math.abs(raBy(q, x, y)[0]) - m); }; for (const t of rows) near(t, 1.4); if (!R.railNear[c]) return e; // most trees are nowhere near
+      for (const t of raTrack(R)) near(t, 1.9);
+      for (const h of R.halts) if (Math.abs(h.x - x) < 20 && Math.abs(h.y - y) < 20) { const S = R.sites[h.j]; if (S.town) { e = Math.min(e, Math.hypot(h.x - x, h.y - y) - 6); if (h.yard && (S.works || S.port)) e = Math.min(e, Math.hypot(h.yard.x - x, h.yard.y - y) - 7.5); } }
+      return e;
+    }
 
     // ---- Lumen body ---------------------------------------------------------
     // The grid is its own line, never a mark on a road: on the atlas one fine line, ticked where
@@ -14538,9 +14807,9 @@
         seas: plain.seas, lakes: plain.lakes, rivers: plain.rivers, brooks: plain.brooks.map(b => b.pts), streams: [...plain.rivers.map((p, i) => p.map((q, k) => [...q, 0.35 * riverHalf(m.rivers[i].flow, k / (p.length - 1 || 1))])), ...plain.brooks.map(b => b.pts.map((q, k) => [...q, 0.35 * brookHalf(b.area, k / (b.pts.length - 1 || 1))]))], dry: plain.sites.map(s => [s.x, s.y]), roads: m.roadEdges.map(e => routeOf(e.a, e.b)), wind: [Math.cos(m.windDeg * Math.PI / 180), -Math.sin(m.windDeg * Math.PI / 180)] });
       // courses that end in no other are led on to the redrawn shore
       const all = [...plain.rivers, ...plain.brooks.map(b => b.pts)], ends = all.map((l, i) => { const e = l[l.length - 1]; return !e || (i < plain.rivers.length ? m.rivers[i].confluenceInto >= 0 : all.some((o, j) => j < i && o.some(p => Math.hypot(p[0] - e[0], p[1] - e[1]) < 0.6))); }), reach = (l, i) => ends[i] ? l : rlReach(R, l, i < plain.rivers.length);
-      R.streams = R.streams.map(reach); R.ways = waysOf(m);
+      R.streams = R.streams.map(reach); R.ways = waysOf(m); R.sites = plain.sites;
       const c = waterPaths({ ...plain, R, rivers: plain.rivers.map(reach), brooks: plain.brooks.map((b, i) => ({ ...b, pts: reach(b.pts, plain.rivers.length + i) })), roads: new Map(), seas: R.sea.length ? [R.sea.map(rg => ctSmooth(rg, 1, true))] : [], lakes: R.lakes.map(rg => [ctSmooth(rg, 1, true)]) });
-      yield* growFields(R, c.sites);
+      yield* growFields(R, c.sites); tillFields(c, 0, 0, WX, WY); yield* raLay(R);
       c.borders = yield* growBorders(R, c.sites, c.borders); c.cellD = ctRings(c.borders.walks).map(rg => ctCurve(rg, true));
       c.whole = yield* shadeTile(c, { x: 0, y: 0, w: WX, h: WY }, mapMode === "atlas" ? "land" : "grey", RELIEF_W, RELIEF_H);
       return c;

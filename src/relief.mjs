@@ -1167,4 +1167,4 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
     }
 
 // ---- Relief API ------------------------------------------------------------
-export { rlReach, buildRelief, growRelief, growFields, growBorders, shadeRelief, shadeSea, rlContour, rlNoise, rlArea, rlPlant, rlBridges, rlEdge, rlWater, rlRiverworks, rlTimber, rlTrees, growBuilt, rlField, rlTown, rlYards, rlSmooth, rlHash, rlAt, rlBins, rlCore, rlQuarter };
+export { rlReach, buildRelief, growRelief, growFields, growBorders, shadeRelief, shadeSea, rlContour, rlNoise, rlArea, rlPlant, rlBridges, rlEdge, rlWater, rlRiverworks, rlTimber, rlTrees, growBuilt, rlField, rlTown, rlYards, rlSmooth, rlHash, rlAt, rlBins, rlCore, rlQuarter, rlDistance, rlAerie, rlMine };

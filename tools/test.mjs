@@ -13,7 +13,7 @@ import * as d3d from "d3-delaunay";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildRelief, growBorders, growBuilt, growFields, growRelief, rlBridges, rlEdge, shadeRelief, shadeSea } from '../src/relief.mjs';
+import { buildRelief, growBorders, growBuilt, growFields, growRelief, rlBridges, rlEdge, rlReach, shadeRelief, shadeSea } from '../src/relief.mjs';
 import { ctBorders, ctCurve, ctPlacer, ctRings, ctRivers } from '../src/carto.mjs';
 
 const pool = createPool();
@@ -2189,6 +2189,25 @@ console.log("# Territory (v59): the land draws the borders");
   else fail(`borders ignore the crests: only ${Math.round(100 * near / crest)}%`);
   if (specks / N < 12) ok(`the coast is a coast, not static: ${(specks / N).toFixed(1)} specks of island per world (24 before v59)`);
   else fail(`the coast has gone to crumbs: ${(specks / N).toFixed(1)} specks per world`);
+}
+
+console.log("# The sea's edge: sand under low country, rock under high, and rivers that get there");
+{
+  const run = (g) => { let r; do r = g.next(); while (!r.done); return r.value; }, n = 97, v = new Float32Array(n * n); // a straight south coast: plains in the west, mountains in the east
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) v[y * n + x] = x > 48 ? 85 : 16;
+  const R = buildRelief({ seed: 5, WX: 1600, WY: 1000, seaLevel: 10, grid: { nx: 96, ny: 96, v }, seas: [[[[0, 700], [1600, 700], [1600, 1000], [0, 1000]]]], lakes: [], rivers: [], dry: [] }), F = run(growFields(R, [{ x: 300, y: 300, biome: "steppe", rain: 30, warm: 60 }]));
+  const at = (x0, x1, d) => { let t = 0, k = 0; for (let x = x0; x < x1; x += 4) for (let y = 600; y < 900; y += 2) { const i = (y >> 1) * R.W + (x >> 1); if (R.water[i] && Math.abs(F.off[i] * R.cell - d) < 2) { t += F.deep[i]; k++; } } return t / k; };
+  const west = at(200, 600, 30), east = at(1000, 1400, 30), S = [{ x: 300, y: 300, biome: "steppe", rain: 30, warm: 60 }];
+  const shot = (x, h = 200, y = 660) => { const V = { x, y, w: 80, h: h * 0.2 }; return [shadeRelief(R, S, 400, h, false, V), shadeSea(R, S, 400, h, V)]; };
+  const near = (x, px) => { let k = 0, all = 0; const [land] = px; for (let i = 0; i < land.length; i += 4) { const wx = x + (i / 4 % 400) * 0.2, wy = 660 + (i / 1600 | 0) * 0.2, c = (wy >> 1) * R.W + (wx >> 1); if (!R.water[c] && R.toWater[c] <= 1) { all++; k += land[i] > 200 && land[i] - land[i + 2] > 35; } } return k / (all || 1); };
+  const A = [300, 380, 460].map(x => near(x, shot(x))), B = [1100, 1180, 1260].map(x => near(x, shot(x))), mean = (a) => a.reduce((t, q) => t + q, 0) / a.length;
+  const whole = shot(300), parts = [0, 1, 2, 3].map(k => shot(300, 50, 660 + k * 10)); let seam = 0; whole.forEach((w, q) => { const j = parts.flatMap(p => [...p[q]]); w.forEach((c, i) => { seam = Math.max(seam, Math.abs(c - j[i])); }); });
+  if (east > 1.8 * west && mean(A) > 0.25 && mean(B) < 0.05 && seam <= 2) ok(`the coast suits its country: ${Math.round(100 * mean(A))}% of the plain's shore is sand and ${Math.round(100 * mean(B))}% of the mountains', whose water is ${(east / west).toFixed(1)} times as deep; no seams`);
+  else fail(`the coast: depth ${west.toFixed(1)} off the plain and ${east.toFixed(1)} off the mountains, sand ${A.map(q => q.toFixed(2))} and ${B.map(q => q.toFixed(2))}, ${seam} levels at the joins`);
+  const wet = (p) => R.water[(p[1] / R.cell | 0) * R.W + (p[0] / R.cell | 0)], shore = (() => { let y = 600; while (!wet([400, y])) y++; return y; })();
+  const short = [[400, 500, 1], [400, shore - 12, 1]], led = rlReach(R, short), inland = [[400, 300, 1], [400, 400, 1]];
+  if (wet(led[led.length - 1]) && led.length > 2 && led.every(p => p.length === 3) && rlReach(R, inland).length === 2 && short.length === 2) ok("a river that stops short of the redrawn shore is led on into the sea, and one far inland is left alone");
+  else fail(`a river ends on dry land: ${JSON.stringify(led[led.length - 1])}, sea from ${shore}`);
 }
 
 console.log("# Borders as drawn: along the water and the crests, never across each other");

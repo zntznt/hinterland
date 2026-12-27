@@ -415,10 +415,12 @@
     // course as [x, y, half its width] points.
     const RL_BIN = 8;
     function rlBeds(R) {
-      if (R.beds) return R.beds;
-      const beds = R.beds = new Map();
-      for (const line of R.streams || []) for (let i = 1; i < line.length; i++) {
-        const a = line[i - 1], b = line[i], m = 4;
+      return R.beds = R.beds || rlBins(R.streams || [], 4);
+    }
+    function rlBins(lines, m) { // every stretch of these lines, filed under the squares within `m` of it
+      const beds = new Map();
+      for (const line of lines) for (let i = 1; i < line.length; i++) {
+        const a = line[i - 1], b = line[i];
         for (let y = Math.floor((Math.min(a[1], b[1]) - m) / RL_BIN); y <= (Math.max(a[1], b[1]) + m) / RL_BIN; y++) for (let x = Math.floor((Math.min(a[0], b[0]) - m) / RL_BIN); x <= (Math.max(a[0], b[0]) + m) / RL_BIN; x++) { const k = y * 4096 + x; beds.has(k) ? beds.get(k).push([a, b]) : beds.set(k, [[a, b]]); }
       }
       return beds;
@@ -430,6 +432,28 @@
       }
       return e;
     }
+    // The coast is redrawn after the engine laid its rivers, so a course can stop short of the
+    // water: this leads one on over the last of the land, the nearest way, and just into it.
+    function rlReach(R, line) {
+      const out = line.slice(); let [x, y, ...w] = line[line.length - 1], d = rlAt(R, R.toWater, x, y) * R.cell; if (d < 0.5 || d > 40) return out;
+      for (let k = 0; k < 40 && d > 0.2; k++) {
+        const gx = rlAt(R, R.toWater, x + 1, y) - rlAt(R, R.toWater, x - 1, y), gy = rlAt(R, R.toWater, x, y + 1) - rlAt(R, R.toWater, x, y - 1), g = Math.hypot(gx, gy) || 1;
+        x -= 1.5 * gx / g; y -= 1.5 * gy / g; d = rlAt(R, R.toWater, x, y) * R.cell; out.push([x, y, ...w]);
+      }
+      return out;
+    }
+    // How far a point is from the sea's edge, up to 7, and the way from the edge to it. What
+    // the edge is like comes from the land behind (F.steep): sand under low country, and rock
+    // under high. rlBeach is how broad the sand lies at a point.
+    function rlStrand(R, x, y) {
+      R.strand = R.strand || rlBins(R.sea.map(rg => [...rg, rg[0]]), 7);
+      let e = 7, nx = 0, ny = 0; for (const [a, b] of R.strand.get(Math.floor(y / RL_BIN) * 4096 + Math.floor(x / RL_BIN)) || []) {
+        const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))), ex = x - a[0] - t * dx, ey = y - a[1] - t * dy, d = Math.hypot(ex, ey);
+        if (d < e) { e = d; nx = ex / (d || 1); ny = ey / (d || 1); }
+      }
+      return [e, nx, ny];
+    }
+    const rlBeach = (R, F, x, y) => Math.max(0, (1 - 1.6 * rlAt(R, F.steep, x, y)) * (1.5 + 1.5 * R.noise(x * 0.055, y * 0.055 + 33)));
     // the same, asked first of the coarse grid, since most ground is nowhere near water
     const rlBank = (R, F, x, y) => F.bank[(y / R.cell | 0) * R.W + (x / R.cell | 0)] < 7 ? rlEdge(R, x, y) : 9;
     // Where a town carries a street over its water: at the avenues of the old town, and every
@@ -643,6 +667,7 @@
         const q = rlField(F, sites, WX0, noise, x, y); if (q) p = q.wild ? 0.1 + 0.3 * p : q.edge < 1.1 ? 0.05 : 0; // saplings where the plough has gone
         const bank = rlBank(R, F, x, y); // alders and willows follow the water, in dry country most of all
         if (bank < 3.6) p = bank < 0.45 * g ? 0 : Math.max(p, high * rlSmooth(3.6, 1.6, bank) * rlSmooth(-0.35, 0.35, noise(x * 0.06, y * 0.06 + 20)) * 0.8);
+        if (R.toWater[c] < 4 && rlStrand(R, x, y)[0] < rlBeach(R, F, x, y) + 0.4 * g) p = 0;
         const b = rlTown(R, F, sites, x, y); if (b) p = b.kind === "park" ? 0.8 : b.kind === "garden" ? 0.3 : b.kind === "gone" ? 0.12 : 0;
         if (yards.some(([P, r]) => Math.abs(x - P.x) < r && Math.abs(y - P.y) < r && Math.hypot(x - P.x, y - P.y) < r)) p = 0;
         if (rlHash(i, j, 23) >= p) continue;
@@ -685,7 +710,24 @@
       bio.forEach(f => rlBlur(f, cw, ch, 1));
       yield;
       const dry = Uint8Array.from(R.water, v => v ? 0 : 1);
-      const D = rlDistance(dry, W, H).d; for (let i = 0; i < D.length; i++) D[i] = Math.min(D[i], 400);
+      // The sea floor. Shallows run out far from low country and drop away under high; rivers
+      // build banks of silt at their mouths, and beyond the shelf the floor has hills of its own.
+      const off = rlDistance(dry, W, H), low = rlBlur(Float32Array.from(dry), W, H, 14), high = rlBlur(Float32Array.from(R.h, (v, i) => dry[i] ? v : 0), W, H, 14); yield;
+      const steep = new Float32Array(W * H), deep = new Float32Array(W * H), floor = new Float32Array(W * H), lit = new Float32Array(W * H);
+      for (let i = 0; i < steep.length; i++) { const c = dry[i] ? i : off.near[i]; steep[i] = c < 0 ? 0 : Math.min(1, rlSmooth(0.025, 0.11, high[c] / (low[c] || 1)) + rlSmooth(0.5, 0.36, low[c]) * rlSmooth(-0.1, 0.25, noise(c % W * 0.03 + 90, (c / W | 0) * 0.03))); } // sand in the bays, rock on some of the points
+      rlBlur(steep, W, H, 4); yield;
+      const mouths = (R.streams || []).map(l => l[l.length - 1]).filter(p => { const x = p[0] / R.cell | 0, y = p[1] / R.cell | 0; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (R.water[Math.max(0, Math.min(H - 1, y + j)) * W + Math.max(0, Math.min(W - 1, x + i))]) return true; return false; });
+      for (let y = 0; y < H; y++) { if (y % 60 === 0) yield; for (let x = 0; x < W; x++) {
+        const i = y * W + x; if (dry[i]) continue;
+        const wx = (x + 0.5) * R.cell, wy = (y + 0.5) * R.cell, d = Math.min(off.d[i], 400) * R.cell;
+        let z = d / (1.9 - 1.4 * steep[i]) * (1 + 0.4 * noise(wx * 0.009, wy * 0.009)) + Math.min(6, d * 0.3) * noise(wx * 0.035, wy * 0.035);
+        z = Math.max(z - 30 * rlSmooth(0.2, 0.8, noise(wx * 0.011 + 70, wy * 0.011)), Math.min(z, 40)); // banks out at sea, never quite shallows
+        for (const m of mouths) { const q = ((wx - m[0]) ** 2 + (wy - m[1]) ** 2) / (12 + 17 * m[2]) ** 2; if (q < 6) z *= 1 - 0.6 * Math.exp(-q); }
+        deep[i] = z = Math.max(0.5, z); const out = rlSmooth(25, 110, z), rg = 1 - Math.abs(noise(wx * 0.014, wy * 0.014 + 60));
+        floor[i] = -60 * (1 - Math.exp(-z / 60)) + out * (20 * rg * rg + 7 * noise(wx * 0.04, wy * 0.04 + 60) + 3 * noise(wx * 0.1, wy * 0.1 + 60));
+      } }
+      rlBlur(deep, W, H, 1); rlBlur(floor, W, H, 1); yield;
+      for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; if (!dry[i]) lit[i] = Math.max(-1, Math.min(1, 0.55 * (floor[i + 1] - floor[i - 1] + floor[i + W] - floor[i - W]) / R.cell)); }
       yield;
       // farmland: low, gentle, watered ground within a walk of a town, thinning outward
       const farm = new Float32Array(cw * ch), lord = new Int16Array(cw * ch).fill(-1), k = WX0 / cw;
@@ -715,7 +757,7 @@
       const shore = sites.map(S => { // the nearest open water to a town, and the way out onto it
         let b = null, bd = 60; for (let a = 0; a < RL_TAU; a += 0.1) for (let d = 3; d < bd; d += 1) { const x = S.x + d * Math.cos(a), y = S.y + d * Math.sin(a), k = (y / RC | 0) * W + (x / RC | 0); if (x < 0 || y < 0 || x >= WX0 || y >= H * RC) break; if (R.water[k]) { const o = ((y + 10 * Math.sin(a)) / RC | 0) * W + ((x + 10 * Math.cos(a)) / RC | 0); if (R.water[o]) { bd = d; b = { x, y, dx: Math.cos(a), dy: Math.sin(a) }; } break; } }
         return b; });
-      return R.fields = { eff, who, road: Rd.d, bank: Bk.d, shore, farm, lord, lay, wide, gx, gy, cw, ch, bio, off: rlBlur(D, W, H, 1) };
+      return R.fields = { eff, who, road: Rd.d, bank: Bk.d, shore, farm, lord, lay, wide, gx, gy, cw, ch, bio, steep, deep, lit, off: off.d };
     }
 
     // The borders as people would have settled them: each finds the easiest way between its
@@ -836,7 +878,13 @@
         const m = 1 / Math.sqrt(gx * gx + gy * gy + 1);
         const d1 = Math.max(0, (-gx * L1[0] - gy * L1[1] + L1[2]) * m), d2 = Math.max(0, (-gx * L2[0] - gy * L2[1] + L2[2]) * m), d3 = Math.max(0, (-gx * L3[0] - gy * L3[1] + L3[2]) * m);
         // signed light: 0 on flat ground, so a flat cell keeps exactly its own colour
-        let s = 0.66 * d1 + 0.17 * d2 + 0.17 * d3 - flat;
+        let s = 0.66 * d1 + 0.17 * d2 + 0.17 * d3 - flat, sand = 0, crag = 0, brim = 9;
+        const c0 = Math.min(H - 1, wu / R.cell | 0) * W + Math.min(W - 1, wv / R.cell | 0);
+        if (amt > 0 && R.toWater[c0] < 4) { // the sea's edge: a beach, or a cliff with the sun on it or behind it
+          const [se, nx, ny] = rlStrand(R, wv, wu), bw = rlBeach(R, F, wv, wu), st = F.steep[c0]; brim = se;
+          sand = amt * (1 - rlSmooth(bw - 0.25, bw + 0.25, se)); crag = amt * rlSmooth(0.3, 0.6, st) * (1 - rlSmooth(1, 1.7, se + 0.7 * noise(wv * 0.35, wu * 0.35)));
+          s += crag * (0.3 * (nx + ny) + 0.25 * noise(wv * 0.9, wu * 0.9 + 5));
+        }
         s = s * (0.85 + 0.75 * rlSmooth(0.05, 0.5, e)) + Math.max(-0.14, Math.min(0.10, (e - WD[i]) * 1.2));
         const o = i * 4; land[o + 3] = 255;
         if (neutral) { const v = 128 + (s > 0 ? 120 : 150) * s; land[o] = land[o + 1] = land[o + 2] = v; continue; }
@@ -845,13 +893,15 @@
         const mot = 5 * noise(wv * 0.012, wu * 0.012 + 80) + 3 * noise(wv * 0.05, wu * 0.05 + 80);
         let r = BR[i] + (RL_ROCK[0] - BR[i]) * k + mot, gg = BG[i] + (RL_ROCK[1] - BG[i]) * k + mot, b = BB[i] + (RL_ROCK[2] - BB[i]) * k + mot * 0.6;
         if (T) {
-          const k2 = uAt(c), z = T.crown[c], built = U.cover[k2] > 0.9, bank = built || !(F.bank[(wu / R.cell | 0) * W + (wv / R.cell | 0)] < 7) ? 9 : rlEdge(R, wv, wu), q = z || built || bank < 1.6 && bank < 1.1 + 0.5 * noise(wv * 0.12, wu * 0.12) ? null : rlField(F, sites, WX0, noise, wv, wu);
+          const k2 = uAt(c), z = T.crown[c], built = U.cover[k2] > 0.9, bank = built || !(F.bank[(wu / R.cell | 0) * W + (wv / R.cell | 0)] < 7) ? 9 : rlEdge(R, wv, wu), q = z || built || sand > 0.3 || crag > 0.3 || bank < 1.6 && bank < 1.1 + 0.5 * noise(wv * 0.12, wu * 0.12) ? null : rlField(F, sites, WX0, noise, wv, wu);
           if (bank < 3) { const a = 0.5 * amt * rlSmooth(3, 0.6, bank) * (1 - rlSmooth(0.4, 0.6, e)); r += (142 - r) * a; gg += (170 - gg) * a; b += (112 - b) * a; } // water meadow
           if (q) {
             const C = q.wild ? RL_FALLOW : RL_CROP[q.crop * RL_CROP.length | 0], hedge = 1 - rlSmooth(0.5 * px, 1.5 * px + 0.15, q.edge), a = (q.wild ? 0.4 : 0.46) * amt, w = (q.wild ? 2 : 5) * amt * Math.sin(q.furrow * 1.5708 / Math.max(px, 0.16)) * (1 - hedge);
             r += (C[0] - r) * a + w; gg += (C[1] - gg) * a + w; b += (C[2] - b) * a + w;
             r += (222 - r) * 0.6 * amt * hedge; gg += (212 - gg) * 0.6 * amt * hedge; b += (184 - b) * 0.6 * amt * hedge; // a farm road, not a hedge
           }
+          if (sand) { const w = rlSmooth(0.2, 0.7, brim), g = 4 * noise(wv * 0.5, wu * 0.5); r += (208 + 27 * w + g - r) * sand; gg += (194 + 27 * w + g - gg) * sand; b += (158 + 26 * w + g - b) * sand; }
+          if (crag) { r += (RL_ROCK[0] - r) * crag; gg += (RL_ROCK[1] - gg) * crag; b += (RL_ROCK[2] - b) * crag; }
           if (U.cover[k2]) { const a = U.cover[k2] * amt; r += (U.rgb[k2 * 3] - r) * a; gg += (U.rgb[k2 * 3 + 1] - gg) * a; b += (U.rgb[k2 * 3 + 2] - b) * a; }
           if (z) { const a = 0.66 * amt, l = z < 0 ? 12 : 0; r += (112 + l - r) * a; gg += (146 + l - gg) * a; b += (92 + l * 0.6 - b) * a; }
           else if (T.shade[c]) { const a = 0.2 * amt; r += (70 - r) * a; gg += (84 - gg) * a; b += (84 - b) * a; }
@@ -871,17 +921,25 @@
       let sea = keep && keep.water;
       if (!sea) {
         sea = new Uint8ClampedArray(N * 4);
-        const d = rlResize(rlFields(R, sites).off, W, H, OW, OH, [V.x / WX0, V.y / WY0, V.w / WX0, V.h / WY0]);
-        const T = [[214, 233, 238], [190, 219, 230], [166, 204, 220], [146, 189, 209], [130, 175, 199]]; // shelf to deep
+        const F = rlFields(R, sites), win = [V.x / WX0, V.y / WY0, V.w / WX0, V.h / WY0], d = rlResize(F.deep, W, H, OW, OH, win), lit = rlResize(F.lit, W, H, OW, OH, win), amt = 1 - rlSmooth(0.6, 0.78, px), chop = 1 - rlSmooth(0.25, 0.6, px), [ax, ay] = R.wind;
+        const T = [[198, 226, 230], [172, 210, 222], [148, 193, 212], [128, 177, 200], [111, 161, 189], [97, 146, 177]]; // shelf to deep
         for (let i = 0; i < N; i++) {
           if (d[i] === 0) { const o = i * 4; sea[o] = T[0][0]; sea[o + 1] = T[0][1]; sea[o + 2] = T[0][2]; continue; } // dry land for cells around: the coast clips it away, and alpha 0 marks it
-          const x = V.x + (i % OW) * px, y = V.y + ((i / OW) | 0) * px;
-          const z = d[i] * R.cell * (1 + 0.30 * noise(x * 0.012, y * 0.012)) + 5 * noise(x * 0.04, y * 0.04);
+          const x = V.x + (i % OW) * px, y = V.y + ((i / OW) | 0) * px, z = d[i] + 1.5 * noise(x * 0.09, y * 0.09);
           // stepped tints with softened risers: the printed bathymetry convention
-          let q = rlSmooth(4, 13, z) + rlSmooth(27, 33, z) + rlSmooth(62, 70, z) + rlSmooth(118, 130, z);
-          q = Math.max(0, Math.min(3.999, q)); const a = q | 0, f = q - a, v = 2 * noise(x * 0.02, y * 0.02 + 6), o = i * 4;
-          for (let c = 0; c < 3; c++) sea[o + c] = T[a][c] + (T[a + 1][c] - T[a][c]) * f + v;
-          sea[o + 3] = 255;
+          let q = rlSmooth(5, 13, z) + rlSmooth(24, 32, z) + rlSmooth(52, 62, z) + rlSmooth(92, 105, z) + rlSmooth(150, 170, z);
+          q = Math.max(0, Math.min(4.999, q)); const a = q | 0, f = q - a, o = i * 4, v = 2 * noise(x * 0.02, y * 0.02 + 6) + 13 * lit[i] + (chop && 3.5 * chop * noise((x * ax + y * ay) * 0.55, (y * ax - x * ay) * 0.16)); // the light on the floor, and the wind on the water
+          let r = T[a][0] + (T[a + 1][0] - T[a][0]) * f + v, g = T[a][1] + (T[a + 1][1] - T[a][1]) * f + v, b = T[a][2] + (T[a + 1][2] - T[a][2]) * f + v;
+          if (amt && z < 9) { // the edge: sand under clear water, rocks off a cliff, and the surf on both
+            const [e] = rlStrand(R, x, y); if (e < 7) {
+              const st = rlAt(R, F.steep, x, y), clear = 0.75 * amt * (1 - rlSmooth(0.35, 0.7, st)) * Math.exp(-e / 2.4), n = noise(x * 0.75, y * 0.75), reef = amt * rlSmooth(0.35, 0.65, st) * (1 - rlSmooth(1.2, 3, e));
+              r += (214 - r) * clear; g += (226 - g) * clear; b += (200 - b) * clear;
+              const at = 2.1 + 0.8 * noise(x * 0.07, y * 0.07 + 12), foam = amt * Math.max(1 - rlSmooth(0.2, 0.6 + 0.35 * n, e), 0.8 * (1 - rlSmooth(0.12, 0.3 + px, Math.abs(e - at))) * rlSmooth(-0.1, 0.35, noise(x * 0.11, y * 0.11 + 30)), reef * rlSmooth(0.22, 0.4, n));
+              r += (248 - r) * foam; g += (251 - g) * foam; b += (249 - b) * foam;
+              const rock = reef * rlSmooth(0.42, 0.5, n); r += (126 - r) * rock; g += (118 - g) * rock; b += (110 - b) * rock;
+            }
+          }
+          sea[o] = r; sea[o + 1] = g; sea[o + 2] = b; sea[o + 3] = 255;
         }
         if (keep) keep.water = sea;
       }
@@ -894,4 +952,4 @@
     }
 
 // ---- Relief API ------------------------------------------------------------
-export { buildRelief, growRelief, growFields, growBorders, shadeRelief, shadeSea, rlContour, rlNoise, rlArea, rlPlant, rlBridges, rlEdge, growBuilt };
+export { rlReach, buildRelief, growRelief, growFields, growBorders, shadeRelief, shadeSea, rlContour, rlNoise, rlArea, rlPlant, rlBridges, rlEdge, growBuilt };

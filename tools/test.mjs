@@ -2239,7 +2239,7 @@ console.log("# The sea's edge: sand under low country, rock under high, and rive
   else fail(`the coast: depth ${west.toFixed(1)} off the plain and ${east.toFixed(1)} off the mountains, sand ${A.map(q => q.toFixed(2))} and ${B.map(q => q.toFixed(2))}, ${seam} levels at the joins`);
   const wet = (p) => R.water[(p[1] / R.cell | 0) * R.W + (p[0] / R.cell | 0)], shore = (() => { let y = 600; while (!wet([400, y])) y++; return y; })();
   const short = [[400, 500, 1], [400, shore - 12, 1]], led = rlReach(R, short), inland = [[400, 300, 1], [400, 400, 1]];
-  if (wet(led[led.length - 1]) && led.length > 2 && led.every(p => p.length === 3) && rlReach(R, inland).length === 2 && short.length === 2) ok("a river that stops short of the redrawn shore is led on into the sea, and one far inland is left alone");
+  if (wet(led[led.length - 1]) && led.length > 2 && led.every(p => p.length === 3) && rlReach(R, inland).length === 2 && short.length === 2 && led.slice(2).every(([x, y]) => R.busy[(y / R.cell | 0) * R.W + (x / R.cell | 0)] === 1)) ok("a river that stops short of the redrawn shore is led on into the sea, and one far inland is left alone");
   else fail(`a river ends on dry land: ${JSON.stringify(led[led.length - 1])}, sea from ${shore}`);
 }
 

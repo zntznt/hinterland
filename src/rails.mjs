@@ -2,7 +2,7 @@
 // The model has none: they are drawn along its busiest roads (`ways`, see roads.mjs) and
 // feed nothing back to it or to the exports.
 
-import { ctD, ctFade, ctSmooth } from './carto.mjs';
+import { ctD, ctSmooth } from './carto.mjs';
 import { rlAt, rlBins, rlDistance, rlEdge, rlHash, rlPlant, rlAerie, rlMine, rlSmooth, rlTown, rlYards } from './relief.mjs';
 import { rdJoin, rdNet } from './roads.mjs';
 
@@ -209,10 +209,11 @@ import { rdJoin, rdNet } from './roads.mjs';
     }
 
     // On the page: a dark thread with ticks across it, `d` its path, and a paper bar across it at each of
-    // `stops`, [x, y, and the way the line runs]. Close up it is painted.
+    // `stops`, [x, y, and the way the line runs]. Close up it is painted, and from u 0.5
+    // the painted station is big enough to do without the bar.
     function raInk(d, stops, u) {
       const line = (d, C, w, more) => `<path d="${d}" fill="none" stroke="${C}" stroke-width="${(w * u).toFixed(2)}" stroke-linejoin="round"${more || ""}/>`, bars = (r) => stops.map(([x, y, a]) => `M${(x - r * u * Math.sin(a)).toFixed(2)},${(y + r * u * Math.cos(a)).toFixed(2)}L${(x + r * u * Math.sin(a)).toFixed(2)},${(y - r * u * Math.cos(a)).toFixed(2)}`).join("");
-      return line(d, "#f8f1df", 4, ' opacity="0.8"') + line(d, RA_INK, 1.4, ' class="rail"') + line(d, RA_INK, 4.8, ` stroke-dasharray="${(0.9 * u).toFixed(2)} ${(4.6 * u).toFixed(2)}"`) + (stops.length ? `<g opacity="${ctFade(u).toFixed(2)}">` + line(bars(5.4), RA_INK, 5.4, ' class="station"') + line(bars(4.2), "#f8f1df", 3) + "</g>" : "");
+      return line(d, "#f8f1df", 4, ' opacity="0.8"') + line(d, RA_INK, 1.4, ' class="rail"') + line(d, RA_INK, 4.8, ` stroke-dasharray="${(0.9 * u).toFixed(2)} ${(4.6 * u).toFixed(2)}"`) + (stops.length ? `<g opacity="${Math.max(0, Math.min(1, 5 * u - 2.5)).toFixed(2)}">` + line(bars(5.4), RA_INK, 5.4, ' class="station"') + line(bars(4.2), "#f8f1df", 3) + "</g>" : "");
     }
     // drawn whole, or close up only where the painting does not reach yet
     function raDraw(R, o) {

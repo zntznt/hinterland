@@ -8,13 +8,13 @@ import { rlAt, rlBins, rlCore, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYard
 
     // ---- Roads body ---------------------------------------------------------
     // the roads as lines on the map. `o` = { u: world units per pixel, atlas, inTown: close enough for streets }
-    const rdInk = (o) => o.atlas ? "#b14a36" : "#5f6a70";
+    const rdInk = (o) => o.atlas ? rdTint([177, 74, 54], ctFade(o.u)) : "#5f6a70", rdTint = (C, f) => "#" + C.map((v, i) => Math.round([122, 86, 54][i] * (1 - f) + v * f).toString(16).padStart(2, "0")).join(""); // near the end of its fade the red is a warm brown, for on a pale road red is pink
     function rdDraw(ways, o) {
       const { u, atlas, inTown } = o, f = atlas ? ctFade(u) : 1, cased = [], drawn = [];
       ways.forEach(e => {
         const d = ctD(e.pts), bed = 1.5 * RD_HALF[RD_CLS.indexOf(e.cls)], w = bed + (((atlas ? 0.75 : 0.5) + (e.traffic || 0) * (atlas ? 0.022 : 0.012)) * u - bed) * f; // as the ink goes, it settles between the kerbs of the painted road
         const dash = e.cls === "track" ? ` stroke-dasharray="${(1.5 * u).toFixed(1)} ${(3 * u).toFixed(1)}"` : e.cls === "road" ? ` stroke-dasharray="${(7 * u).toFixed(1)} ${(1.8 * u).toFixed(1)}"` : "";
-        if (atlas && e.cls === "highway") cased.push(`<path d="${d}" fill="none" stroke="#fff" stroke-width="${(w + 1.5 * u).toFixed(2)}" opacity="0.7"/>`);
+        if (atlas && e.cls === "highway") cased.push(`<path d="${d}" fill="none" stroke="${rdTint([255, 255, 255], f)}" stroke-width="${(w + 1.5 * u).toFixed(2)}" opacity="0.7"/>`);
         drawn.push(`<path class="road" d="${d}" fill="none" stroke="${rdInk(o)}" stroke-width="${w.toFixed(2)}" opacity="${atlas ? 0.9 : 0.55}" stroke-linejoin="round" stroke-linecap="${e.cls === "track" ? "butt" : "round"}"${dash}/>`);
       });
       return (inTown ? '<g clip-path="url(#wetClip)">' : "<g>") + '<g id="inkRoads">' + cased.join("") + drawn.join("") + "</g></g>"; // close up they are painted, and drawn only where that picture does not reach yet

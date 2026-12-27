@@ -18,6 +18,11 @@ import {
   parseHash,
 } from './engine/engine.mjs';
 import { growRelief, growFields, growBorders, shadeRelief, shadeSea, rlContour, rlArea, rlPlant, rlBridges, rlReach, growBuilt } from './relief.mjs';
+import { rdDraw } from './roads.mjs';
+import { raLines, raDraw } from './rails.mjs';
+import { luDraw } from './lumen.mjs';
+import { ciDraw } from './cities.mjs';
+import { kyBorders, kySkylane, kyLegend } from './key.mjs';
 import { ctCurve, ctD, ctSmooth, ctBorders, ctRings, ctRivers, ctJoin, ctPlacer, ctSymbol } from './carto.mjs';
 
 const d3 = globalThis.d3;
@@ -366,7 +371,7 @@ const d3 = globalThis.d3;
         seas: plain.seas, lakes: plain.lakes, rivers: plain.rivers, brooks: plain.brooks.map(b => b.pts), streams: [...plain.rivers.map((p, i) => p.map((q, k) => [...q, 0.35 * riverHalf(m.rivers[i].flow, k / (p.length - 1 || 1))])), ...plain.brooks.map(b => b.pts.map((q, k) => [...q, 0.35 * brookHalf(b.area, k / (b.pts.length - 1 || 1))]))], dry: plain.sites.map(s => [s.x, s.y]), roads: m.roadEdges.map(e => routeOf(e.a, e.b)), wind: [Math.cos(m.windDeg * Math.PI / 180), -Math.sin(m.windDeg * Math.PI / 180)] });
       // courses that end in no other are led on to the redrawn shore
       const all = [...plain.rivers, ...plain.brooks.map(b => b.pts)], ends = all.map((l, i) => { const e = l[l.length - 1]; return !e || (i < plain.rivers.length ? m.rivers[i].confluenceInto >= 0 : all.some((o, j) => j !== i && o.some(p => Math.hypot(p[0] - e[0], p[1] - e[1]) < 0.6))); }), reach = (l, i) => ends[i] ? l : rlReach(R, l);
-      R.streams = R.streams.map(reach);
+      R.streams = R.streams.map(reach); R.ways = waysOf(m);
       const c = waterPaths({ ...plain, R, rivers: plain.rivers.map(reach), brooks: plain.brooks.map((b, i) => ({ ...b, pts: reach(b.pts, plain.rivers.length + i) })), roads: new Map(), seas: R.sea.length ? [R.sea.map(rg => ctSmooth(rg, 1, true))] : [], lakes: R.lakes.map(rg => [ctSmooth(rg, 1, true)]) });
       yield* growFields(R, c.sites);
       c.borders = yield* growBorders(R, c.sites, c.borders); c.cellD = ctRings(c.borders.walks).map(rg => ctCurve(rg, true));
@@ -400,6 +405,8 @@ const d3 = globalThis.d3;
       if (!p) cart.roads.set(k, p = ctSmooth(model.ways.get(k).map(flip), 2, false));
       return p;
     }
+    // every road as it is drawn, for whoever draws or keeps clear of it
+    const waysOf = (m) => cart.ways = cart.ways || m.roadEdges.map(e => ({ a: e.a, b: e.b, cls: e.cls, traffic: e.traffic, pts: routeOf(e.a, e.b) }));
     // where the pylons of a wire stand: at each bend, and every `span` or so between
     const pylons = (p, span) => p.flatMap((a, i) => {
       const b = p[i + 1]; if (!b) return [a];
@@ -487,12 +494,6 @@ const d3 = globalThis.d3;
         return s.x > x - m && s.x < x + w + m && s.y > y - m && s.y < y + h + m ? [s.till, Math.max(s.till, s.was), s.town, Math.max(s.town, s.stood), s.peak, +s.works, +s.mine].join("/")
           : s.aerie && s.town ? "sky" : ""; // and a far landing ground still sends ships over
       }).join();
-    }
-    // From afar a city is its outline: where it reaches this year.
-    function cityShapes(C) {
-      const key = tillFields(C, 0, 0, WX, WY); if (C.shapes && C.shapes.key === key) return C.shapes;
-      const F = C.R.fields, { W, H, cell } = C.R, f = Float32Array.from(F.eff, (v, c) => F.who[c] < 0 || C.R.water[c] ? -1 : Math.max(-1, Math.min(1, C.sites[F.who[c]].town - v)));
-      return C.shapes = { key, d: rlContour(f, W, H, cell, 0).filter(rg => Math.abs(rlArea(rg)) > 24).map(rg => ctD(ctSmooth(rg, 1, true), true)).join("") };
     }
     let _sharpen = 0;
     function sharpen(cv, kind, atlas, fillOf) {
@@ -663,8 +664,7 @@ const d3 = globalThis.d3;
           parts.push(`<clipPath id="bl-${bloc}">${ids.map(i => `<path d="${cart.cellD[i]}"/>`).join("")}</clipPath>`);
           parts.push(`<path class="ribbon" clip-path="url(#bl-${bloc})" d="${es.map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="${BLOC_COLORS[bloc]}" stroke-width="${(17 * u).toFixed(1)}" opacity="0.42" stroke-linejoin="round" stroke-linecap="round"/>`);
         }
-        parts.push(`<path d="${inner.filter(e => !rival.includes(e)).map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="#54483f" stroke-width="${(0.8 * u).toFixed(2)}" stroke-dasharray="${(4 * u).toFixed(1)} ${(2.4 * u).toFixed(1)}" opacity="0.5"/>`);
-        parts.push(`<path d="${rival.map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="#54483f" stroke-width="${(1.1 * u).toFixed(2)}" opacity="0.75" stroke-linejoin="round"/>`);
+        parts.push(kyBorders(inner.filter(e => !rival.includes(e)).map(e => ctCurve([e.pts])).join(""), rival.map(e => ctCurve([e.pts])).join(""), u));
       } else {
         parts.push(`<path d="${inner.map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="#fff" stroke-width="${(1.5 * u).toFixed(2)}" opacity="0.85" stroke-linejoin="round"/>`);
         if (lensId !== "bloc") parts.push(`<path d="${rival.map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="#2c3a42" stroke-width="${(0.9 * u).toFixed(2)}" opacity="0.6" stroke-dasharray="${(6 * u).toFixed(1)} ${(2.5 * u).toFixed(1)}"/>`);
@@ -688,36 +688,17 @@ const d3 = globalThis.d3;
         parts.push(`<path transform="translate(0.35,0.35)" d="${deck(-0.6)}" fill="none" stroke="#2f4f66" stroke-width="0.9" opacity="0.45"/><path class="span" d="${deck(0)}" fill="none" stroke="#94805f" stroke-width="0.95"/><path d="${deck(0.05)}" fill="none" stroke="#e6d8b6" stroke-width="0.6"/>`);
       }
 
-      // ---- lines people made: roads by flow, the grid as a lit one ----
-      const roadInk = inTown ? "#f3e8cc" : atlas ? "#b14a36" : "#5f6a70";
-      const cased = [], drawn = [];
-      model.roadEdges.forEach(e => {
-        const d = ctD(routeOf(e.a, e.b)), w = ((atlas ? 0.75 : 0.5) + (e.traffic || 0) * (atlas ? 0.022 : 0.012)) * u;
-        const dash = e.cls === "track" ? ` stroke-dasharray="${(1.5 * u).toFixed(1)} ${(3 * u).toFixed(1)}"` : e.cls === "road" ? ` stroke-dasharray="${(7 * u).toFixed(1)} ${(1.8 * u).toFixed(1)}"` : "";
-        if (inTown) cased.push(`<path d="${d}" fill="none" stroke="#8a7050" stroke-width="${(w * 1.5 + 1.6 * u).toFixed(2)}" opacity="0.85"${e.cls === "track" ? dash : ""}/>`);
-        else if (atlas && e.cls === "highway") cased.push(`<path d="${d}" fill="none" stroke="#fff" stroke-width="${(w + 2 * u).toFixed(2)}" opacity="0.7"/>`);
-        drawn.push(`<path class="road" d="${d}" fill="none" stroke="${roadInk}" stroke-width="${(inTown ? 1.5 * w : w).toFixed(2)}" opacity="${atlas ? 0.9 : 0.55}" stroke-linejoin="round" stroke-linecap="${e.cls === "track" ? "butt" : "round"}"${dash}/>`);
-      });
-      // the lumen grid is its own line, never a mark on a road: a dark pipe with the light
-      // in it, strung from pylon to pylon wherever the engine ran it
-      const wires = [], posts = [], line = (d, C, w) => `<path d="${d}" fill="none" stroke="${C}" stroke-width="${w.toFixed(2)}" stroke-linejoin="round" stroke-linecap="round"/>`;
-      const wire = (d, w) => wires.push(line(d, "#0e4f4b", (inTown ? 2.2 : 1.7) * w).replace("<path", '<path class="conduit"') + line(d, "#7ff0e0", (inTown ? 1 : 0.7) * w));
-      cart.wires = [];
-      if (atlas || view === "services" || view === "gap") model.conduitEdges.slice(0, live.edgeCount).forEach((e, i) => {
-        const pts = cart.wires[i] = pylons(model.wire(e.a, e.b).map(flip), 17), w = (e.cls === "trunk" ? 1.3 : 1) * u;
-        wire(ctD(pts), w); if (inTown) posts.push(pts.slice(1, -1).map(([x, y]) => `M${X(x)},${X(y)}h0`).join(""));
-      });
-      if (atlas && !inTown && cart.R && cart.R.fields) {
-        parts.push(`<path class="cities" d="${cityShapes(cart).d}" fill="#d8b98e" fill-opacity="0.92" fill-rule="evenodd" stroke="#7a573a" stroke-width="${(0.8 * u).toFixed(2)}" stroke-linejoin="round"/>`);
-      }
-      if (inTown && live.edgeCount) cart.sites.forEach(S => { const P = S.works && S.town && rlPlant(cart.R, S); if (P) wire(ctD([[P.x, P.y], [S.x, S.y]]), 1.3 * u); }); // where the lumen comes from
-      const post = posts.join("");
-      parts.push(cased.join(""), drawn.join(""), wires.join(""), post && line(post, "#0e4f4b", 5 * u) + line(post, "#d6fff8", 2.2 * u));
+      // ---- lines people made: roads by flow, the railways, the grid as a lit one ----
+      const ink = { u, atlas, inTown }, ways = waysOf(model);
+      cart.wires = !(atlas || view === "services" || view === "gap") ? [] : model.conduitEdges.slice(0, live.edgeCount).map(e => ({ a: e.a, b: e.b, cls: e.cls, pts: pylons(model.wire(e.a, e.b).map(flip), 17) }));
+      if (atlas && !inTown && cart.R && cart.R.fields) parts.push(ciDraw(cart, tillFields(cart, 0, 0, WX, WY), ink));
+      const spurs = !(inTown && live.edgeCount) ? [] : cart.sites.flatMap(S => { const P = S.works && S.town && rlPlant(cart.R, S); return P ? [[[P.x, P.y], [S.x, S.y]]] : []; }); // where the lumen comes from
+      parts.push(rdDraw(ways, ink), atlas && cart.R ? raDraw(cart.R, ink) : "", luDraw(cart.wires, spurs, ink));
       const arc = (p, q, k) => `M${X(p[0])},${X(p[1])}Q${X((p[0] + q[0]) / 2 + (q[1] - p[1]) * k)},${X((p[1] + q[1]) / 2 - (q[0] - p[0]) * k)} ${X(q[0])},${X(q[1])}`;
       if (atlas || view === "sky") { // S1: the skyway, a flight line over every wall
         const sp = model.regions.filter(r => r.isSkyport === 1);
         for (let i = 0; i < sp.length; i++) for (let j = i + 1; j < sp.length; j++)
-          parts.push(`<path class="skylane" d="${arc(at(sp[i]), at(sp[j]), 0.12)}" fill="none" stroke="#6a4a9a" stroke-width="${(1 * u).toFixed(2)}" stroke-dasharray="${(5 * u).toFixed(1)} ${(3.5 * u).toFixed(1)}" opacity="0.6"/>`);
+          parts.push(kySkylane(arc(at(sp[i]), at(sp[j]), 0.12), u));
       }
       if (view === "injustice" && !atlas) { // A1: the twins, same distance, different fate
         const F2 = getFindings(model);
@@ -908,7 +889,7 @@ const d3 = globalThis.d3;
         return runs.filter(r => r.length > 2).sort((a, b) => b.length - a.length);
       };
       // a river's name keeps off lumen lines and made roads, on its other bank if need be, and stays on screen first of all
-      const dots = (ps) => ps.flatMap(p => pylons(p, 6 * u)).filter(q => !seen || q[0] > seen[0] && q[0] < seen[2] && q[1] > seen[1] && q[1] < seen[3]), strung = dots(cart.wires), made = strung.concat(dots(model.roadEdges.filter(e => e.cls !== "track").map(e => routeOf(e.a, e.b))));
+      const dots = (ps) => ps.flatMap(p => pylons(p, 6 * u)).filter(q => !seen || q[0] > seen[0] && q[0] < seen[2] && q[1] > seen[1] && q[1] < seen[3]), strung = dots(cart.wires.map(e => e.pts)), made = strung.concat(dots(model.roadEdges.filter(e => e.cls !== "track").map(e => routeOf(e.a, e.b))));
       if (poi || atlas) cart.rivers.forEach((pts, i) => { const RV = model.rivers[i]; const runs = ashore(pts), put = (where, shy, o) => runs.some(r => along("n-river", "rvl" + i, RV.kind === "River" ? "the " + RV.name : RV.name + " " + RV.kind, aside(ease(ease(r)), o || 0), 14, 0.6, -5, parts, where, shy)); put(seen, made) || put(seen, made, 21) || put(seen, strung) || put(seen, strung, 21) || put(seen) || put(null); });
       if (poi && model.stillName) {
         const still = model.regions.filter(r => r.stillair === 1);
@@ -924,7 +905,7 @@ const d3 = globalThis.d3;
         const line = k === "ridge" ? (model.ridges.find(r => r.id === id) || { pts: [] }).pts.map(flip)
           : k === "river" ? cart.rivers[model.rivers.findIndex(r => r.id === id)]
           : k === "road" ? routeOf(model.roadEdges[id].a, model.roadEdges[id].b)
-          : k === "conduit" ? cart.wires[id] : null;
+          : k === "conduit" ? (cart.wires[id] || {}).pts : null;
         const m = drawnMarks.find(q => q.kind === k && q.id === id);
         if (line && line.length) parts.push(`<path d="${ctD(line)}" fill="none" stroke="#b14a36" stroke-width="${(5 * u).toFixed(2)}" opacity="0.55" stroke-linecap="round" stroke-linejoin="round"/>`);
         else if (m) parts.push(`<circle cx="${X(m.x)}" cy="${X(m.y)}" r="${(11 * u).toFixed(1)}" fill="none" stroke="#b14a36" stroke-width="${(2 * u).toFixed(2)}"/>`);
@@ -948,8 +929,7 @@ const d3 = globalThis.d3;
         if (atlas) {
           lab.textContent = "Who rules";
           const here = new Set(model.regions.map((_, i) => blocOf(i)));
-          bar.innerHTML = Object.entries(BLOC_COLORS).filter(([k]) => here.has(k)).map(([k, c]) => sw(c, k)).join("") +
-[["road", inTown ? "#8a7050" : roadInk, inTown ? roadInk : "none", 1], ["lumen line", "#0e4f4b", "#7ff0e0", live.edgeCount]].filter(q => q[3]).map(([t, edge, core]) => `<span class="swatch wired"><svg width="30" height="12" viewBox="0 0 30 12" aria-hidden="true"><path d="M1,6H29" stroke="${edge}" stroke-width="${core === "none" ? 1.8 : 4}"/><path d="M1,6H29" stroke="${core}" stroke-width="1.8"/></svg>${t}</span>`).join("");
+          bar.innerHTML = kyLegend(Object.entries(BLOC_COLORS).filter(([k]) => here.has(k)), { lumen: live.edgeCount > 0, rail: !!cart.R && raLines(cart.R).length > 0 }, ink);
         } else if (LENS.cats) {
           lab.textContent = LENS.catLabel;
           bar.innerHTML = Object.entries(LENS.cats).map(([k, c]) => sw(wash(c), k)).join("");
@@ -2360,7 +2340,7 @@ const d3 = globalThis.d3;
       cart.rivers.forEach((pts, i) => tryLine(pts, "river", model.rivers[i].id));
       if (atlas) {
         model.ridges.forEach(R => tryLine(R.pts.map(flip), "ridge", R.id));
-        (cart.wires || []).forEach((pts, i) => tryLine(pts, "conduit", i));
+        (cart.wires || []).forEach((e, i) => tryLine(e.pts, "conduit", i));
         model.roadEdges.forEach((e, i) => tryLine(routeOf(e.a, e.b), "road", i));
       }
       return best;

@@ -12910,6 +12910,8 @@
         }
       }
       yield;
+      const B = { rgb, cover, up, wet, px, x0, y0, PW, PH, box, put, disc, dome, touches }; // for whoever else builds here
+      yield* rdPaint(B, R, F, sites); yield* raPaint(B, R, F, sites); yield* luPaint(B, R, F, sites);
       // a ship of the air: hull, keel line and tail, pointing along (cx, cy)
       const flown = []; // drawn last, with a shadow well clear of it
       const ship = (X, Y, cx, cy, q, high) => flown.push([X, Y, cx, cy, q, high]);
@@ -13020,6 +13022,9 @@
       };
     }
 
+    // how far a point is outside the ground that roads, railways and lumen lines keep clear
+    const rlClear = (R, x, y) => Math.min(rdClear(R, x, y), raClear(R, x, y), luClear(R, x, y));
+
     // Trees, close enough to count: each crown is a small height added to the ground, so
     // the same sun lights it. Placed by world position, so strips and pans agree. Broad
     // crowns are heaps of leaf, conifers are ragged spires; a few of each, worked out once.
@@ -13060,6 +13065,7 @@
         if (bank < 3.6) p = bank < 0.45 * g ? 0 : Math.max(p, high * rlSmooth(3.6, 1.6, bank) * rlSmooth(-0.35, 0.35, noise(x * 0.06, y * 0.06 + 20)) * 0.8);
         if (R.toWater[c] < 4 && rlStrand(R, x, y)[0] < rlBeach(R, F, x, y) + 0.4 * g) p = 0;
         const b = rlTown(R, F, sites, x, y); if (b) p = b.kind === "park" ? 0.8 : b.kind === "garden" ? 0.3 : b.kind === "gone" ? 0.12 : 0;
+        if (rlClear(R, x, y) < 0) p = 0;
         if (yards.some(([P, r]) => Math.abs(x - P.x) < r && Math.abs(y - P.y) < r && Math.hypot(x - P.x, y - P.y) < r)) p = 0;
         if (rlHash(i, j, 23) >= p) continue;
         // sizes run from saplings to the odd giant, smaller at a wood's edge and up at the tree line
@@ -13315,6 +13321,7 @@
             const pile = t.cut && t.edge > 0.9 && t.lip < 2.6 && ((t.u % 6) + 6) % 6 < 4.2 ? amt : 0, w = 14 * Math.sin(t.lip * 11); r += (216 + w - r) * pile; gg += (180 + w - gg) * pile; b += (128 + w - b) * pile;
             r += (214 - r) * 0.6 * amt * ride; gg += (202 - gg) * 0.6 * amt * ride; b += (166 - b) * 0.6 * amt * ride;
           }
+          else if (!z && !built && !sand && !crag && bank > 1.6 && (t = cnGround(R, F, sites, wv, wu, px, c0, e))) { r += t[0] * amt; gg += t[1] * amt; b += t[2] * amt; s += t[3] * amt; }
           if (sand) { const w = rlSmooth(0.2, 0.7, brim), g = 4 * noise(wv * 0.5, wu * 0.5); r += (208 + 27 * w + g - r) * sand; gg += (194 + 27 * w + g - gg) * sand; b += (158 + 26 * w + g - b) * sand; }
           if (crag) { r += (RL_ROCK[0] - r) * crag; gg += (RL_ROCK[1] - gg) * crag; b += (RL_ROCK[2] - b) * crag; }
           if (U.cover[k2]) { const a = U.cover[k2] * amt; r += (U.rgb[k2 * 3] - r) * a; gg += (U.rgb[k2 * 3 + 1] - gg) * a; b += (U.rgb[k2 * 3 + 2] - b) * a; }
@@ -13562,6 +13569,72 @@
       return `<g class="${cls}" transform="translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${scale.toFixed(3)})${rot ? ` rotate(${rot.toFixed(0)})` : ""}" color="${color}" stroke-linecap="round" stroke-linejoin="round">` +
         `<g class="key" stroke="#fff" stroke-width="3.4" opacity="0.8" color="#fff">${body.replace(/stroke="none"/g, "")}</g>` +
         `<g stroke="currentColor" stroke-width="1.2">${body}</g>${extra || ""}</g>`;
+    }
+
+    // ---- Roads body ---------------------------------------------------------
+    // the roads as lines on the map. `o` = { u: world units per pixel, atlas, inTown: close enough for streets }
+    const rdInk = (o) => o.inTown ? "#f3e8cc" : o.atlas ? "#b14a36" : "#5f6a70";
+    function rdDraw(ways, o) {
+      const { u, atlas, inTown } = o, cased = [], drawn = [];
+      ways.forEach(e => {
+        const d = ctD(e.pts), w = ((atlas ? 0.75 : 0.5) + (e.traffic || 0) * (atlas ? 0.022 : 0.012)) * u;
+        const dash = e.cls === "track" ? ` stroke-dasharray="${(1.5 * u).toFixed(1)} ${(3 * u).toFixed(1)}"` : e.cls === "road" ? ` stroke-dasharray="${(7 * u).toFixed(1)} ${(1.8 * u).toFixed(1)}"` : "";
+        if (inTown) cased.push(`<path d="${d}" fill="none" stroke="#8a7050" stroke-width="${(w * 1.5 + 1.6 * u).toFixed(2)}" opacity="0.85"${e.cls === "track" ? dash : ""}/>`);
+        else if (atlas && e.cls === "highway") cased.push(`<path d="${d}" fill="none" stroke="#fff" stroke-width="${(w + 2 * u).toFixed(2)}" opacity="0.7"/>`);
+        drawn.push(`<path class="road" d="${d}" fill="none" stroke="${rdInk(o)}" stroke-width="${(inTown ? 1.5 * w : w).toFixed(2)}" opacity="${atlas ? 0.9 : 0.55}" stroke-linejoin="round" stroke-linecap="${e.cls === "track" ? "butt" : "round"}"${dash}/>`);
+      });
+      return cased.join("") + drawn.join("");
+    }
+    // what stands on and beside the roads close up, painted into growBuilt's picture `B`
+    function* rdPaint(B, R, F, sites) {}
+    // how far a point is outside the ground the roads keep clear of trees; below 0 is on it
+    const rdClear = (R, x, y) => 9;
+
+    // ---- Rails body ---------------------------------------------------------
+    // the lines, worked out once per terrain: [{ a, b, pts }]
+    const raLines = (R) => R.rails = R.rails || [];
+    function raDraw(R, o) { return ""; }
+    function* raPaint(B, R, F, sites) {}
+    const raClear = (R, x, y) => 9;
+
+    // ---- Lumen body ---------------------------------------------------------
+    // the grid is its own line, never a mark on a road: a dark pipe with the light in it,
+    // strung from pylon to pylon. `spurs` are short lines from an aetherworks to its town.
+    function luDraw(wires, spurs, o) {
+      const { u, inTown } = o, line = (d, C, w) => `<path d="${d}" fill="none" stroke="${C}" stroke-width="${w.toFixed(2)}" stroke-linejoin="round" stroke-linecap="round"/>`;
+      const wire = (pts, w) => line(ctD(pts), "#0e4f4b", (inTown ? 2.2 : 1.7) * w).replace("<path", '<path class="conduit"') + line(ctD(pts), "#7ff0e0", (inTown ? 1 : 0.7) * w);
+      const post = inTown ? wires.map(e => e.pts.slice(1, -1).map(([x, y]) => `M${x.toFixed(1)},${y.toFixed(1)}h0`).join("")).join("") : "";
+      return wires.map(e => wire(e.pts, (e.cls === "trunk" ? 1.3 : 1) * u)).join("") + spurs.map(pts => wire(pts, 1.3 * u)).join("") + (post && line(post, "#0e4f4b", 5 * u) + line(post, "#d6fff8", 2.2 * u));
+    }
+    function* luPaint(B, R, F, sites) {}
+    const luClear = (R, x, y) => 9;
+
+    // ---- Country body -------------------------------------------------------
+    // The ground at a point, `px` world units to a pixel: [red, green, blue to add, light to add],
+    // or null. `c0` is its cell in R and the fine fields of F, `e` its height, 0 to 1.
+    const cnGround = (R, F, sites, x, y, px, c0, e) => null;
+
+    // ---- Cities body --------------------------------------------------------
+    // From afar a city is its outline: where it reaches this year. `key` changes with the
+    // towns, and `C` (the cart) keeps the shapes until it does.
+    function ciDraw(C, key, o) {
+      if (!C.shapes || C.shapes.key !== key) {
+        const F = C.R.fields, { W, H, cell } = C.R, f = Float32Array.from(F.eff, (v, c) => F.who[c] < 0 || C.R.water[c] ? -1 : Math.max(-1, Math.min(1, C.sites[F.who[c]].town - v)));
+        C.shapes = { key, d: rlContour(f, W, H, cell, 0).filter(rg => Math.abs(rlArea(rg)) > 24).map(rg => ctD(ctSmooth(rg, 1, true), true)).join("") };
+      }
+      return `<path class="cities" d="${C.shapes.d}" fill="#d8b98e" fill-opacity="0.92" fill-rule="evenodd" stroke="#7a573a" stroke-width="${(0.8 * o.u).toFixed(2)}" stroke-linejoin="round"/>`;
+    }
+
+    // ---- Key body -----------------------------------------------------------
+    // borders inside the atlas: `minor` between regions of one allegiance, `rival` between two
+    const kyBorders = (minor, rival, u) => `<path d="${minor}" fill="none" stroke="#54483f" stroke-width="${(0.8 * u).toFixed(2)}" stroke-dasharray="${(4 * u).toFixed(1)} ${(2.4 * u).toFixed(1)}" opacity="0.5"/>` +
+      `<path d="${rival}" fill="none" stroke="#54483f" stroke-width="${(1.1 * u).toFixed(2)}" opacity="0.75" stroke-linejoin="round"/>`;
+    const kySkylane = (d, u) => `<path class="skylane" d="${d}" fill="none" stroke="#6a4a9a" stroke-width="${(1 * u).toFixed(2)}" stroke-dasharray="${(5 * u).toFixed(1)} ${(3.5 * u).toFixed(1)}" opacity="0.6"/>`;
+    // the atlas legend. `blocs` are [name, colour]; `has` says which lines are on the map; `o` as in roads.mjs
+    function kyLegend(blocs, has, o) {
+      const ink = rdInk(o);
+      return blocs.map(([k, c]) => `<span class="swatch"><i style="background:${c}"></i>${k}</span>`).join("") +
+        [["road", o.inTown ? "#8a7050" : ink, o.inTown ? ink : "none", 1], ["lumen line", "#0e4f4b", "#7ff0e0", has.lumen]].filter(q => q[3]).map(([t, edge, core]) => `<span class="swatch wired"><svg width="30" height="12" viewBox="0 0 30 12" aria-hidden="true"><path d="M1,6H29" stroke="${edge}" stroke-width="${core === "none" ? 1.8 : 4}"/><path d="M1,6H29" stroke="${core}" stroke-width="1.8"/></svg>${t}</span>`).join("");
     }
 
     // ---- Rendering (SVG, responsive) ----------------------------------------
@@ -13908,7 +13981,7 @@
         seas: plain.seas, lakes: plain.lakes, rivers: plain.rivers, brooks: plain.brooks.map(b => b.pts), streams: [...plain.rivers.map((p, i) => p.map((q, k) => [...q, 0.35 * riverHalf(m.rivers[i].flow, k / (p.length - 1 || 1))])), ...plain.brooks.map(b => b.pts.map((q, k) => [...q, 0.35 * brookHalf(b.area, k / (b.pts.length - 1 || 1))]))], dry: plain.sites.map(s => [s.x, s.y]), roads: m.roadEdges.map(e => routeOf(e.a, e.b)), wind: [Math.cos(m.windDeg * Math.PI / 180), -Math.sin(m.windDeg * Math.PI / 180)] });
       // courses that end in no other are led on to the redrawn shore
       const all = [...plain.rivers, ...plain.brooks.map(b => b.pts)], ends = all.map((l, i) => { const e = l[l.length - 1]; return !e || (i < plain.rivers.length ? m.rivers[i].confluenceInto >= 0 : all.some((o, j) => j !== i && o.some(p => Math.hypot(p[0] - e[0], p[1] - e[1]) < 0.6))); }), reach = (l, i) => ends[i] ? l : rlReach(R, l);
-      R.streams = R.streams.map(reach);
+      R.streams = R.streams.map(reach); R.ways = waysOf(m);
       const c = waterPaths({ ...plain, R, rivers: plain.rivers.map(reach), brooks: plain.brooks.map((b, i) => ({ ...b, pts: reach(b.pts, plain.rivers.length + i) })), roads: new Map(), seas: R.sea.length ? [R.sea.map(rg => ctSmooth(rg, 1, true))] : [], lakes: R.lakes.map(rg => [ctSmooth(rg, 1, true)]) });
       yield* growFields(R, c.sites);
       c.borders = yield* growBorders(R, c.sites, c.borders); c.cellD = ctRings(c.borders.walks).map(rg => ctCurve(rg, true));
@@ -13942,6 +14015,8 @@
       if (!p) cart.roads.set(k, p = ctSmooth(model.ways.get(k).map(flip), 2, false));
       return p;
     }
+    // every road as it is drawn, for whoever draws or keeps clear of it
+    const waysOf = (m) => cart.ways = cart.ways || m.roadEdges.map(e => ({ a: e.a, b: e.b, cls: e.cls, traffic: e.traffic, pts: routeOf(e.a, e.b) }));
     // where the pylons of a wire stand: at each bend, and every `span` or so between
     const pylons = (p, span) => p.flatMap((a, i) => {
       const b = p[i + 1]; if (!b) return [a];
@@ -14029,12 +14104,6 @@
         return s.x > x - m && s.x < x + w + m && s.y > y - m && s.y < y + h + m ? [s.till, Math.max(s.till, s.was), s.town, Math.max(s.town, s.stood), s.peak, +s.works, +s.mine].join("/")
           : s.aerie && s.town ? "sky" : ""; // and a far landing ground still sends ships over
       }).join();
-    }
-    // From afar a city is its outline: where it reaches this year.
-    function cityShapes(C) {
-      const key = tillFields(C, 0, 0, WX, WY); if (C.shapes && C.shapes.key === key) return C.shapes;
-      const F = C.R.fields, { W, H, cell } = C.R, f = Float32Array.from(F.eff, (v, c) => F.who[c] < 0 || C.R.water[c] ? -1 : Math.max(-1, Math.min(1, C.sites[F.who[c]].town - v)));
-      return C.shapes = { key, d: rlContour(f, W, H, cell, 0).filter(rg => Math.abs(rlArea(rg)) > 24).map(rg => ctD(ctSmooth(rg, 1, true), true)).join("") };
     }
     let _sharpen = 0;
     function sharpen(cv, kind, atlas, fillOf) {
@@ -14205,8 +14274,7 @@
           parts.push(`<clipPath id="bl-${bloc}">${ids.map(i => `<path d="${cart.cellD[i]}"/>`).join("")}</clipPath>`);
           parts.push(`<path class="ribbon" clip-path="url(#bl-${bloc})" d="${es.map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="${BLOC_COLORS[bloc]}" stroke-width="${(17 * u).toFixed(1)}" opacity="0.42" stroke-linejoin="round" stroke-linecap="round"/>`);
         }
-        parts.push(`<path d="${inner.filter(e => !rival.includes(e)).map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="#54483f" stroke-width="${(0.8 * u).toFixed(2)}" stroke-dasharray="${(4 * u).toFixed(1)} ${(2.4 * u).toFixed(1)}" opacity="0.5"/>`);
-        parts.push(`<path d="${rival.map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="#54483f" stroke-width="${(1.1 * u).toFixed(2)}" opacity="0.75" stroke-linejoin="round"/>`);
+        parts.push(kyBorders(inner.filter(e => !rival.includes(e)).map(e => ctCurve([e.pts])).join(""), rival.map(e => ctCurve([e.pts])).join(""), u));
       } else {
         parts.push(`<path d="${inner.map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="#fff" stroke-width="${(1.5 * u).toFixed(2)}" opacity="0.85" stroke-linejoin="round"/>`);
         if (lensId !== "bloc") parts.push(`<path d="${rival.map(e => ctCurve([e.pts])).join("")}" fill="none" stroke="#2c3a42" stroke-width="${(0.9 * u).toFixed(2)}" opacity="0.6" stroke-dasharray="${(6 * u).toFixed(1)} ${(2.5 * u).toFixed(1)}"/>`);
@@ -14230,36 +14298,17 @@
         parts.push(`<path transform="translate(0.35,0.35)" d="${deck(-0.6)}" fill="none" stroke="#2f4f66" stroke-width="0.9" opacity="0.45"/><path class="span" d="${deck(0)}" fill="none" stroke="#94805f" stroke-width="0.95"/><path d="${deck(0.05)}" fill="none" stroke="#e6d8b6" stroke-width="0.6"/>`);
       }
 
-      // ---- lines people made: roads by flow, the grid as a lit one ----
-      const roadInk = inTown ? "#f3e8cc" : atlas ? "#b14a36" : "#5f6a70";
-      const cased = [], drawn = [];
-      model.roadEdges.forEach(e => {
-        const d = ctD(routeOf(e.a, e.b)), w = ((atlas ? 0.75 : 0.5) + (e.traffic || 0) * (atlas ? 0.022 : 0.012)) * u;
-        const dash = e.cls === "track" ? ` stroke-dasharray="${(1.5 * u).toFixed(1)} ${(3 * u).toFixed(1)}"` : e.cls === "road" ? ` stroke-dasharray="${(7 * u).toFixed(1)} ${(1.8 * u).toFixed(1)}"` : "";
-        if (inTown) cased.push(`<path d="${d}" fill="none" stroke="#8a7050" stroke-width="${(w * 1.5 + 1.6 * u).toFixed(2)}" opacity="0.85"${e.cls === "track" ? dash : ""}/>`);
-        else if (atlas && e.cls === "highway") cased.push(`<path d="${d}" fill="none" stroke="#fff" stroke-width="${(w + 2 * u).toFixed(2)}" opacity="0.7"/>`);
-        drawn.push(`<path class="road" d="${d}" fill="none" stroke="${roadInk}" stroke-width="${(inTown ? 1.5 * w : w).toFixed(2)}" opacity="${atlas ? 0.9 : 0.55}" stroke-linejoin="round" stroke-linecap="${e.cls === "track" ? "butt" : "round"}"${dash}/>`);
-      });
-      // the lumen grid is its own line, never a mark on a road: a dark pipe with the light
-      // in it, strung from pylon to pylon wherever the engine ran it
-      const wires = [], posts = [], line = (d, C, w) => `<path d="${d}" fill="none" stroke="${C}" stroke-width="${w.toFixed(2)}" stroke-linejoin="round" stroke-linecap="round"/>`;
-      const wire = (d, w) => wires.push(line(d, "#0e4f4b", (inTown ? 2.2 : 1.7) * w).replace("<path", '<path class="conduit"') + line(d, "#7ff0e0", (inTown ? 1 : 0.7) * w));
-      cart.wires = [];
-      if (atlas || view === "services" || view === "gap") model.conduitEdges.slice(0, live.edgeCount).forEach((e, i) => {
-        const pts = cart.wires[i] = pylons(model.wire(e.a, e.b).map(flip), 17), w = (e.cls === "trunk" ? 1.3 : 1) * u;
-        wire(ctD(pts), w); if (inTown) posts.push(pts.slice(1, -1).map(([x, y]) => `M${X(x)},${X(y)}h0`).join(""));
-      });
-      if (atlas && !inTown && cart.R && cart.R.fields) {
-        parts.push(`<path class="cities" d="${cityShapes(cart).d}" fill="#d8b98e" fill-opacity="0.92" fill-rule="evenodd" stroke="#7a573a" stroke-width="${(0.8 * u).toFixed(2)}" stroke-linejoin="round"/>`);
-      }
-      if (inTown && live.edgeCount) cart.sites.forEach(S => { const P = S.works && S.town && rlPlant(cart.R, S); if (P) wire(ctD([[P.x, P.y], [S.x, S.y]]), 1.3 * u); }); // where the lumen comes from
-      const post = posts.join("");
-      parts.push(cased.join(""), drawn.join(""), wires.join(""), post && line(post, "#0e4f4b", 5 * u) + line(post, "#d6fff8", 2.2 * u));
+      // ---- lines people made: roads by flow, the railways, the grid as a lit one ----
+      const ink = { u, atlas, inTown }, ways = waysOf(model);
+      cart.wires = !(atlas || view === "services" || view === "gap") ? [] : model.conduitEdges.slice(0, live.edgeCount).map(e => ({ a: e.a, b: e.b, cls: e.cls, pts: pylons(model.wire(e.a, e.b).map(flip), 17) }));
+      if (atlas && !inTown && cart.R && cart.R.fields) parts.push(ciDraw(cart, tillFields(cart, 0, 0, WX, WY), ink));
+      const spurs = !(inTown && live.edgeCount) ? [] : cart.sites.flatMap(S => { const P = S.works && S.town && rlPlant(cart.R, S); return P ? [[[P.x, P.y], [S.x, S.y]]] : []; }); // where the lumen comes from
+      parts.push(rdDraw(ways, ink), atlas && cart.R ? raDraw(cart.R, ink) : "", luDraw(cart.wires, spurs, ink));
       const arc = (p, q, k) => `M${X(p[0])},${X(p[1])}Q${X((p[0] + q[0]) / 2 + (q[1] - p[1]) * k)},${X((p[1] + q[1]) / 2 - (q[0] - p[0]) * k)} ${X(q[0])},${X(q[1])}`;
       if (atlas || view === "sky") { // S1: the skyway, a flight line over every wall
         const sp = model.regions.filter(r => r.isSkyport === 1);
         for (let i = 0; i < sp.length; i++) for (let j = i + 1; j < sp.length; j++)
-          parts.push(`<path class="skylane" d="${arc(at(sp[i]), at(sp[j]), 0.12)}" fill="none" stroke="#6a4a9a" stroke-width="${(1 * u).toFixed(2)}" stroke-dasharray="${(5 * u).toFixed(1)} ${(3.5 * u).toFixed(1)}" opacity="0.6"/>`);
+          parts.push(kySkylane(arc(at(sp[i]), at(sp[j]), 0.12), u));
       }
       if (view === "injustice" && !atlas) { // A1: the twins, same distance, different fate
         const F2 = getFindings(model);
@@ -14450,7 +14499,7 @@
         return runs.filter(r => r.length > 2).sort((a, b) => b.length - a.length);
       };
       // a river's name keeps off lumen lines and made roads, on its other bank if need be, and stays on screen first of all
-      const dots = (ps) => ps.flatMap(p => pylons(p, 6 * u)).filter(q => !seen || q[0] > seen[0] && q[0] < seen[2] && q[1] > seen[1] && q[1] < seen[3]), strung = dots(cart.wires), made = strung.concat(dots(model.roadEdges.filter(e => e.cls !== "track").map(e => routeOf(e.a, e.b))));
+      const dots = (ps) => ps.flatMap(p => pylons(p, 6 * u)).filter(q => !seen || q[0] > seen[0] && q[0] < seen[2] && q[1] > seen[1] && q[1] < seen[3]), strung = dots(cart.wires.map(e => e.pts)), made = strung.concat(dots(model.roadEdges.filter(e => e.cls !== "track").map(e => routeOf(e.a, e.b))));
       if (poi || atlas) cart.rivers.forEach((pts, i) => { const RV = model.rivers[i]; const runs = ashore(pts), put = (where, shy, o) => runs.some(r => along("n-river", "rvl" + i, RV.kind === "River" ? "the " + RV.name : RV.name + " " + RV.kind, aside(ease(ease(r)), o || 0), 14, 0.6, -5, parts, where, shy)); put(seen, made) || put(seen, made, 21) || put(seen, strung) || put(seen, strung, 21) || put(seen) || put(null); });
       if (poi && model.stillName) {
         const still = model.regions.filter(r => r.stillair === 1);
@@ -14466,7 +14515,7 @@
         const line = k === "ridge" ? (model.ridges.find(r => r.id === id) || { pts: [] }).pts.map(flip)
           : k === "river" ? cart.rivers[model.rivers.findIndex(r => r.id === id)]
           : k === "road" ? routeOf(model.roadEdges[id].a, model.roadEdges[id].b)
-          : k === "conduit" ? cart.wires[id] : null;
+          : k === "conduit" ? (cart.wires[id] || {}).pts : null;
         const m = drawnMarks.find(q => q.kind === k && q.id === id);
         if (line && line.length) parts.push(`<path d="${ctD(line)}" fill="none" stroke="#b14a36" stroke-width="${(5 * u).toFixed(2)}" opacity="0.55" stroke-linecap="round" stroke-linejoin="round"/>`);
         else if (m) parts.push(`<circle cx="${X(m.x)}" cy="${X(m.y)}" r="${(11 * u).toFixed(1)}" fill="none" stroke="#b14a36" stroke-width="${(2 * u).toFixed(2)}"/>`);
@@ -14490,8 +14539,7 @@
         if (atlas) {
           lab.textContent = "Who rules";
           const here = new Set(model.regions.map((_, i) => blocOf(i)));
-          bar.innerHTML = Object.entries(BLOC_COLORS).filter(([k]) => here.has(k)).map(([k, c]) => sw(c, k)).join("") +
-[["road", inTown ? "#8a7050" : roadInk, inTown ? roadInk : "none", 1], ["lumen line", "#0e4f4b", "#7ff0e0", live.edgeCount]].filter(q => q[3]).map(([t, edge, core]) => `<span class="swatch wired"><svg width="30" height="12" viewBox="0 0 30 12" aria-hidden="true"><path d="M1,6H29" stroke="${edge}" stroke-width="${core === "none" ? 1.8 : 4}"/><path d="M1,6H29" stroke="${core}" stroke-width="1.8"/></svg>${t}</span>`).join("");
+          bar.innerHTML = kyLegend(Object.entries(BLOC_COLORS).filter(([k]) => here.has(k)), { lumen: live.edgeCount > 0, rail: !!cart.R && raLines(cart.R).length > 0 }, ink);
         } else if (LENS.cats) {
           lab.textContent = LENS.catLabel;
           bar.innerHTML = Object.entries(LENS.cats).map(([k, c]) => sw(wash(c), k)).join("");
@@ -15902,7 +15950,7 @@
       cart.rivers.forEach((pts, i) => tryLine(pts, "river", model.rivers[i].id));
       if (atlas) {
         model.ridges.forEach(R => tryLine(R.pts.map(flip), "ridge", R.id));
-        (cart.wires || []).forEach((pts, i) => tryLine(pts, "conduit", i));
+        (cart.wires || []).forEach((e, i) => tryLine(e.pts, "conduit", i));
         model.roadEdges.forEach((e, i) => tryLine(routeOf(e.a, e.b), "road", i));
       }
       return best;

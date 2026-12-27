@@ -184,14 +184,14 @@
     const CT_SYM = {
       port: `<circle cy="-4.4" r="1.5" fill="none"/><path d="M0,-2.9V5M-2.6,-1.1H2.6M-4.6,1.4C-4.2,4 -2,5 0,5C2,5 4.2,4 4.6,1.4" fill="none"/>`,
       refinery: `<path d="M-5,4.6V-0.6L-1.7,1.4V-0.6L1.6,1.4V-5H4.2V4.6Z" stroke="none" fill="currentColor"/>`,
-      gar: `<path d="M-4.2,4.4V-4H-2V-2.4H-1.1V-4H1.1V-2.4H2V-4H4.2V4.4Z" stroke="none" fill="currentColor"/>`,
-      tower: `<path d="M-2.6,5L-2,-2H-3V-5.4H-1.4V-4.2H-0.7V-5.4H0.7V-4.2H1.4V-5.4H3V-2H2L2.6,5Z" stroke="none" fill="currentColor"/>`,
+      gar: `<path d="M-1.7,-3.8A1.75,1.75 0 0 1 1.7,-3.8M-2.8,-1.4L-2.2,3.4M2.8,-1.4L2.2,3.4" fill="none"/><path d="M-4.6,-1.2L-1.9,-3.8H1.9L4.6,-1.2ZM-3.6,5V3.2H3.6V5ZM0,-0.7C1.2,0.6 1.5,1.2 1.3,1.9A1.35,1.35 0 0 1 -1.3,1.9C-1.5,1.2 -1.2,0.6 0,-0.7Z" stroke="none" fill="currentColor"/>`,
+      tower: `<path d="M-2.4,5.2L-0.6,-1.6H0.6L2.4,5.2M-1.5,1.9H1.5M-3.4,-3H-4.6M3.4,-3H4.6M-2.3,-5.2L-3.1,-6M2.3,-5.2L3.1,-6" fill="none"/><circle cy="-3" r="1.7" stroke="none" fill="currentColor"/>`,
       ruin: `<path d="M0,-3.6a1.35,1.35 0 1 0 .01,0ZM-3.2,1.2a1.35,1.35 0 1 0 .01,0ZM3.2,1.2a1.35,1.35 0 1 0 .01,0Z" stroke="none" fill="currentColor"/>`,
       deadhold: `<path d="M-3,-3L3,3M3,-3L-3,3" fill="none"/>`,
       pass: `<path d="M-4.4,-4.4C-1.4,-2 -1.4,2 -4.4,4.4M4.4,-4.4C1.4,-2 1.4,2 4.4,4.4" fill="none"/>`,
       bridge: `<path d="M-5,-2H5M-5,2H5M-5,-2L-6.4,-3.6M5,-2L6.4,-3.6M-5,2L-6.4,3.6M5,2L6.4,3.6" fill="none"/>`,
       peak: `<path d="M0,-4L3.7,2.8H-3.7Z" stroke="none" fill="currentColor"/>`,
-      sanct: `<path d="M0,-5V5M-3.4,-1.6H3.4" fill="none" stroke-width="1.8"/>`,
+      sanct: `<path d="M0.6,-5.6C1,-3.6 3,-2.6 3,-0.2A3,2.9 0 0 1 -3,-0.2C-3,-1.4 -2.4,-2.2 -1.7,-2.8C-1.5,-2 -1.2,-1.7 -0.7,-1.6C-1,-3.2 -0.4,-4.8 0.6,-5.6Z" stroke="none" fill="currentColor"/><path d="M-4.8,1.8C-3.6,4 -1.8,4.4 0,4.4C1.8,4.4 3.6,4 4.8,1.8M-2,5.2H2" fill="none"/>`,
       skyport: `<path d="M-5.4,1.6L0,-2.6L5.4,1.6M-3.4,4.4L0,1.8L3.4,4.4" fill="none"/>`,
       dominion: `<path d="M-3.4,6V-6" fill="none"/><path d="M-3.4,-6H5L2.6,-3.4L5,-0.8H-3.4Z" stroke="none" fill="currentColor"/>`,
       maelstrom: `<path d="M0.4,0.2C1.6,-0.6 1,-2.2 -0.6,-2.2C-2.8,-2.2 -3.6,0.4 -2.4,2.2C-0.8,4.6 3,4.2 4.4,1.6C6,-1.6 3.8,-5.4 0,-5.8" fill="none"/>`,
@@ -205,16 +205,16 @@
       wardstation: `<path d="M0,-5L4.2,-3.4V0C4.2,2.6 2.4,4.2 0,5.2C-2.4,4.2 -4.2,2.6 -4.2,0V-3.4Z" stroke="none" fill="currentColor"/>`,
       counting_house: `<circle r="4.2" fill="none"/><path d="M0,-2.2V2.2M-1.7,0H1.7" fill="none"/>`,
       temple: `<path d="M-5,-1.6L0,-5L5,-1.6ZM-5,4.6V3.2H5V4.6Z" stroke="none" fill="currentColor"/><path d="M-3.2,-1V3M0,-1V3M3.2,-1V3" fill="none"/>`,
-      keep: `<path d="M-4.4,4.6V-4.4H-2.4V-2.8H-1V-4.4H1V-2.8H2.4V-4.4H4.4V4.6H1.3V1.6A1.3,1.3 0 0 0 -1.3,1.6V4.6Z" stroke="none" fill="currentColor"/>`,
+      keep: `<path d="M-5.2,4.8V1.2H5.2V4.8H1.2V3.6A1.2,1.2 0 0 0 -1.2,3.6V4.8ZM-2.7,0.2A2.7,3.2 0 0 1 2.7,0.2ZM-5.4,0.2A1.15,1.5 0 0 1 -3.3,0.2ZM3.3,0.2A1.15,1.5 0 0 1 5.4,0.2ZM-0.9,-3.4V-5H0.9V-3.4Z" stroke="none" fill="currentColor"/>`,
       library: `<path d="M0,-2.8C-1.6,-4 -3.4,-4 -5,-3.6V3.4C-3.4,3 -1.6,3 0,4.2C1.6,3 3.4,3 5,3.4V-3.6C3.4,-4 1.6,-4 0,-2.8ZM0,-2.8V4.2" fill="none"/>`,
-      guildhall: `<path d="M-4.6,-3.6H2.4V-0.8H-4.6ZM-1.9,-0.8V5H-0.3V-0.8Z" stroke="none" fill="currentColor"/>`,
+      guildhall: `<circle r="2.7" fill="none" stroke-width="2"/><path d="M3,0L4.7,0M2.1,2.1L3.3,3.3M0,3L0,4.7M-2.1,2.1L-3.3,3.3M-3,0L-4.7,0M-2.1,-2.1L-3.3,-3.3M0,-3L0,-4.7M2.1,-2.1L3.3,-3.3" fill="none" stroke-width="1.9" stroke-linecap="butt"/>`,
       market: `<path d="M-4.6,-4H4.6L5.2,-1H-5.2Z" stroke="none" fill="currentColor"/><path d="M-4,-1V4.4H4V-1" fill="none"/>`
     };
     // one mark: a paper keyline under the ink instead of a white halo around a letter
     function ctSymbol(name, cls, x, y, scale, color, rot, extra) {
       const body = CT_SYM[name];
       return `<g class="${cls}" transform="translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${scale.toFixed(3)})${rot ? ` rotate(${rot.toFixed(0)})` : ""}" color="${color}" stroke-linecap="round" stroke-linejoin="round">` +
-        `<g class="key" stroke="#fff" stroke-width="3.4" opacity="0.8" color="#fff">${body.replace(/stroke="none"/g, "")}</g>` +
+        `<g class="key" stroke="#fff" stroke-width="3.4" opacity="0.8" color="#fff">${body.replace(/stroke(="none"|-(width|linecap)="[^"]*")/g, "")}</g>` +
         `<g stroke="currentColor" stroke-width="1.2">${body}</g>${extra || ""}</g>`;
     }
 

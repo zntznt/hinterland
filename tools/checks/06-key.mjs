@@ -56,11 +56,20 @@ check(/<details[^>]*><summary>/.test(full), "it opens from a native disclosure")
   const M = await load("relief.mjs"), px = 0.25, G = M.buildRelief({ seed: 7, WX: 1600, WY: 1000, seaLevel: 10, grid: { nx: 96, ny: 96, v: new Float32Array(97 * 97).fill(40) }, seas: [], lakes: [], rivers: [], dry: [] });
   G.ways = ["highway", "road", "track"].map((cls, i) => ({ a: 0, b: 1, cls, traffic: 50, pts: [[700, 400 + 40 * i], [900, 400 + 40 * i]] })); G.sites = [{ x: 200, y: 200, biome: "steppe", rain: 45, warm: 50, town: 0, stood: 0, peak: 0, till: 0, was: 0 }]; G.wires = [];
   const run = (g) => { let r; do r = g.next(); while (!r.done); return r.value; }; G.fields = run(M.growFields(G, G.sites)); const B = run(M.growBuilt(G, G.fields, G.sites, 780, 380, 160, 480, px));
-  const near = (() => { try { return kyLegend([], { roads: new Set(["highway", "road", "track"]), towns: [], marks: [] }, { ...far, inTown: true, close: true }); } catch { return ""; } })();
+  const near = (() => { try { return kyLegend([], { roads: new Set(["highway", "road", "track"]), rail: true, lumen: true, sky: true, towns: [], marks: [] }, { ...far, inTown: true, close: true }); } catch { return ""; } })();
   ["Highway", "Road", "Track"].forEach((n, i) => {
     const rows = Array.from({ length: 41 }, (_, k) => { const c = (Math.round((400 + 40 * i - 380) / px) - 20 + k + B.M) * B.PW + 80 + B.M; return B.cover[c] > 0.5 && [0, 1, 2].map(z => B.rgb[c * 3 + z]); }).filter(Boolean);
     const t = (near.match(new RegExp(`(<path[^>]*>)</svg>${n}</span>`)) || [])[1] || "", rgb = [1, 3, 5].map(k => parseInt((of(t, "stroke") || "#000000").slice(k, k + 2), 16)), all = near.split(`</svg>${n}</span>`)[0].split("<svg").pop(), wide = Math.max(...[...all.matchAll(/stroke-width="([^"]*)"/g)].map(m => +m[1]));
     const far1 = Math.min(...rows.map(C => Math.hypot(...C.map((v, k) => v - rgb[k])))); check(far1 < 24 && Math.abs(wide - rows.length) <= 1.5, `close up, ${n} in the key is ${far1.toFixed(0)} levels from the painted one and ${wide} px wide (painted ${rows.length})`);
   });
+  // and the railway, station, lumen line and airship: every ink of a sample is one the painting uses there
+  const long = (y) => Array.from({ length: 41 }, (_, i) => [700 + 5 * i, y]), rail = { a: 0, b: 1, pts: long(460), live: [false, false], road: long(460) };
+  G.sites = [{ ...G.sites[0], x: 780, y: 440, town: 9, stood: 9, peak: 9, aerie: true }, { ...G.sites[0], x: 1100, y: 800, town: 9, stood: 9, peak: 9, aerie: true }]; G.ways = []; G.luWays = G.track = G.railNear = null; G.rails = [rail]; G.halts = [{ j: 0, k: 24, x: 820, y: 460, line: rail, side: 1, lane: [[820, 460], [815, 455]] }];
+  G.wires = [{ cls: "road", pts: long(560) }]; G.wind = [1, 0]; G.fields = run(M.growFields(G, G.sites));
+  const inks = (x, y, w, h) => { const q = 0.1, B = run(M.growBuilt(G, G.fields, G.sites, x, y, w / q, h / q, q)); return Array.from(B.cover, (c, k) => c > 0.5 && [0, 1, 2].map(z => B.rgb[k * 3 + z])).filter(Boolean); }, A = M.rlAerie(G, G.sites[0]);
+  for (const [n, C] of [["Railway", inks(870, 455, 12, 10)], ["Station", inks(810, 450, 20, 20)], ["Lumen line", inks(840, 550, 60, 20)], ["Sky lane", inks(A.x - 6, A.y - 6, 12, 12)]]) {
+    const pic = near.split(`</svg>${n}</span>`)[0].split("<svg").pop(), own = [...new Set([...pic.replace(/<path class="skylane[^>]*>|<path d="[^"]*" fill="none" stroke="#52608f[^>]*>|<path[^>]*opacity="0.3"[^>]*>/g, "").matchAll(/"#(\w{6})"/g)].map(m => m[1]))], off = own.map(h => { const c = [0, 2, 4].map(k => parseInt(h.slice(k, k + 2), 16)); return Math.min(...C.map(q => Math.hypot(...q.map((v, z) => v - c[z])))); });
+    check(own.length > 1 && Math.max(...off) < 40, `close up, ${n} in the key has the painted one's ${own.length} inks, the farthest ${Math.max(...off).toFixed(0)} levels away`);
+  }
 }
 process.exit(bad ? 1 : 0);

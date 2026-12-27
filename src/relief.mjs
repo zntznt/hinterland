@@ -9,7 +9,7 @@
 //
 // Everything is in DISPLAY coordinates (x right, y DOWN), 0..WX by 0..WY.
 
-import { rdPaint, rdClear } from './roads.mjs';
+import { rdPaint, rdClear, rdInns } from './roads.mjs';
 import { raPaint, raClear } from './rails.mjs';
 import { luPaint, luClear } from './lumen.mjs';
 import { cnGround } from './country.mjs';
@@ -761,8 +761,9 @@ import { cnGround } from './country.mjs';
         if (b === undefined) { // asked of the whole block, so it is there or it is not
           const h = rlHash(row, col, j + 33), on = (p, q) => { const lu = (col + p - off) * L, lv = (row + q) * D, X = S.x + lu * ca - lv * sa, Y = S.y + lu * sa + lv * ca, i = at(X, Y), c = Math.max(0, Math.min(R.H - 1, Y / R.cell | 0)) * R.W + Math.max(0, Math.min(R.W - 1, X / R.cell | 0));
             return F.lord[i] === j && F.bio[3][i] > 0.5 && !R.water[c] && R.h[c] < 0.36 && Math.hypot(F.gx[c], F.gy[c]) < 0.7; };
+          const clear = () => { const n = Math.ceil(L / 4); for (let q = 0; q <= 5; q++) for (let p = 0; p <= n; p++) { const lu = (col + p / n - off) * L, lv = (row + q / 5) * D; if (rdClear(R, S.x + lu * ca - lv * sa, S.y + lu * sa + lv * ca) < 2) return false; } return true; }; // no road through it
           const reach = 45 + 80 * S.till * (0.7 + 0.5 * rlHash(row, col, j + 34)), far = Math.hypot((col + 0.5 - off) * L, (row + 0.5) * D);
-          b = h < 0.3 + 0.3 * S.till && far < reach && on(0.5, 0.5) && on(0.1, 0.1) && on(0.9, 0.1) && on(0.1, 0.9) && on(0.9, 0.9) ? 1 + Math.floor(3 * rlHash(row, col, j + 35)) : 0;
+          b = h < 0.3 + 0.3 * S.till && far < reach && on(0.5, 0.5) && on(0.1, 0.1) && on(0.9, 0.1) && on(0.1, 0.9) && on(0.9, 0.9) && clear() ? 1 + Math.floor(3 * rlHash(row, col, j + 35)) : 0;
           seen.set(key, b);
         }
         if (!b) return null;
@@ -792,7 +793,7 @@ import { cnGround } from './country.mjs';
     function rlTrees(R, F, sites, h, PW, PH, x0, y0, px, amt, timber) {
       const { W, H, noise } = R, WX0 = W * R.cell, WY0 = H * R.cell, crown = new Float32Array(PW * PH), leaf = new Uint8Array(PW * PH), shade = new Uint8Array(PW * PH), shapes = rlCrowns();
       const g = Math.max(0.9, Math.min(3.2, 3.2 * 2 ** (Math.round(2 * Math.log2(5.6 * px / 3.2)) / 2))); // one crown to a step, about the same size on screen at any zoom
-      const yards = rlYards(R, sites).concat(rlRiverworks(R, F, sites).filter(q => q.kind === "weir").map(q => [q, q.w + 3.4]));
+      const yards = rlYards(R, sites).concat(rlRiverworks(R, F, sites).filter(q => q.kind === "weir").map(q => [q, q.w + 3.4]), rdInns(R, F, sites).map(q => [q, 2.6]));
       const co = (f, x, y) => { const u = Math.max(0, Math.min(F.cw - 1.001, x * F.cw / WX0 - 0.5)), v = Math.max(0, Math.min(F.ch - 1.001, y * F.cw / WX0 - 0.5)), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * F.cw + i; return (f[k] * (1 - a) + f[k + 1] * a) * (1 - b) + (f[k + F.cw] * (1 - a) + f[k + F.cw + 1] * a) * b; };
       const stamp = (S, cx, cy, rad, put) => { const q = RL_CROWN / (2 * rad), n = RL_CROWN;
         for (let y = Math.max(0, Math.ceil(cy - rad)); y <= Math.min(PH - 1, cy + rad); y++) for (let x = Math.max(0, Math.ceil(cx - rad)); x <= Math.min(PW - 1, cx + rad); x++) {
@@ -818,7 +819,7 @@ import { cnGround } from './country.mjs';
         if (yards.some(([P, r]) => Math.abs(x - P.x) < r && Math.abs(y - P.y) < r && Math.hypot(x - P.x, y - P.y) < r)) p = 0;
         if (rlHash(i, j, 23) >= p) continue;
         // sizes run from saplings to the odd giant, smaller at a wood's edge and up at the tree line
-        const s = rlHash(i, j, 24), rows = t && !t.cut, rad = g * big * (rows ? 0.56 + 0.1 * s : (0.4 + 0.3 * s + 0.5 * s ** 9) * (0.72 + 0.28 * wood + 0.12 * stand) * (0.7 + 0.3 * high) * (fir ? 1.22 : 1.1)), cx = (x - x0) / px, cy = (y - y0) / px;
+        const s = rlHash(i, j, 24), rows = t && !t.cut, rad = g * big * (rows ? 0.56 + 0.1 * s : (0.4 + 0.3 * s + 0.5 * s ** 9) * (0.72 + 0.28 * wood + 0.12 * stand) * (0.7 + 0.3 * high) * (fir ? 1.22 : 1.1)), cx = (x - x0) / px, cy = (y - y0) / px; if (rdClear(R, x, y, 1) < rad) continue; // no bough over a road
         const S = shapes[fir || rows ? 6 + (rlHash(i, j, 28) * 4 | 0) : rlHash(i, j, 28) * 6 | 0], fall = kind === 3 || kind === 4 ? 0.8 : 0.5, tall = rad * (fall > 0.6 ? 1.3 : 1.25), code = kind * 8 + Math.max(0, Math.min(7, 3.5 + 2.2 * stand + 4 * (rlHash(i, j, 25) - 0.5))) | 0;
         stamp(S, cx + fall * rad / px, cy + fall * rad / px, rad / px, (k) => { shade[k] = 1; });
         stamp(S, cx, cy, rad / px, (k, z) => { z *= tall; if (z > crown[k]) { crown[k] = z; leaf[k] = code; } });
@@ -1130,4 +1131,4 @@ import { cnGround } from './country.mjs';
     }
 
 // ---- Relief API ------------------------------------------------------------
-export { rlReach, buildRelief, growRelief, growFields, growBorders, shadeRelief, shadeSea, rlContour, rlNoise, rlArea, rlPlant, rlBridges, rlEdge, rlWater, rlRiverworks, rlTimber, rlTrees, growBuilt, rlSmooth, rlHash, rlAt, rlBins };
+export { rlReach, buildRelief, growRelief, growFields, growBorders, shadeRelief, shadeSea, rlContour, rlNoise, rlArea, rlPlant, rlBridges, rlEdge, rlWater, rlRiverworks, rlTimber, rlTrees, growBuilt, rlField, rlTown, rlYards, rlSmooth, rlHash, rlAt, rlBins };

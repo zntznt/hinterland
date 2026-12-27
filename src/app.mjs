@@ -514,7 +514,7 @@ const d3 = globalThis.d3;
       k *= Math.min(1, Math.sqrt(2.4e6 / (w * h * k * k))); // ponytail: 2.4 Mpx a view; move to a worker if 4K screens want more
       const OW = Math.round(w * k), OH = Math.round(h * OW / w);
       const T = C.tile && ["x", "y", "w"].every((q, i) => Math.abs(C.tile[q] - [x, y, w][i]) < 1e-6) && (C.tile.sea || C.tile.calm).width === OW ? C.tile : null;
-      const sown = tillFields(C, x, y, w, h);
+      const sown = tillFields(C, x, y, w, h) + "|" + C.wires.filter(e => e.pts.some(p => p[0] > x - 20 && p[0] < x + w + 20 && p[1] > y - 20 && p[1] < y + h + 20)).map(e => e.a + ":" + e.b + e.cls).join(); // and the lumen lines it can see
       if (T && T[kind] && (kind === "grey" || T.sown === sown)) return;
       inTurns(shadeTile(C, { x, y, w, h: OH * w / OW, ...T, ...(kind === "land" && { sown }) }, kind, OW, OH), () => job === _sharpen && C === cart, (t) => { C.tile = t; show(); });
     }
@@ -621,6 +621,8 @@ const d3 = globalThis.d3;
       const classes = atlas ? null : lensClasses(lensId, LENS, snaps.map(mkC), model.regions);
       const cellFill = (reg) => LENS.fill ? LENS.fill(reg, C) : classes.color(classes.of(clamp(LENS.t(reg, C), 0, 1)));
       const fills = model.regions.map(reg => atlas ? parchmentBiome(reg.biome) : cellFill(reg));
+      cart.wires = !(atlas || view === "services" || view === "gap") ? [] : model.conduitEdges.slice(0, live.edgeCount).map(e => ({ a: e.a, b: e.b, cls: e.cls, pts: pylons(model.wire(e.a, e.b).map(flip), 17) }));
+      if (cart.R) cart.R.wires = cart.wires; // painted close up
       const lit = paintBase(atlas, (i) => LENS.cats ? wash(fills[i]) : fills[i]);
       placeBase();
       drawnMarks = [];
@@ -696,7 +698,6 @@ const d3 = globalThis.d3;
 
       // ---- lines people made: roads by flow, the railways, the grid as a lit one ----
       const ink = { u, atlas, inTown }, ways = waysOf(model);
-      cart.wires = !(atlas || view === "services" || view === "gap") ? [] : model.conduitEdges.slice(0, live.edgeCount).map(e => ({ a: e.a, b: e.b, cls: e.cls, pts: pylons(model.wire(e.a, e.b).map(flip), 17) }));
       if (atlas && !inTown && cart.R && cart.R.fields) parts.push(ciDraw(cart, tillFields(cart, 0, 0, WX, WY), ink));
       const spurs = !(inTown && live.edgeCount) ? [] : cart.sites.flatMap(S => { const P = S.works && S.town && rlPlant(cart.R, S); return P ? [[[P.x, P.y], [S.x, S.y]]] : []; }); // where the lumen comes from
       parts.push(rdDraw(ways, ink), atlas && cart.R ? raDraw(cart.R, ink) : "", luDraw(cart.wires, spurs, ink));

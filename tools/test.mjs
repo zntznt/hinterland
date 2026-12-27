@@ -13,8 +13,8 @@ import * as d3d from "d3-delaunay";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildRelief, growBorders, growBuilt, growFields, growRelief, rlBridges, rlEdge, rlReach, rlTimber, rlTrees, shadeRelief, shadeSea } from '../src/relief.mjs';
-import { ctBorders, ctCurve, ctPlacer, ctRings, ctRivers } from '../src/carto.mjs';
+import { buildRelief, growBorders, growBuilt, growFields, growRelief, rlBridges, rlEdge, rlReach, rlRiverworks, rlTimber, rlTrees, rlWater, shadeRelief, shadeSea } from '../src/relief.mjs';
+import { ctBorders, ctCurve, ctJoin, ctPlacer, ctRings, ctRivers } from '../src/carto.mjs';
 
 const pool = createPool();
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
@@ -846,6 +846,20 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
       const tops = Array.from({ length: 60 }, (_, k) => { let b = 0, m = 0; for (let x = 206; x < 236; x++) { const v = level.h[(180 + 2 * k) * level.W + x]; if (v > b) { b = v; m = x; } } return m; }), stray = Math.max(...tops) - Math.min(...tops);
       if (stray >= 4) ok(`the divide between two streams wanders (${stray} cells), where it used to be a ruled crease`);
       else fail(`the divide between two streams is a ruled line: it strays ${stray} cells`);
+      // a stream bends round to come in with the river it joins, wherever it stopped short of it
+      {
+        const river = Array.from({ length: 60 }, (_, k) => [500, 300 + 3 * k]), way = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]);
+        const joins = [[1, 8], [1, 22], [-1, 14]].map(([z, gap]) => { const q = ctJoin(Array.from({ length: 30 }, (_, k) => [500 - z * (gap + 87 - 3 * k), 380]), river, 24), n = q.length; let turn = 0; for (let k = 2; k < n; k++) { const d = Math.abs(way(q[k - 1], q[k]) - way(q[k - 2], q[k - 1])); turn = Math.max(turn, Math.min(d, 2 * Math.PI - d)); } return { turn: turn * 57.3, on: river.some(p => p[0] === q[n - 1][0] && Math.abs(p[1] - q[n - 1][1]) < 1e-9), along: Math.sin(way(q[n - 2], q[n - 1])) }; });
+        // round a bend the outside is deep water and the inside gravel; dry land is neither
+        const arc = Array.from({ length: 40 }, (_, k) => [800 + 14 * Math.cos(k / 13), 500 + 14 * Math.sin(k / 13), 0.8]); level.streams = [arc]; level.beds = null; let sand = 0, blue = 0, stray = 0;
+        for (let k = 6; k < 34; k++) for (const [d, inner] of [[-0.6, 1], [0.35, 0]]) { const w = rlWater(level, 800 + (14 + d) * Math.cos(k / 13), 500 + (14 + d) * Math.sin(k / 13), 0.06); if (w && w[0] > 0.5) { if (w[1][0] > w[1][2]) inner ? sand++ : stray++; else if (!inner) blue++; } }
+        const dryLand = rlWater(level, 800, 500, 0.06);
+        // a town on a big river has a weir and mill above it and one wharf in it; an empty place has nothing
+        const run = [Array.from({ length: 100 }, (_, k) => [700 + 2 * k, 640, 0.6])], works = (town) => { level.streams = run; level.beds = level.fields = null; const at = [{ x: 800, y: 643, biome: "steppe", rain: 45, warm: 50, town, stood: town, peak: town, till: 0, was: 0 }], q = rlRiverworks(level, runs(growFields(level, at)), at); level.fields = null; return q; };
+        const busy = works(24), idle = works(0), kinds = (k) => busy.filter(q => q.kind === k), upstream = kinds("weir").every(q => q.x < 800);
+        if (joins.every(j => j.turn < 35 && j.on && j.along > 0.3) && sand >= 5 && blue >= 24 && !stray && !dryLand && kinds("weir").length === 1 && upstream && kinds("wharf").length === 1 && !idle.length) ok(`rivers run like water: joins turn at most ${Math.max(...joins.map(j => j.turn)).toFixed(0)} degrees a step and come in downstream, bends are deep outside with gravel within, and only a town builds a weir and a wharf`);
+        else fail(`rivers: ${JSON.stringify({ joins, sand, blue, stray, dryLand, busy, idle })}`);
+      }
     }
     // on a phone the capital has to be named somewhere, and no range is lettered across it
     const tiny = await gen("#seed=hinterland&regions=24&ep=10&mode=atlas", true), td = tiny.doc; td.getElementById("stage").getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 373, bottom: 234, width: 373, height: 234 });
@@ -2225,7 +2239,7 @@ console.log("# The sea's edge: sand under low country, rock under high, and rive
   else fail(`the coast: depth ${west.toFixed(1)} off the plain and ${east.toFixed(1)} off the mountains, sand ${A.map(q => q.toFixed(2))} and ${B.map(q => q.toFixed(2))}, ${seam} levels at the joins`);
   const wet = (p) => R.water[(p[1] / R.cell | 0) * R.W + (p[0] / R.cell | 0)], shore = (() => { let y = 600; while (!wet([400, y])) y++; return y; })();
   const short = [[400, 500, 1], [400, shore - 12, 1]], led = rlReach(R, short), inland = [[400, 300, 1], [400, 400, 1]];
-  if (wet(led[led.length - 1]) && led.length > 2 && led.every(p => p.length === 3) && rlReach(R, inland).length === 2 && short.length === 2) ok("a river that stops short of the redrawn shore is led on into the sea, and one far inland is left alone");
+  if (wet(led[led.length - 1]) && led.length > 2 && led.every(p => p.length === 3) && rlReach(R, inland).length === 2 && short.length === 2 && led.slice(2).every(([x, y]) => R.busy[(y / R.cell | 0) * R.W + (x / R.cell | 0)] === 1)) ok("a river that stops short of the redrawn shore is led on into the sea, and one far inland is left alone");
   else fail(`a river ends on dry land: ${JSON.stringify(led[led.length - 1])}, sea from ${shore}`);
 }
 

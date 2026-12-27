@@ -48,16 +48,17 @@ import { rlSmooth, rlHash } from './relief.mjs';
     // or null. `c0` is its cell in R and the fine fields of F, `e` its height, 0 to 1.
     // The answer is one array, written over by the next call.
     // A row is painted from left to right, so what a cell gives along it is kept to the cell's end.
-    const _marks = [0, 1].map(() => ({ col: 0.5, row: 0, h: 0.5, h2: 0.5, rad: 0.5, x: 0.5, y: 0.5 })), _cn = { O: null, y: 0, i: -1, px: 0, near: 0, close: 0, v: new Float64Array(CN_N), dv: new Float64Array(CN_N), out: [0.5, 0.5, 0.5, 0] };
+    const _marks = [0, 1].map(() => ({ col: 0.5, row: 0, h: 0.5, h2: 0.5, rad: 0.5, x: 0.5, y: 0.5 })), _cn = new Float64Array(CN_N), _by = new Float64Array(CN_N), _at = new Float64Array(5).fill(-1), _out = new Float64Array(4); // _at: row, cell, px and how far in the two finer sizes are
+    let _open = null;
     function cnGround(R, F, sites, x, y, px, c0, e) {
-      const O = F.open || cnOpen(R, F), W = R.W, n = F.wave, u = Math.max(0, Math.min(W - 1.001, x / R.cell - 0.5)), i = u | 0, a = u - i, M = _cn, V = M.v, D = M.dv;
-      if (i !== M.i || y !== M.y || O !== M.O) {
-        const v = Math.max(0, Math.min(R.H - 1.001, y / R.cell - 0.5)), j = v | 0, b = v - j, p = (j * W + i) * CN_N, q = p + W * CN_N; M.i = i; M.y = y; M.O = O;
+      const O = F.open || cnOpen(R, F), W = R.W, n = F.wave, u = Math.max(0, Math.min(W - 1.001, x / R.cell - 0.5)), i = u | 0, a = u - i, V = _cn, D = _by, M = _at;
+      if (i !== M[1] || y !== M[0] || O !== _open) {
+        const v = Math.max(0, Math.min(R.H - 1.001, y / R.cell - 0.5)), j = v | 0, b = v - j, p = (j * W + i) * CN_N, q = p + W * CN_N; M[1] = i; M[0] = y; _open = O;
         for (let k = 0; k < CN_N; k++) { V[k] = O[p + k] * (1 - b) + O[q + k] * b; D[k] = O[p + CN_N + k] * (1 - b) + O[q + CN_N + k] * b - V[k]; }
       }
       const open = V[3] + a * D[3]; if (open < 0.03) return null;
-      if (px !== M.px) { M.px = px; M.near = 1 - rlSmooth(0.2, 0.42, px); M.close = 1 - rlSmooth(0.08, 0.17, px); }
-      const big = V[5] + a * D[5], mid = cnWave(n, x * 0.31, y * 0.31 + 17), rag = 0.2 * mid + 0.12 * big, steep = V[4] + a * D[4], ax = R.wind[0], ay = R.wind[1], along = x * ax + y * ay, over = y * ax - x * ay, near = M.near, close = M.close;
+      if (px !== M[2]) { M[2] = px; M[3] = 1 - rlSmooth(0.2, 0.42, px); M[4] = 1 - rlSmooth(0.08, 0.17, px); }
+      const big = V[5] + a * D[5], mid = cnWave(n, x * 0.31, y * 0.31 + 17), rag = 0.2 * mid + 0.12 * big, steep = V[4] + a * D[4], ax = R.wind[0], ay = R.wind[1], along = x * ax + y * ay, over = y * ax - x * ay, near = M[3], close = M[4];
       const m0 = V[2] + a * D[2] + rag, d0 = V[0] + a * D[0] + rag, h0 = V[1] + a * D[1] + rag, marsh = m0 < 0.4 ? 0 : rlSmooth(0.4, 0.6, m0), dry = d0 < 0.4 ? 0 : rlSmooth(0.4, 0.6, d0) * (1 - marsh), moor = h0 < 0.4 ? 0 : rlSmooth(0.4, 0.6, h0) * (1 - marsh) * (1 - dry), grass = 1 - marsh - dry - moor;
       let r = 0, g = 0, l = 0, thick = 0.2, wet = 0; // red and green apart, and all three together
       // cushions of growth and the unevenness of short turf, lit from the north-west; long grass and sand have none
@@ -111,7 +112,7 @@ import { rlSmooth, rlHash } from './relief.mjs';
           l += on * (t < 0.4 ? -13 + 4 * lump : t < 0.5 ? 8 : t < 0.8 && (U * 1.6 % 1 + 1) % 1 < 0.6 ? -4 : 2); r += on * (t < 0.4 ? 4 : 0);
         }
       }
-      const out = M.out; out[0] = open * (l + r - 10 * wet); out[1] = open * (l + g + wet); out[2] = open * (0.8 * l + 15 * wet - 1.5 * marsh); return out;
+      const out = _out; out[0] = open * (l + r - 10 * wet); out[1] = open * (l + g + wet); out[2] = open * (0.8 * l + 15 * wet - 1.5 * marsh); return out;
     }
 
 // ---- Country API -----------------------------------------------------------

@@ -96,7 +96,7 @@ import { rlAt, rlBins, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYards } from
         }
       }
       yield;
-      const fine = 1 - rlSmooth(0.07, 0.16, px), ruts = 1 - rlSmooth(0.1, 0.22, px), afar = rlSmooth(0.15, 0.35, px), mix = (C, D, a) => [0, 1, 2].map(i => C[i] + (D[i] - C[i]) * a);
+      const fine = 1 - rlSmooth(0.07, 0.16, px), ruts = 1 - rlSmooth(0.1, 0.22, px), afar = rlSmooth(0.15, 0.35, px), mix = (C, D, a) => [C[0] + (D[0] - C[0]) * a, C[1] + (D[1] - C[1]) * a, C[2] + (D[2] - C[2]) * a];
       const frame = (j, x, y) => { const [a, b] = segs[j], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, u = (x - a[0]) * ux + (y - a[1]) * uy; return [a[2] + u, (y - a[1]) * ux - (x - a[0]) * uy, ux, uy]; };
       const toward = (j, x, y) => { const [a, b] = segs[j], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))), X = a[0] + t * dx - x, Y = a[1] + t * dy - y, l = Math.hypot(X, Y) || 1; return [X / l, Y / l]; };
       for (let i = 0; i < beside.length; i++) {

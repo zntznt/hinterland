@@ -856,7 +856,7 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
       const casts = (k) => !up[k] || wet[k] || rlAt(R, R.water, x0 + (k % PW) * px, y0 + (k / PW | 0) * px) < 0.5 ? up[k] : 0;
       for (let y = 1; y < PH; y++) for (let x = 1; x < PW; x++) { const k = y * PW + x, b = k - PW - 1; ray[k] = Math.max(ray[b], casts(b)) - fall; if (ray[k] > up[k] + 0.12) dark[k] = 0.42; }
       // the sky lanes have traffic, the aeries a ship at rest
-      const pads = sites.filter(S => S.aerie && S.town);
+      const pads = R.far ? [] : sites.filter(S => S.aerie && S.town); // from afar the lanes are drawn, with ships of their own
       for (let i = 0; i < pads.length; i++) for (let j = i + 1; j < pads.length; j++) {
         const p = pads[i], q = pads[j], L = Math.hypot(q.x - p.x, q.y - p.y), n = Math.floor(L / 130), mx = (p.x + q.x) / 2 + (q.y - p.y) * 0.12, my = (p.y + q.y) / 2 - (q.x - p.x) * 0.12;
         for (let k = 1; k <= n; k++) { const t = (k - 0.2 + 0.4 * rlHash(k, i * 31 + j, 85)) / (n + 1), back = rlHash(k, i * 31 + j, 86) < 0.5 ? -1 : 1, X = (1 - t) ** 2 * p.x + 2 * t * (1 - t) * mx + t * t * q.x, Y = (1 - t) ** 2 * p.y + 2 * t * (1 - t) * my + t * t * q.y, vx = 2 * (1 - t) * (mx - p.x) + 2 * t * (q.x - mx), vy = 2 * (1 - t) * (my - p.y) + 2 * t * (q.y - my), l = Math.hypot(vx, vy) || 1; ship(X, Y, back * vx / l, back * vy / l, 0.8, 5); }

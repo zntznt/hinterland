@@ -28,7 +28,7 @@ import { luDraw } from './lumen.mjs';
       for (let i = 1; i < n && !bare; i++) {
         const on = (t) => [0, 1].map(k => (1 - t) * (1 - t) * [x0, y0][k] + 2 * t * (1 - t) * [cx, cy][k] + t * t * [x1, y1][k]), t = [0, 0.05, -0.05, 0.1, -0.1].map(o => i / n + o / n).find(t => { const [x, y] = on(t); return !towns.some(p => Math.hypot(p.x - x, p.y - y) < p.r + 24 * u); }); if (t === undefined) continue;
         const [x, y] = on(t), s = 1 - t, dx = s * (cx - x0) + t * (x1 - cx), dy = s * (cy - y0) + t * (y1 - cy), east = dx < 0 ? -1 : 1;
-        ships.push(`<path transform="translate(${x.toFixed(2)},${y.toFixed(2)}) rotate(${Math.max(-25, Math.min(25, Math.atan2(dy * east, dx * east) * 180 / Math.PI)).toFixed(1)}) scale(${u.toFixed(4)})" d="M7.5,0C4,-3 -2,-3 -5.4,-0.9L-8,-2.8V2.8L-5.4,0.9C-4,1.7 -2.6,2.2 -1.2,2.3V4H2.4V2.2C4.4,1.8 6,1.2 7.5,0Z" fill="${KY_SKY}" stroke="#f6f1e6" stroke-width="1.6" paint-order="stroke" stroke-linejoin="round" opacity="0.9"/>`);
+        ships.push(`<path transform="translate(${x.toFixed(2)},${y.toFixed(2)}) rotate(${Math.max(-25, Math.min(25, Math.atan2(dy * east, dx * east) * 180 / Math.PI)).toFixed(1)}) scale(${u.toFixed(4)})" d="M9,-0.5C8,-2.5 5,-3.1 1.5,-3.1C-1.5,-3.1 -4,-2.6 -5.4,-1.9L-6.4,-4H-8.6V-1.4L-9.4,-0.5L-8.6,0.4V3H-6.4L-5.4,0.9C-4,1.6 -2.5,2 -1,2.1L-0.5,3.7H2.6L3.2,2.1C6,1.8 8,1 9,-0.5Z" fill="${KY_SKY}" stroke="#f6f1e6" stroke-width="1.6" paint-order="stroke" stroke-linejoin="round" opacity="0.9"/>`);
       }
       return `<path class="skylane" d="${d}" fill="none" stroke="${KY_SKY}" stroke-width="${(0.8 * u).toFixed(3)}" opacity="0.6"/>` + ships.join("");
     };
@@ -37,16 +37,29 @@ import { luDraw } from './lumen.mjs';
     // the marks that stand in a town; any other is a place of its own
     const KY_BUILDINGS = ["counting_house", "temple", "keep", "library", "guildhall", "market", "gar", "healer", "waterworks", "wardstation", "camp", "still", "evt"];
     const kyPic = (w, body) => `<svg width="${w}" height="16" viewBox="0 0 ${w} 16" aria-hidden="true">${body.replace(/ (class|id)="[^"]*"/g, "")}</svg>`;
-    // the lines as [name, sample]. Close up a road is painted ground, so its sample is too.
+    // railway, station, lumen line and sky lane as the painting shows them about zoom 6, a quarter unit to the pixel
+    // (the station half as large again to the pixel, to be all there), and the ship from above
+    const kyNear = (() => {
+      const L = (d, C, w, o = 1) => `<path d="${d}" fill="none" stroke="${C}" stroke-width="${w}" opacity="${o}"/>`, B = (x, y, w, h, C) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${C}"/>`;
+      const rail = (y, x, k) => L(`M${x},${y}H${40 - x}`, "#b2a896", 6 * k) + [-1, 1].map(s => L(`M${x},${y + 1.32 * k * s}H${40 - x}`, "#6c6260", 1.28 * k)).join("");
+      const mast = (x, y) => L(`M${x},${y - 3.4}V${y + 3.4}`, "#465456", 1) + `<circle cx="${x}" cy="${y}" r="2" fill="#265c5a"/><circle cx="${x}" cy="${y}" r="1.2" fill="#d6fcf5"/>`;
+      return {
+        rail: rail(8, 2, 1),
+        halt: B(6, 2, 28, 8, "#dcceb2") + rail(6, 2, 0.67) + B(12, 2, 16, 8, "#806c5c") + B(12.5, 2.4, 15, 7.2, "#aac8c8") + B(12.5, 5.6, 15, 0.8, "#cec4ac") + B(13, 11, 14, 3.4, "#868e98") + B(13, 10.6, 3.6, 4.4, "#5ca098") + B(23.4, 10.6, 3.6, 4.4, "#5ca098"),
+        lumen: L("M2,12Q20,14.5 38,12", "#3a3e58", 1, 0.3) + L("M2,6Q20,9 38,6", "#1e625c", 1.6) + L("M2,6Q20,9 38,6", "#ace6d8", 0.6) + mast(6, 6.5) + mast(34, 6.5),
+        ship: `<g transform="translate(20,7.5)"><path d="M-6,-0.9L-11,-5.4V5.4L-6,0.9Z" fill="#c49c5c"/><ellipse rx="12.5" ry="3" fill="#964e42"/>` + L("M-12,0H12", "#f0e2be", 1.2) + "</g>"
+      };
+    })();
+    // the lines as [name, sample]. Close up they are painted, so their samples are too.
     function kyLines(has, o) {
       const D = "M2,8H38", at = { u: 1, atlas: true, inTown: false };
       const road = (cls, traffic) => has.roads.has(cls) && [{ highway: "Highway", road: "Road", track: "Track" }[cls], o.close ? rdBed(cls, D) : rdDraw([{ cls, traffic, pts: [[2, 8], [38, 8]] }], at)];
       const band = (c, y) => `<rect x="2" y="${y}" width="36" height="5" fill="${c}" opacity="0.42"/>`;
       return [
         road("highway", 55), road("road", 20), road("track", 5),
-        has.rail && ["Railway", raInk(D, [], 1)], has.rail && ["Station", raInk(D, [[20, 8, 0]], 1)],
-        has.lumen && ["Lumen line", luDraw([{ cls: "road", pts: [[2, 8], [20, 8], [38, 8]] }], [], at)],
-        has.sky && ["Sky lane", kySkylane("M2,9Q20,6 38,9", 1)],
+        has.rail && ["Railway", o.close ? kyNear.rail : raInk(D, [], 1)], has.rail && ["Station", o.close ? kyNear.halt : raInk(D, [[20, 8, 0]], 1)],
+        has.lumen && ["Lumen line", o.close ? kyNear.lumen : luDraw([{ cls: "road", pts: [[2, 8], [20, 8], [38, 8]] }], [], at)],
+        has.sky && ["Sky lane", kySkylane("M2,9Q20,6 38,9", 1, o.close) + (o.close ? kyNear.ship : "")],
         has.rival && ["Frontier between powers", band(has.rival[0], 3) + band(has.rival[1], 8) + kyBorders("", D, 1)],
         has.minor && ["Border within one power", kyBorders(D, "", 1)]
       ].filter(Boolean);

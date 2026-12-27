@@ -761,14 +761,13 @@ import { cnGround } from './country.mjs';
         if (b === undefined) { // asked of the whole block, so it is there or it is not
           const h = rlHash(row, col, j + 33), on = (p, q) => { const lu = (col + p - off) * L, lv = (row + q) * D, X = S.x + lu * ca - lv * sa, Y = S.y + lu * sa + lv * ca, i = at(X, Y), c = Math.max(0, Math.min(R.H - 1, Y / R.cell | 0)) * R.W + Math.max(0, Math.min(R.W - 1, X / R.cell | 0));
             return F.lord[i] === j && F.bio[3][i] > 0.5 && !R.water[c] && R.h[c] < 0.36 && Math.hypot(F.gx[c], F.gy[c]) < 0.7; };
-          const clear = () => { const n = Math.ceil(L / 4); for (let q = 0; q <= 5; q++) for (let p = 0; p <= n; p++) { const lu = (col + p / n - off) * L, lv = (row + q / 5) * D; if (rdClear(R, S.x + lu * ca - lv * sa, S.y + lu * sa + lv * ca) < 2) return false; } return true; }; // no road through it
           const reach = 45 + 80 * S.till * (0.7 + 0.5 * rlHash(row, col, j + 34)), far = Math.hypot((col + 0.5 - off) * L, (row + 0.5) * D);
-          b = h < 0.3 + 0.3 * S.till && far < reach && on(0.5, 0.5) && on(0.1, 0.1) && on(0.9, 0.1) && on(0.1, 0.9) && on(0.9, 0.9) && clear() ? 1 + Math.floor(3 * rlHash(row, col, j + 35)) : 0;
+          b = h < 0.3 + 0.3 * S.till && far < reach && on(0.5, 0.5) && on(0.1, 0.1) && on(0.9, 0.1) && on(0.1, 0.9) && on(0.9, 0.9) ? 1 + Math.floor(3 * rlHash(row, col, j + 35)) : 0;
           seen.set(key, b);
         }
-        if (!b) return null;
+        const road = b ? rdClear(R, x, y) : 0; if (!b || road < 0) return null; // a road through it has its verge, and the ride runs along that
         const fu = u / L + off - col, fv = v / D - row;
-        return { cut: b === 1, old: b === 3, edge: Math.min(Math.min(fv, 1 - fv) * D, Math.min(fu, 1 - fu) * L), u, v, lip: fv * D };
+        return { cut: b === 1, old: b === 3, edge: Math.min(road, Math.min(fv, 1 - fv) * D, Math.min(fu, 1 - fu) * L), u, v, lip: fv * D };
       };
     }
 
@@ -793,7 +792,7 @@ import { cnGround } from './country.mjs';
     function rlTrees(R, F, sites, h, PW, PH, x0, y0, px, amt, timber) {
       const { W, H, noise } = R, WX0 = W * R.cell, WY0 = H * R.cell, crown = new Float32Array(PW * PH), leaf = new Uint8Array(PW * PH), shade = new Uint8Array(PW * PH), shapes = rlCrowns();
       const g = Math.max(0.9, Math.min(3.2, 3.2 * 2 ** (Math.round(2 * Math.log2(5.6 * px / 3.2)) / 2))); // one crown to a step, about the same size on screen at any zoom
-      const yards = rlYards(R, sites).concat(rlRiverworks(R, F, sites).filter(q => q.kind === "weir").map(q => [q, q.w + 3.4]), rdInns(R, F, sites).map(q => [q, 2.6]));
+      const yards = rlYards(R, sites).concat(rlRiverworks(R, F, sites).filter(q => q.kind === "weir").map(q => [q, q.w + 3.4]), rdInns(R, F, sites).map(q => [q, 2.6])).filter(([P, r]) => P.x + r > x0 - 14 && P.y + r > y0 - 14 && P.x - r < x0 + PW * px + 14 && P.y - r < y0 + PH * px + 14);
       const co = (f, x, y) => { const u = Math.max(0, Math.min(F.cw - 1.001, x * F.cw / WX0 - 0.5)), v = Math.max(0, Math.min(F.ch - 1.001, y * F.cw / WX0 - 0.5)), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * F.cw + i; return (f[k] * (1 - a) + f[k + 1] * a) * (1 - b) + (f[k + F.cw] * (1 - a) + f[k + F.cw + 1] * a) * b; };
       const stamp = (S, cx, cy, rad, put) => { const q = RL_CROWN / (2 * rad), n = RL_CROWN;
         for (let y = Math.max(0, Math.ceil(cy - rad)); y <= Math.min(PH - 1, cy + rad); y++) for (let x = Math.max(0, Math.ceil(cx - rad)); x <= Math.min(PW - 1, cx + rad); x++) {

@@ -8,17 +8,16 @@ import { rlAt, rlBins, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYards } from
 
     // ---- Roads body ---------------------------------------------------------
     // the roads as lines on the map. `o` = { u: world units per pixel, atlas, inTown: close enough for streets }
-    const rdInk = (o) => o.inTown ? "#f3e8cc" : o.atlas ? "#b14a36" : "#5f6a70";
+    const rdInk = (o) => o.atlas ? "#b14a36" : "#5f6a70";
     function rdDraw(ways, o) {
       const { u, atlas, inTown } = o, cased = [], drawn = [];
       ways.forEach(e => {
         const d = ctD(e.pts), w = ((atlas ? 0.75 : 0.5) + (e.traffic || 0) * (atlas ? 0.022 : 0.012)) * u;
-        if (inTown) return drawn.push(`<path class="road" d="${d}" fill="none" stroke="none" stroke-width="${w.toFixed(2)}"/>`); // painted with the ground
         const dash = e.cls === "track" ? ` stroke-dasharray="${(1.5 * u).toFixed(1)} ${(3 * u).toFixed(1)}"` : e.cls === "road" ? ` stroke-dasharray="${(7 * u).toFixed(1)} ${(1.8 * u).toFixed(1)}"` : "";
         if (atlas && e.cls === "highway") cased.push(`<path d="${d}" fill="none" stroke="#fff" stroke-width="${(w + 2 * u).toFixed(2)}" opacity="0.7"/>`);
         drawn.push(`<path class="road" d="${d}" fill="none" stroke="${rdInk(o)}" stroke-width="${w.toFixed(2)}" opacity="${atlas ? 0.9 : 0.55}" stroke-linejoin="round" stroke-linecap="${e.cls === "track" ? "butt" : "round"}"${dash}/>`);
       });
-      return cased.join("") + drawn.join("");
+      return (inTown ? '<g clip-path="url(#wetClip)">' : "<g>") + cased.join("") + drawn.join("") + "</g>"; // close up they are painted, and drawn only where that picture does not reach yet
     }
 
     // Close up a road is a surface on the ground. Half its width, and the verge kept clear of
@@ -44,11 +43,14 @@ import { rlAt, rlBins, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYards } from
           for (const k of new Set([-0.5, 0.5].flatMap(v => [-0.5, 0.5].map(h => bin(p[0] + h, p[1] + v))))) laid.has(k) ? laid.get(k).push(p) : laid.set(k, [p]);
         }
       });
-      lines.bins = rlBins(lines, 4); return R.laid = lines;
+      lines.bins = rlBins(lines, 4);
+      const by = lines.by = new Uint8Array(R.W * R.H); // the cells within 4 of a road, so that most ground is asked nothing more
+      for (const l of lines) for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], C = R.cell; for (let y = Math.max(0, (Math.min(a[1], b[1]) - 4) / C | 0); y <= Math.min(R.H - 1, (Math.max(a[1], b[1]) + 4) / C); y++) by.fill(1, y * R.W + Math.max(0, (Math.min(a[0], b[0]) - 4) / C | 0), y * R.W + Math.min(R.W, ((Math.max(a[0], b[0]) + 4) / C | 0) + 1)); }
+      return R.laid = lines;
     }
     // how far a point is outside the ground the roads keep clear of trees; below 0 is on it
     function rdClear(R, x, y, bare) {
-      let e = 9; for (const [a, b] of rdNet(R).bins.get(Math.floor(y / 8) * 4096 + Math.floor(x / 8)) || []) e = Math.min(e, rdGap(a, b, x, y) - RD_HALF[a[3]] - (bare ? 0 : RD_VERGE[a[3]]));
+      const net = rdNet(R); let e = 9; if (!net.by[(y / R.cell | 0) * R.W + (x / R.cell | 0)]) return e; for (const [a, b] of net.bins.get(Math.floor(y / 8) * 4096 + Math.floor(x / 8)) || []) e = Math.min(e, rdGap(a, b, x, y) - RD_HALF[a[3]] - (bare ? 0 : RD_VERGE[a[3]]));
       return e;
     }
 
@@ -74,7 +76,7 @@ import { rlAt, rlBins, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYards } from
 
     // what stands on and beside the roads close up, painted into growBuilt's picture `B`
     function* rdPaint(B, R, F, sites) {
-      const { px, x0, y0, PW, PH, box, put } = B, { noise } = R, net = rdNet(R), N = PW * PH, half = [Math.max(RD_HALF[0], 0.75 * px), Math.max(RD_HALF[1], 0.62 * px), Math.max(RD_HALF[2], 0.5 * px)];
+      const { px, x0, y0, PW, PH, box, put } = B, { noise } = R, net = rdNet(R), N = PW * PH, half = [Math.max(RD_HALF[0], 1.25 * px), Math.max(RD_HALF[1], px), Math.max(RD_HALF[2], 0.62 * px)];
       const segs = []; for (const l of net) for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; if (x < x0 - 7 || y < y0 - 7 || x > x0 + PW * px + 7 || y > y0 + PH * px + 7) continue;
         const c = Math.max(0, Math.min(R.H - 1, y / R.cell | 0)) * R.W + Math.max(0, Math.min(R.W - 1, x / R.cell | 0)); // look far aside only where there is a slope or another road
         segs.push([a, b, a[3] > 1 ? 1 : Math.hypot(F.gx[c], F.gy[c]) > 0.18 ? 2.4 : (net.bins.get(Math.floor(y / 8) * 4096 + Math.floor(x / 8)) || []).some(([p, q]) => p[4] !== a[4] && p[3] < 2 && Math.min(rdGap(p, q, ...a), rdGap(p, q, ...b), rdGap(a, b, ...p), rdGap(a, b, ...q)) < 3.4) ? 1.7 : 1]); }
@@ -94,7 +96,7 @@ import { rlAt, rlBins, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYards } from
         }
       }
       yield;
-      const fine = 1 - rlSmooth(0.07, 0.16, px), ruts = 1 - rlSmooth(0.1, 0.22, px), mix = (C, D, a) => [0, 1, 2].map(i => C[i] + (D[i] - C[i]) * a);
+      const fine = 1 - rlSmooth(0.07, 0.16, px), ruts = 1 - rlSmooth(0.1, 0.22, px), afar = rlSmooth(0.15, 0.35, px), mix = (C, D, a) => [0, 1, 2].map(i => C[i] + (D[i] - C[i]) * a);
       const frame = (j, x, y) => { const [a, b] = segs[j], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, u = (x - a[0]) * ux + (y - a[1]) * uy; return [a[2] + u, (y - a[1]) * ux - (x - a[0]) * uy, ux, uy]; };
       const toward = (j, x, y) => { const [a, b] = segs[j], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))), X = a[0] + t * dx - x, Y = a[1] + t * dy - y, l = Math.hypot(X, Y) || 1; return [X / l, Y / l]; };
       for (let i = 0; i < beside.length; i++) {
@@ -109,8 +111,8 @@ import { rlAt, rlBins, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYards } from
           const e = track, [s, v] = frame(whose[k] - 1, x, y);
           if (over) span(e, Math.abs(s * 3 % 1) < 0.18 * fine ? [122, 94, 68] : [172, 142, 104], [118, 92, 68]);
           else if (e < px) {
-            const rut = 1 - rlSmooth(0.05, 0.11 + 0.4 * px, Math.abs(Math.abs(v + 0.03 * g) - 0.16)), one = Math.max(0, Math.min(1, 0.5 - e / px)), a = (0.62 * rut * ruts + (1 - ruts) * 0.62 * one + 0.16 * ruts * one) * (0.85 + 0.3 * g);
-            if (a > 0.02) put(k, [184 + 9 * tooth, 160 + 9 * tooth, 118 + 9 * tooth], Math.min(0.85, a), -0.16 * rut * ruts);
+            const rut = 1 - rlSmooth(0.05, 0.1 + 0.4 * px, Math.abs(Math.abs(v + 0.03 * g) - 0.13)), one = Math.max(0, Math.min(1, 0.5 - e / px)), a = (0.75 * rut * ruts + (1 - ruts) * 0.8 * one + 0.18 * ruts * one) * (0.85 + 0.3 * g);
+            if (a > 0.02) put(k, [146 + 9 * tooth, 118 + 9 * tooth, 80 + 9 * tooth], Math.min(0.88, a), -0.16 * rut * ruts);
           }
         }
         if (!who[k]) continue;
@@ -120,17 +122,18 @@ import { rlAt, rlBins, rlEdge, rlField, rlHash, rlSmooth, rlTown, rlYards } from
         if (c) e += 0.05 * g * ruts; // no kerb, so its edge wanders
         const a = Math.max(0, Math.min(1, 0.5 - e / px));
         if (a) {
-          const kerb = 1 - rlSmooth(0, Math.max(c ? 0.16 : 0.12, 1.1 * px), -e), lane = Math.abs(Math.abs(v) - (c ? 0.17 : 0.27)), worn = (1 - rlSmooth(0.04, 0.13, lane)) * (1 - rlSmooth(0.12, 0.3, px)) * (1 - rlSmooth(0, 0.4, q));
+          const kerb = 1 - rlSmooth(0, Math.max(c ? 0.16 : 0.12, (1.1 - 0.2 * afar) * px), -e), lane = Math.abs(Math.abs(v) - (c ? 0.17 : 0.27)), worn = (1 - rlSmooth(0.04, 0.13, lane)) * (1 - rlSmooth(0.12, 0.3, px)) * (1 - rlSmooth(0, 0.4, q));
           let C = c ? mix([212, 199, 168], [190, 172, 138], 0.7 * worn) : mix([228, 219, 198], [208, 198, 176], 0.7 * worn);
           if (!c && fine) { const row = Math.floor(s / 0.17), joint = Math.min((s / 0.17 - row) * 0.17, Math.abs(((v / 0.24 + row * 0.5) % 1 + 1) % 1 * 0.24)); C = mix(C, [186, 174, 150], 0.55 * fine * (1 - rlSmooth(0.01, 0.02 + 0.5 * px, joint))); } // setts
-          C = mix(C, c ? [152, 132, 100] : [146, 131, 108], (c ? 0.75 : 0.85) * kerb).map(z => z + 4 * g + (c ? 9 : 4) * tooth);
+          if (afar) C = mix(C, [250, 238, 208], 0.8 * afar);
+          C = mix(C, mix(c ? [152, 132, 100] : [146, 131, 108], [112, 86, 60], afar), (c ? 0.75 : 0.85) * kerb).map(z => z + 4 * g + (c ? 9 : 4) * tooth);
           put(k, C, a, 0); if (a === 1) continue;
         }
         if (e > 2 || B.cover[k] > 0.5) continue;
         // beside it: a mown verge, and on a slope a cutting above the road, and a low wall and a bank below
         const slope = (rlAt(R, F.gx, x, y) * -uy + rlAt(R, F.gy, x, y) * ux) * Math.sign(v), st = rlSmooth(0.25, 0.8, Math.abs(slope)), rough = e + 0.25 * noise(x * 0.9, y * 0.9);
         const verge = 0.4 * (1 - st) * (1 - rlSmooth(0.25, 0.7, rough)) * (1 - rlSmooth(0.25, 0.5, px)), low = slope < 0 ? 1 - rlSmooth(0.1, 0.12 + 1.6 * px, e) : 0;
-        if (st > 0.03) put(k, slope > 0 ? [150 + 12 * g, 134 + 12 * g, 112 + 10 * g] : mix([164, 152, 124], [212, 200, 174], low), Math.max(a, st * Math.max(0.95 * low, 0.8 * (1 - rlSmooth(0.35, 1.3, rough)))), slope > 0 ? 1.5 * st * rlSmooth(0, 0.45, e) * (1 - rlSmooth(0.5, 1.9, rough)) : -0.5 * st * rlSmooth(0.1, 0.5, e) * (1 - rlSmooth(0.5, 1.6, rough)));
+        if (st > 0.03) put(k, slope > 0 ? [150 + 12 * g, 134 + 12 * g, 112 + 10 * g] : mix([164, 152, 124], [212, 200, 174], low), Math.max(a, st * Math.max(0.95 * low, 0.8 * (1 - rlSmooth(0.35, 1.3, rough)))), (1 - afar) * (slope > 0 ? 0.7 * st * rlSmooth(0, 0.45, e) * (1 - rlSmooth(0.5, 1.9, rough)) : -0.5 * st * rlSmooth(0.1, 0.5, e) * (1 - rlSmooth(0.5, 1.6, rough))));
         else if (verge > a) put(k, [172, 184, 124], verge, 0);
       }
       yield;

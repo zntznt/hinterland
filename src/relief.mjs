@@ -496,10 +496,12 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
       }
       return beds;
     }
+    const _bed = { of: null, key: 0, near: [] }; // the last square asked after: a row of pixels stays in one for long
     function rlEdge(R, x, y) {
-      let e = 9; for (const [a, b] of rlBeds(R).get(Math.floor(y / RL_BIN) * 4096 + Math.floor(x / RL_BIN)) || []) {
-        const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
-        e = Math.min(e, rlHypot(x - a[0] - t * dx, y - a[1] - t * dy) - a[2] - t * (b[2] - a[2]));
+      const B = rlBeds(R), key = Math.floor(y / RL_BIN) * 4096 + Math.floor(x / RL_BIN); if (_bed.key !== key || _bed.of !== B) { _bed.of = B; _bed.key = key; _bed.near = B.get(key) || []; }
+      const L = _bed.near; let e = 9; for (let i = 0; i < L.length; i++) {
+        const a = L[i][0], b = L[i][1], dx = b[0] - a[0], dy = b[1] - a[1], s = ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1), t = s < 0 ? 0 : s > 1 ? 1 : s, ex = x - a[0] - t * dx, ey = y - a[1] - t * dy;
+        const d = Math.sqrt(ex * ex + ey * ey) - a[2] - t * (b[2] - a[2]); if (d < e) e = d;
       }
       return e;
     }
@@ -827,12 +829,12 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
         box(P.x, P.y, 11, (k, x, y) => {
           const dx = x - P.x, dy = y - P.y, r = Math.hypot(dx, dy), th = ((Math.atan2(dy, dx) - lay) / RL_TAU + 2) % 1 * 6, off = Math.abs(th - Math.round(th)) * RL_TAU / 6, v = r * Math.sin(off), u = r * Math.cos(off);
           if (Math.abs(r - 9.9) < 0.4) return put(k, [92, 78, 72], 1, 1);
-          if (r < 3.4) return put(k, r > 2.7 ? [150, 116, 72] : r > 2.4 || off * r < 0.16 ? [84, 74, 74] : RL_LUMEN.map((v, c) => v + (RL_GLEAM[c] - v) * (1 - r / 2.4) ** 1.3), 1, 1.4 + 2.6 * Math.sqrt(1 - (r / 3.42) ** 2));
+          if (r < 3.4) { const q = r < 2.4 ? (1 - r / 2.4) ** 1.3 : 0; return put(k, r > 2.7 ? [150, 116, 72] : r > 2.4 || off * r < 0.16 ? [84, 74, 74] : RL_LUMEN.map((v, c) => v + (RL_GLEAM[c] - v) * q), 1, 1.4 + 2.6 * Math.sqrt(1 - (r / 3.42) ** 2)); }
           if (u < 8.9 && v < 1.15) return put(k, v < 0.18 ? [206, 168, 88] : [116, 104, 106], 1, 1.8 * (1 - v / 1.6) + 0.5);
         });
-        const light = (X, Y, r, a) => disc(X, Y, r, (k, d) => { if (up[k] < 0.4) for (let c = 0; c < 3; c++) rgb[k * 3 + c] += (RL_LUMEN[c] - rgb[k * 3 + c]) * a * (1 - d) ** 1.5; }); // on the yard
+        const light = (X, Y, r, a) => disc(X, Y, r, (k, d) => { if (up[k] >= 0.4) return; const q = (1 - d) ** 1.5; for (let c = 0; c < 3; c++) rgb[k * 3 + c] += (RL_LUMEN[c] - rgb[k * 3 + c]) * a * q; }); // on the yard
         light(P.x, P.y, 7, 0.9);
-        for (let t = 0; t < 6; t++) { const a = hall(t + 0.5), X = P.x + 7 * Math.cos(a), Y = P.y + 7 * Math.sin(a); light(X, Y, 2.7, 0.9); disc(X, Y, 1.5, (k, d, x, y) => { const q = Math.max(0, 1 - Math.hypot(x - X + 0.4, y - Y + 0.4) / 1.3); put(k, d > 0.78 ? [92, 84, 82] : RL_LUMEN.map((v, c) => (v + (RL_GLEAM[c] - v) * q ** 1.2) * (1 - 0.3 * rlSmooth(0.45, 0.8, d) * (1 - q))), 1, 1.8 * Math.sqrt(1 - d * d * 0.98)); }); }
+        for (let t = 0; t < 6; t++) { const a = hall(t + 0.5), X = P.x + 7 * Math.cos(a), Y = P.y + 7 * Math.sin(a); light(X, Y, 2.7, 0.9); disc(X, Y, 1.5, (k, d, x, y) => { const q = Math.max(0, 1 - Math.hypot(x - X + 0.4, y - Y + 0.4) / 1.3), g = q && q ** 1.2, dim = 1 - 0.3 * rlSmooth(0.45, 0.8, d) * (1 - q); put(k, d > 0.78 ? [92, 84, 82] : RL_LUMEN.map((v, c) => (v + (RL_GLEAM[c] - v) * g) * dim), 1, 1.8 * Math.sqrt(1 - d * d * 0.98)); }); }
         // three stacks and their smoke, wandering a little as it thins
         for (let i = 0; i < 3; i++) {
           const a = hall(2 * i), X = P.x + 9.9 * Math.cos(a), Y = P.y + 9.9 * Math.sin(a), L = 78;
@@ -1179,7 +1181,7 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
           gx += q * noise(wv * 0.42, wu * 0.42); gy += q * noise(wv * 0.42 + 50, wu * 0.42);
         }
         gx += 0.05 * noise(wv * 0.2, wu * 0.2 + 11); gy += 0.05 * noise(wv * 0.2 + 11, wu * 0.2);
-        const cq = 1 / (1 + 0.42 * rlHypot(gx, gy)); gx *= cq; gy *= cq; // steep ground compresses, so walls keep their detail
+        const cq = 1 / (1 + 0.42 * Math.sqrt(gx * gx + gy * gy)); gx *= cq; gy *= cq; // steep ground compresses, so walls keep their detail
         const m = 1 / Math.sqrt(gx * gx + gy * gy + 1);
         const d1 = Math.max(0, (-gx * L1[0] - gy * L1[1] + L1[2]) * m), d2 = Math.max(0, (-gx * L2[0] - gy * L2[1] + L2[2]) * m), d3 = Math.max(0, (-gx * L3[0] - gy * L3[1] + L3[2]) * m);
         // signed light: 0 on flat ground, so a flat cell keeps exactly its own colour
@@ -1195,7 +1197,7 @@ import { cnGround, cnGrow, cnHeld } from './country.mjs';
         s = s * (0.85 + 0.75 * rlSmooth(0.05, 0.5, e)) + Math.max(-0.14, Math.min(0.10, (e - WD[i]) * 1.2)) + sky * (s < 0 ? 0.62 : 0.34);
         const o = i * 4; land[o + 3] = 255;
         if (neutral) { const v = 128 + (s > 0 ? 120 : 150) * s; land[o] = land[o + 1] = land[o + 2] = v; continue; }
-        const k1 = e < 0.16 ? 0 : rlSmooth(0.22, 0.62, e + 0.05 * noise(wv * 0.03, wu * 0.03)), steep = rlSmooth(0.35, 1.2, rlHypot(gx, gy)) * rlSmooth(0.12, 0.35, e);
+        const k1 = e < 0.16 ? 0 : rlSmooth(0.22, 0.62, e + 0.05 * noise(wv * 0.03, wu * 0.03)), steep = e > 0.12 ? rlSmooth(0.35, 1.2, Math.sqrt(gx * gx + gy * gy)) * rlSmooth(0.12, 0.35, e) : 0;
         let deepIn = 0, fall = 0, blue = 0;
         const k = Math.min(1, k1 * 0.85 + steep * 0.4), sn = e < 0.5 ? 0 : rlSmooth(-sw, sw, deepIn = rlSnow(R, fine[c] / 0.0115, e, WD[i], fall = Math.sqrt(gx * gx + gy * gy), s, sw, wv, wu)); // noise stays within 1.07, so lower ground has no rock and no snow
         const mot = 5 * noise(wv * 0.012, wu * 0.012 + 80) + 3 * noise(wv * 0.05, wu * 0.05 + 80);

@@ -1,15 +1,16 @@
 // Rain, warmth, runoff, lakes and rivers on the finished ground. Research/24-water.md.
 import { makeRain, thirst, seaLevelTemp, lapse, runoff, snowy, melts } from './climate.mjs';
+import { NUM } from './numbers.mjs';
 import { CN, CDX, toCoarse, fromCoarse, channelDepth } from './land.mjs';
 export function water(f) {
   const { g, h, L, place, lem } = f, N = g.N, F = () => new Float64Array(N), rainM = makeRain(CN, CDX)(toCoarse(g, h), place.classes, 12);
   const rain = F(), temp = F(), E = F(), run = F(), lake = F(), warm = F(), firn = F();
-  const months = Array.from({ length: 12 }, F);
+  const months = Array.from({ length: 36 }, F); // rain, thirst of the air, warmth
   for (let i = 0; i < N; i++) {
     const X = g.X[i], Y = g.Y[i], km = L.ground.inland[i] / 1e3, z = Math.max(0, h[i]) / 1e3;
-    for (let m = 0; m < 12; m++) { const T = seaLevelTemp(place, km, m) - lapse(place, m) * z, p = fromCoarse(rainM[m], X, Y); months[m][i] = p; rain[i] += p; firn[i] += p * snowy(T); temp[i] += T / 12; E[i] += thirst(T, seaLevelTemp(place, km, m, 'range'), place.lat, m); }
+    for (let m = 0; m < 12; m++) { const T = seaLevelTemp(place, km, m) - lapse(place, m) * z, p = fromCoarse(rainM[m], X, Y); months[m][i] = p; rain[i] += p; firn[i] += p * snowy(T); temp[i] += T / 12; E[i] += months[m + 12][i] = thirst(T, seaLevelTemp(place, km, m, 'range'), place.lat, m); months[m + 24][i] = T; }
     run[i] = runoff(rain[i], E[i]) / 1000;
-    const T = months.map((_, m) => seaLevelTemp(place, km, m) - lapse(place, m) * z).sort((a, b) => b - a); warm[i] = (T[0] + T[1] + T[2]) / 3; firn[i] -= melts(warm[i]); // the three warmest months; snow left over after them
+    const T = months.slice(24).map(a => a[i]).sort((a, b) => b - a); warm[i] = (T[0] + T[1] + T[2]) / 3; firn[i] -= melts(warm[i]); // the three warmest months; snow left over after them
   }
   lem.route(h, 0, run, f.open);
   // Hollows, highest first: one spills if more arrives than its surface loses; otherwise its lake stops where
@@ -26,7 +27,7 @@ export function water(f) {
     const out = cells.reduce((a, i) => own[lem.down[i]] !== own[s] && Q[i] > Q[a] ? i : a, cells.find(i => own[lem.down[i]] !== own[s]) ?? cells[0]), lost = salt ? Q[out] : Math.min(Q[out], Math.max(0, loss * n * area));
     for (let i = lem.down[out]; lost; i = lem.down[i]) { Q[i] = Math.max(0, Q[i] - lost); if (lem.wet[i] || lem.down[i] === i) break; }
     if (salt && lem.fill[s] - h[cells[0]] > deep) { for (const i of cells) ends[i] = 1; for (let k = 0; k < Math.min(cells.length, 2 * n); k++) brine[cells[k]] = 1; } // salt where water stands when twice as much comes
-    for (let k = 0; k < n; k++) if (full) lake[cells[k]] = level - h[cells[k]]; else marsh[cells[k]] = 1;
+    for (let k = 0; k < n; k++) if (full && level - h[cells[k]] > NUM.reeds) lake[cells[k]] = level - h[cells[k]]; else marsh[cells[k]] = 1;
   }
   const flow = F(); for (let i = 0; i < N; i++) flow[i] = !lem.wet[i] ? Q[i] / 31557600 : 0; // m3/s
   const width = q => 8.29 * Math.pow(q, .543); // metres at mean flow, 52 rivers, r2 0.85

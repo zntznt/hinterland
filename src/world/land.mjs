@@ -183,10 +183,10 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30 } = {}) {
       if ((since += dt) >= S.years / 200 * .99) answer(); // as often as in growth
     }
   };
-  act(S.years * NUM.polish, polish, 0); mud = lem.wet.slice(); // the sea draws back, but its bed is still soft mud and goes on creeping
+  const gone = L.gone.slice(); act(S.years * NUM.polish, polish, 0); const worn = L.gone.map((v, i) => (v - gone[i]) / (S.years * NUM.polish)); mud = lem.wet.slice(); // the sea draws back, but its bed is still soft mud and goes on creeping
   act(NUM.iceAge, 5, NUM.seaIce); act(NUM.iceDeep, 3, NUM.seaDeep); act(NUM.seaBack, 4, 0);
   w.sky(h, g, L.ground, run); lem.route(h, 0, run, open);
   log(`finished at ${dx} m in ${Date.now() - T0} ms`);
-  return { g, h, run, L, lem, S, place, open, broad };
+  return { g, h, run, L, lem, S, place, open, broad, worn };
 }
 export { climb, THETA };

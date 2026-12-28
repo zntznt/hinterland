@@ -30,6 +30,12 @@ export const NUM = {
   seaBack: num('years since the sea came back', 6500, 'yr', 'measured', '22: steady sea level, Ebro example'),
   snowLine: num('air temperature at which half the fall is snow', 1, 'C', 'measured', '23: Jennings and others 2018, 17.8 million observations; 95% of stations -0.4 to 2.4'),
   daySpread: num('spread of daily warmth around a month\'s mean', 4.5, 'C', 'gap', 'general knowledge'),
+  soilMade: num('soil made from bare rock', .32e-3, 'm/yr', 'measured', '25: R3, .05 to 2 mm a year in Australia and California; the middle by ratio'),
+  soilFade: num('how fast burial slows it', 3, '1/m', 'measured', '25: R3, 2 to 4'),
+  roots: num('depth roots use', 1.5, 'm', 'gap', 'general knowledge'),
+  bareSoil: num('water a crop season loses from bare soil', 110, 'mm', 'measured', '25: R11, French and Schultz 1984; later work 60'),
+  akron: num('thirst of the air where crop water use was measured', 5.6, 'mm/day', 'derived', '25: Akron, Colorado, May to July'),
+  reeds: num('deepest water that reeds root in', 2, 'm', 'gap', 'general knowledge: the usual line between marsh and open water'),
   polish: num('share of the history run again at the fine grain', 0.05, '', 'technical', 'long enough for small valleys to form'),
 };
 const weak = (name, v, src) => ({ name, weak: num('weakness: ' + name, v, 'index', 'derived', src) });

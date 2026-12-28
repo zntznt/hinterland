@@ -5,6 +5,7 @@ import { growLand, finish, SHEET } from '../../src/world/land.mjs';
 import { raster, nearest } from '../../src/world/raster.mjs';
 import { rlNoise } from '../../src/relief.mjs';
 import { water } from '../../src/world/water.mjs';
+import { soils } from '../../src/world/soil.mjs';
 const [, , seed, set, key, out] = process.argv, places = JSON.parse(fs.readFileSync(new URL('../../src/world/places.json', import.meta.url)));
 const place = places.find(p => p.key === key), log = m => console.log(' ', m);
 const w = growLand(+seed, place, settings[set], { log }), f = finish(w, +(process.env.DX || 604), { log });
@@ -13,6 +14,7 @@ const dir = `${out}/${set}-${key}-${seed}`, PW = 2400, PH = 1500; fs.mkdirSync(d
 const save = (n, a) => fs.writeFileSync(`${dir}/${n}.f32`, Buffer.from(raster(f.g, a, PW, PH, SHEET.w, SHEET.h).buffer));
 const kinds = ['granite', 'gneiss', 'slate', 'quartzite', 'greenstone', 'lava', 'limestone', 'sandstone', 'shale', 'youngSand', 'clay', 'loose'];
 save('h', f.h); save('rain', W.rain); save('temp', W.temp); save('thirst', W.thirst); save('lake', W.lake); save('sea', f.lem.wet); save('warm', W.warm); save('firn', W.firn); save('loose', f.L.loose); save('marsh', W.marsh); save('brine', W.brine);
+{ const s = soils(f, W); for (const k in s) save(k, s[k]); }
 const nn = rlNoise(5), rockOf = Float32Array.from({ length: f.g.N }, (_, i) => kinds.indexOf(f.L.ground.rock(i, f.L.gone[i]).key));
 fs.writeFileSync(`${dir}/rock.f32`, Buffer.from(nearest(f.g, rockOf, PW, PH, SHEET.w, SHEET.h, (x, y) => 2600 * nn(x * .011, y * .011) + 1100 * nn(x * .035, y * .035) + 260 * nn(x * .13, y * .13)).buffer));
 fs.writeFileSync(`${dir}/meta.json`, JSON.stringify({ W: PW, H: PH, seed: +seed, setting: f.S.name, place: place.name, years: f.S.years, kinds, rivers: W.rivers }));

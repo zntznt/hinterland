@@ -7,8 +7,9 @@ const DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 export const CROPS = { wheat: [5, 0, 1600, 507, .37], maize: [14, 5, 1600, 369, .4] };
 
 // How deep the soil lies: rock turns to soil more slowly the deeper it is buried, and slopes lose it. worn: m a year; age: years it has had.
-export function depth(worn, age) {
-  const steady = worn > 0 ? Math.log(NUM.soilMade / worn) / NUM.soilFade : Infinity, young = Math.log(1 + NUM.soilFade * NUM.soilMade * age) / NUM.soilFade;
+export function depth(worn, age, rain) {
+  const made = NUM.soilDry * Math.pow(Math.max(1, rain) / NUM.soilDryRain, Math.log(NUM.soilWet / NUM.soilDry) / Math.log(1e4 / NUM.soilDryRain)); // wet rock rots faster
+  const steady = worn > 0 ? Math.log(made / worn) / NUM.soilFade : Infinity, young = Math.log(1 + NUM.soilFade * made * age) / NUM.soilFade;
   return Math.max(0, Math.min(steady, young));
 }
 // One place through the year until it repeats: P rain, E thirst of the air (both mm a month), T warmth, W water the soil can hold.
@@ -36,13 +37,14 @@ export const growth = (T, P) => 30 * Math.min(1 / (1 + Math.exp(1.315 - .119 * T
 export const trees = (P, warm) => Math.min(1, Math.max(0, .14 * P - 14.2) / 80) * Math.min(1, Math.max(0, (warm - 5) / 2));
 
 export function soils(f, W) {
-  const { g, L, S } = f, N = g.N, F = () => new Float32Array(N), o = { deep: F(), holds: F(), leach: F(), grow: F(), tree: F(), wheat: F(), maize: F(), cold: F() }, P = new Float64Array(12), E = new Float64Array(12), T = new Float64Array(12), use = new Float64Array(12), age = S.years * NUM.polish;
+  const { g, L, S } = f, N = g.N, F = () => new Float32Array(N), o = { deep: F(), holds: F(), leach: F(), grow: F(), tree: F(), wheat: F(), maize: F(), cold: F(), steep: F() }, P = new Float64Array(12), E = new Float64Array(12), T = new Float64Array(12), use = new Float64Array(12), age = S.years * NUM.polish;
   for (let i = 0; i < N; i++) {
     if (f.lem.wet[i] || W.lake[i]) continue;
     for (let m = 0; m < 12; m++) { P[m] = W.months[m][i]; E[m] = W.months[m + 12][i]; T[m] = W.months[m + 24][i]; }
-    o.cold[i] = Math.min(...T); o.deep[i] = Math.min(NUM.roots, depth(f.worn[i], age) + L.loose[i]); const hold = o.holds[i] = o.deep[i] * HOLD[L.kind(i).key];
+    o.cold[i] = Math.min(...T); o.deep[i] = Math.min(NUM.roots, depth(f.worn[i], age, W.rain[i]) + L.loose[i]); const hold = o.holds[i] = o.deep[i] * HOLD[L.kind(i).key];
     o.leach[i] = year(P, E, T, hold, use); o.grow[i] = growth(W.temp[i], W.rain[i]); o.tree[i] = trees(W.rain[i], W.warm[i]) * Math.min(1, o.deep[i] / .3);
-    o.wheat[i] = grain(use, E, T, CROPS.wheat); o.maize[i] = grain(use, E, T, CROPS.maize);
+    { const x = i % g.nx; let s = 0; for (const j of [x ? i - 1 : i, x < g.nx - 1 ? i + 1 : i, i >= g.nx ? i - g.nx : i, i + g.nx < N ? i + g.nx : i]) if (j !== i) s = Math.max(s, Math.abs(f.h[i] - f.h[j]) / Math.hypot(g.X[i] - g.X[j], g.Y[i] - g.Y[j])); o.steep[i] = Math.atan(s) * 180 / Math.PI; }
+    if (o.steep[i] <= NUM.plough) { o.wheat[i] = grain(use, E, T, CROPS.wheat); o.maize[i] = grain(use, E, T, CROPS.maize); }
   }
   return o;
 }

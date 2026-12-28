@@ -19,6 +19,6 @@ im=Image.new('RGB',(W*2+40,H*2+40),'white');im.paste(Image.open(sys.argv[2]).con
 d=ImageDraw.Draw(im);x,y=W+120,H+100;d.text((x,y),'What would grow here, before people',fill='black',font=f(64));y+=100
 for (n,c,_),p in zip(K,share):
     if p>=.1: d.rectangle([x,y,x+70,y+44],fill=c,outline=(90,90,90));d.text((x+95,y),f'{n}, {p:.0f}%' if p>=1 else f'{n}, under 1%',fill='black',font=f(42));y+=62
-y+=50;d.text((x,y),'Most grain that water allows, tonnes a hectare',fill='black',font=f(64));y+=80;d.text((x,y),'Wheat or maize, whichever gives more. Real farms in 1910 got a quarter to a half of this.',fill=(70,70,70),font=f(38));y+=80
+y+=50;d.text((x,y),'Most grain that water allows, tonnes a hectare',fill='black',font=f(64));y+=80;d.text((x,y),'Wheat or maize, whichever gives more. None where slopes pass 15 degrees. Farms in 1910 got a quarter to a half.',fill=(70,70,70),font=f(38));y+=80
 for _,c,n in R: d.rectangle([x,y,x+70,y+44],fill=c,outline=(90,90,90));d.text((x+95,y),n,fill='black',font=f(42));y+=62
 kind.tofile(D+'kind.u8');im.save(sys.argv[3]);print(sys.argv[1].split('/')[-1],', '.join(f'{n} {p:.0f}%' for (n,_,_),p in zip(K,share) if p>=1))

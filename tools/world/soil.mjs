@@ -17,4 +17,4 @@ for (const [k, { lat, P, T, R }] of Object.entries(places)) {
 }
 assert(got.Goodland.maize < .65 * got.Topeka.maize, 'maize should lose much of its ceiling going west'); assert(got.Topeka.wheat > .94 && got.Rothamsted.wheat > 2.2 && got.Jackson.maize > .95, 'ceilings must lie above what farms got');
 assert(got.Batumi.leach > 500 && got.Tbilisi.leach < 50, 'wet Batumi leached, dry Tbilisi not'); assert(got.Tbilisi.tree < 100 && got.Batumi.tree === 100);
-assert(depth(1, 1e6) === 0 && depth(1e-5, 1e6) > depth(1e-4, 1e6), 'fast wear bares the rock');
+assert(depth(1, 1e6, 1000) === 0 && depth(1e-5, 1e6, 1000) > depth(5e-5, 1e6, 1000), 'fast wear bares the rock');

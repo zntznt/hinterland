@@ -1,6 +1,7 @@
 // Real sea weather carried over our mountains. Smith and Barstad's linear model of mountain rain,
 // with a budget so air cannot rain more than it holds. Research/23-climate-model.md.
 import { makeFft, waves } from './fft.mjs';
+import { NUM } from './numbers.mjs';
 const LV = 2.5e6, RV = 461.5, RD = 287, CP = 1004, GR = 9.81;
 const TAU = 1000;   // s, each of two cloud delays: the published standard example
 const NM = 0.005;   // 1/s, stability of moist air: same source, the weakest constant here
@@ -12,12 +13,13 @@ export function makeRain(n, dx) {
   const fft = makeFft(n), k = waves(n, dx), l = waves(n, dx).map(v => -v); // rows run south
   const N = n * n, hr = new Float64Array(N), hi = new Float64Array(N), pr = new Float64Array(N), pi = new Float64Array(N), I = new Float64Array(N);
   return function rain(h, classes, months = 12) {
-    for (let i = 0; i < N; i++) { hr[i] = Math.max(h[i], 0); hi[i] = 0; }
-    fft(hr, hi);
     const out = Array.from({ length: months }, () => new Float64Array(N));
     for (const [mo, dir, hours, U, W, T0, lapse, P0] of classes) {
       const gam = lapse / 1000, u = -U * Math.sin(dir * Math.PI / 180), v = -U * Math.cos(dir * Math.PI / 180);
       const Hw = RV * T0 * T0 / (LV * gam), Cw = W / Hw * moistLapse(T0 - 3, 92000) / gam;
+      // air thins and dries as it climbs: above height h only e^(-h / Hw) of the water is left to fall, so each metre of slope counts by that much
+      for (let i = 0; i < N; i++) { hr[i] = Hw * (1 - Math.exp(-Math.max(h[i], 0) / Hw)); hi[i] = 0; }
+      fft(hr, hi);
       for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
         const q = y * n + x; let s = u * k[x] + v * l[y]; if (Math.abs(s) < 1e-9) s = 1e-9;
         const m2 = (NM * NM - s * s) / (s * s) * (k[x] * k[x] + l[y] * l[y]);
@@ -35,13 +37,13 @@ export function makeRain(n, dx) {
       for (let j = 0; j < n; j++) {
         const a = fwd ? j : n - 1 - j, prev = fwd ? a - 1 : a + 1;
         for (let b = 0; b < n; b++) {
-          const q = at(a, b); let lost = 0;
+          const q = at(a, b); let lost = 0; // water lost upwind, beyond what the height alone has already taken
           if (j) {
             const src = Math.min(n - 1, Math.max(0, b - sl)), i0 = Math.min(src | 0, n - 2), w = src - i0, q0 = at(prev, i0), q1 = at(prev, i0 + 1);
             const e = z => I[z] + Math.max(0, Math.max(pr[z] * 3600 + P0, 0) - P0) * step;
             lost = e(q0) * (1 - w) + e(q1) * w;
           }
-          I[q] = lost; sum[q] += Math.max(pr[q] * 3600 + P0, 0) * Math.exp(-lost / flux) * hours;
+          I[q] = lost; sum[q] += Math.max(pr[q] * 3600 + P0, 0) * Math.min(1, Math.exp(Math.max(h[q], 0) / Hw - lost / flux)) * hours;
         }
       }
     }
@@ -70,5 +72,9 @@ export function seaLevelTemp(place, km, m, key = 'temp') {
   for (let i = 1; i < x.length; i++) if (km < x[i]) { const f = (km - x[i - 1]) / (x[i] - x[i - 1]); return t[i - 1][m] * (1 - f) + t[i][m] * f; }
   return t[t.length - 1][m];
 }
+// Share of a month's fall that comes as snow: half at 1.0 C, with days spread around the month's mean.
+export const snowy = T => 1 / (1 + Math.exp((T - NUM.snowLine) * 1.7 / NUM.daySpread));
+// What the warm season can melt, mm a year: the fall that keeps 70 glaciers level at that summer warmth (Ohmura and others 1992).
+export const melts = T => T > -4 ? 645 + 296 * T + 9 * T * T : 0;
 // Runoff, mm a year: Fu's form of the Budyko curve. w = 2.6 is the original curve.
 export const runoff = (P, E, w = 2.6) => { if (P <= 0) return 0; const f = E / P; return P * (Math.pow(1 + Math.pow(f, w), 1 / w) - f); };

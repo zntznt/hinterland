@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { rlNoise, rlSmooth as S, rlBlur, rlGully } from '../../src/relief.mjs';
 const D = process.argv[2], M = JSON.parse(fs.readFileSync(`${D}/meta.json`)), { W, H } = M, N = W * H, px = 1600 / W, mpp = 483200 / W; // px: map units to a pixel
 const F = n => { const b = fs.readFileSync(`${D}/${n}.f32`), a = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); for (let i = 0; i < N; i++) if (a[i] !== a[i]) a[i] = i ? a[i - 1] : 0; return a; };
-const h = F('h'), rain = F('rain'), dryness = F('thirst'), warm = F('warm'), temp = F('temp'), seaM = F('sea'), rock = F('rock'), loose = F('loose'), marshM = F('marsh'), brine = F('brine'), noise = rlNoise(M.seed * 7 + 3);
+const h = F('h'), rain = F('rain'), dryness = F('thirst'), warm = F('warm'), firn = F('firn'), temp = F('temp'), seaM = F('sea'), rock = F('rock'), loose = F('loose'), marshM = F('marsh'), brine = F('brine'), noise = rlNoise(M.seed * 7 + 3);
 // the live map's palette
 const LAND = { grass: [205, 212, 160], steppe: [226, 218, 178], bare: [228, 206, 170], moor: [192, 192, 158], marsh: [170, 198, 166] }, WOODS = [101, 131, 88], FIR = [77, 111, 86], SNOW = [229, 236, 244];
 const STONE = { granite: [196, 182, 172], gneiss: [172, 160, 152], slate: [142, 144, 152], quartzite: [206, 196, 180], greenstone: [140, 150, 136], lava: [128, 118, 114], limestone: [214, 208, 192], sandstone: [208, 172, 132], shale: [164, 154, 142], youngSand: [212, 192, 152], clay: [188, 176, 150], loose: [214, 204, 170] };
@@ -56,8 +56,8 @@ for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     mix(c, leaf, .8 * stand * (1 - .4 * S(.2, .4, stp)));
     const mist = .2 * S(.7, 1.3, wet) * S(-.1, .6, n1 + .6 * hollow) * (1 - S(.02, .1, stp)); if (mist > 0) mix(c, [214, 226, 206], mist); // damp air over low ground
     let s = light(gx, gy); s = s * (.85 + .75 * S(150, 1500, e)) + Math.max(-.14, Math.min(.1, -lie / 900));
-    // snow stays where a year's fall is more than its warm months can melt (Ohmura and others 1992, 70 glaciers)
-    const t3 = warm[i], melt = t3 > -4 ? 645 + 296 * t3 + 9 * t3 * t3 : 0, sn = S(-500, 500, rain[i] - melt - 900 * S(.35, .7, stp) + 500 * hollow - 500 * Math.max(-.5, Math.min(.5, s)) + 420 * n2 + 300 * n3);
+    // snow stays where a year's snowfall is more than its warm months can melt
+    const sn = S(-500, 500, firn[i] - 900 * S(.35, .7, stp) + 500 * hollow - 500 * Math.max(-.5, Math.min(.5, s)) + 420 * n2 + 300 * n3);
     if (sn > 0) { mix(c, SNOW, sn); if (s > 0) s *= 1 - .6 * sn; }
     if (s > 0) { const t = .8 * (1 - Math.exp(-s * 2.2)); c[0] += (255 - c[0]) * t; c[1] += (250 - c[1]) * t; c[2] += (232 - c[2]) * t * .9; } else mix(c, [70, 78, 104], .62 * (1 - Math.exp(s * 2.6))); // warm light, cool shade
   }

@@ -1,15 +1,15 @@
 // Rain, warmth, runoff, lakes and rivers on the finished ground. Research/24-water.md.
-import { makeRain, thirst, seaLevelTemp, lapse, runoff } from './climate.mjs';
+import { makeRain, thirst, seaLevelTemp, lapse, runoff, snowy, melts } from './climate.mjs';
 import { CN, CDX, toCoarse, fromCoarse, channelDepth } from './land.mjs';
 export function water(f) {
   const { g, h, L, place, lem } = f, N = g.N, F = () => new Float64Array(N), rainM = makeRain(CN, CDX)(toCoarse(g, h), place.classes, 12);
-  const rain = F(), temp = F(), E = F(), run = F(), lake = F(), warm = F();
+  const rain = F(), temp = F(), E = F(), run = F(), lake = F(), warm = F(), firn = F();
   const months = Array.from({ length: 12 }, F);
   for (let i = 0; i < N; i++) {
     const X = g.X[i], Y = g.Y[i], km = L.ground.inland[i] / 1e3, z = Math.max(0, h[i]) / 1e3;
-    for (let m = 0; m < 12; m++) { const T = seaLevelTemp(place, km, m) - lapse(place, m) * z, p = fromCoarse(rainM[m], X, Y); months[m][i] = p; rain[i] += p; temp[i] += T / 12; E[i] += thirst(T, seaLevelTemp(place, km, m, 'range'), place.lat, m); }
+    for (let m = 0; m < 12; m++) { const T = seaLevelTemp(place, km, m) - lapse(place, m) * z, p = fromCoarse(rainM[m], X, Y); months[m][i] = p; rain[i] += p; firn[i] += p * snowy(T); temp[i] += T / 12; E[i] += thirst(T, seaLevelTemp(place, km, m, 'range'), place.lat, m); }
     run[i] = runoff(rain[i], E[i]) / 1000;
-    const T = months.map((_, m) => seaLevelTemp(place, km, m) - lapse(place, m) * z).sort((a, b) => b - a); warm[i] = (T[0] + T[1] + T[2]) / 3; // the three warmest months
+    const T = months.map((_, m) => seaLevelTemp(place, km, m) - lapse(place, m) * z).sort((a, b) => b - a); warm[i] = (T[0] + T[1] + T[2]) / 3; firn[i] -= melts(warm[i]); // the three warmest months; snow left over after them
   }
   lem.route(h, 0, run, f.open);
   // Hollows, highest first: one spills if more arrives than its surface loses; otherwise its lake stops where
@@ -35,5 +35,5 @@ export function water(f) {
   const heads = []; for (let q = lem.count - 1; q >= 0; q--) { const i = lem.order[q]; if (!lem.wet[i] && !ends[i] && flow[i] >= least) heads.push(i); }
   heads.sort((a, b) => h[b] - h[a]);
   for (const s of heads) { if (seen[s]) continue; const l = []; let i = s; for (;;) { l.push([Math.round(g.X[i]), Math.round(g.Y[i]), +width(flow[i] || flow[s]).toFixed(1)]); if (seen[i] || ends[i] || flow[i] < least || lem.wet[i] || lem.down[i] === i) break; seen[i] = 1; i = lem.down[i]; } if (l.length > 2) rivers.push(l); }
-  return { rain, temp, warm, thirst: E, months, run, flow, lake, lakes, marsh, brine, rivers };
+  return { rain, temp, warm, firn, thirst: E, months, run, flow, lake, lakes, marsh, brine, rivers };
 }

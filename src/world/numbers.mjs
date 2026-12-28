@@ -27,6 +27,8 @@ export const NUM = {
   iceAge: num('length of the last ice age before its peak', 90e3, 'yr', 'gap', 'general knowledge'),
   iceDeep: num('length of its deepest part', 15e3, 'yr', 'gap', 'general knowledge'),
   seaBack: num('years since the sea came back', 6500, 'yr', 'measured', '22: steady sea level, Ebro example'),
+  snowLine: num('air temperature at which half the fall is snow', 1, 'C', 'measured', '23: Jennings and others 2018, 17.8 million observations; 95% of stations -0.4 to 2.4'),
+  daySpread: num('spread of daily warmth around a month\'s mean', 4.5, 'C', 'gap', 'general knowledge'),
   polish: num('share of the history run again at the fine grain', 0.05, '', 'technical', 'long enough for small valleys to form'),
 };
 const weak = (name, v, src) => ({ name, weak: num('weakness: ' + name, v, 'index', 'derived', src) });

@@ -13,7 +13,8 @@ const one = (name, lo, hi, unit, places) => { num(name, (lo + hi) / 2, unit, 'dr
 function pile(r, shares, bed, whole) {
   const all = Object.values(shares).reduce((a, b) => a + b), beds = [], total = whole(r); let z = 0;
   while (z < total) { let u = r.u() * all, k; for (k in shares) if ((u -= shares[k]) <= 0) break; beds.push([z += bed(r), ROCK[k]]); }
-  return d => { let a = 0, b = beds.length - 1; if (d >= beds[b][0]) return null; while (a < b) { const m = (a + b) >> 1; if (beds[m][0] > d) b = m; else a = m + 1; } return beds[a][1]; };
+  const at = d => { let a = 0, b = beds.length - 1; if (d >= beds[b][0]) return null; while (a < b) { const m = (a + b) >> 1; if (beds[m][0] > d) b = m; else a = m + 1; } return beds[a][1]; };
+  at.list = beds; return at;
 }
 // Old crust: bands of different rock along one grain, warped.
 function basement(r, n, kinds, width) {
@@ -176,7 +177,7 @@ export function past(r, n) {
     breaks(t, Math.min(years, t + L), firm); t += L;
   }
   // 5. today
-  const act = r.u(), last = Math.min(years * .6, 25e6), begin = years - last; let vents = null, tag;
+  const act = r.u(), last = Math.min(years * .6, 25e6), begin = years - last; let vents = null, tag, volcanic = () => 0;
   if (act < .4) { tag = 'quiet shore'; if (r.u() < .6) rift(turn(), r.between(-.1, .5) * wide, years - Math.min(last, 12e6), years, 'young faulted hills'); }
   else if (act < .7) { // crusts colliding, inland of the shore, following the old grain where it can
     tag = 'collision'; const B = belt(r, n, r.u() < .5 ? oldA + .3 * r.normal() : turn(), r.between(.05, .5) * wide), W = r.between(65e3, 200e3), U = M.lift(r), end = r.between(-2e5, 1.5e5), dir = r.u() < .5 ? 1 : -1, F = [];
@@ -188,6 +189,7 @@ export function past(r, n) {
   } else { // sea floor going down under the shore
     tag = 'volcanic coast'; const U = M.arcLift(r) * 2, line = r.between(90e3, 190e3), ridge = r.between(15e3, 45e3), gap = M.vents(r), band = M.band(r);
     eps.push({ held: true, from: begin, to: years, U: (x, y) => { const u = inland(x, y), w = x * -ss + y * cs, a = .9 + 1.1 * n(w, 1e5, 9e4), b = .9 + 1.1 * n(w, 7e5, 1.1e5); return U * (Math.max(0, a) * Math.exp(-(((u - ridge) / 17e3) ** 2)) + Math.max(0, b) * Math.exp(-(((u - line) / 42e3) ** 2)) - .25 * Math.exp(-(((u - (ridge + line) / 2) / 25e3) ** 2))); } });
+    volcanic = (x, y) => Math.abs(inland(x, y) - line) < band / 2 ? 1 : 0;
     vents = { rate: 1.5e6 * gap / 1e6, place: () => { for (let q = 0; q < 60; q++) { const x = r.between(-7e4, wide + 7e4), y = r.between(-7e4, SHEET.h + 7e4); if (Math.abs(inland(x, y) - line) < band / 2) return [x, y]; } } };
   }
   names.unshift(tag);
@@ -196,7 +198,8 @@ export function past(r, n) {
     on: g => {
       const N = g.N, f = () => new Float64Array(N), lidT = f(), fo = f(), old = f(), top = f(), inl = f(), base = [], rises = eps.map(e => ({ held: e.held, faults: e.faults, from: e.from, to: e.to, U: f() }));
       for (let i = 0; i < N; i++) { const x = g.X[i], y = g.Y[i]; lidT[i] = lid(x, y); fo[i] = fold(x, y); old[i] = inOld(x, y); top[i] = oldBody(x, y); inl[i] = inland(x, y); base[i] = bases[block(x, y)](x, y); eps.forEach((e, k) => { rises[k].U[i] = e.U(x, y); }); }
-      return { rises, inland: inl, rock: (i, d) => d < lidT[i] ? cover(d) || ROCK.shale : d > top[i] ? ROCK.granite : old[i] > .1 && fo[i] + d < 8800 ? foldBeds(Math.max(0, fo[i] + d)) || base[i] : base[i] };
+      const book = () => ({ cover: cover.list, fold: foldBeds.list, lid: lidT, fo, old, top, base, firm: Float32Array.from({ length: N }, (_, i) => firm(g.X[i], g.Y[i])), volcanic: Uint8Array.from({ length: N }, (_, i) => volcanic(g.X[i], g.Y[i])) }); // what lies where, for the search for ores
+      return { rises, inland: inl, book, rock: (i, d) => d < lidT[i] ? cover(d) || ROCK.shale : d > top[i] ? ROCK.granite : old[i] > .1 && fo[i] + d < 8800 ? foldBeds(Math.max(0, fo[i] + d)) || base[i] : base[i] };
     } };
   if (vents) { let next = begin; S.burst = (t, span, h, lava, g) => { for (; next < t + span; next += -Math.log(1 - r.u()) * vents.rate) { const p = vents.place(); if (p) cone(r, p, h, lava, g); } }; }
   return S;

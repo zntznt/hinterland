@@ -102,7 +102,7 @@ export function growLand(seed, place, setting, { log = () => {}, dx = CELL, step
     const P = rain(toCoarse(gg, hh), year, 1)[0];
     for (let i = 0; i < gg.N; i++) {
       const p = fromCoarse(P, gg.X[i], gg.Y[i]); let E = 0; const km = ground.inland[i] / 1e3, z = Math.max(0, hh[i]) / 1e3;
-      for (let m = 0; m < 12; m++) E += thirst(seaLevelTemp(place, km, m) - lapse(place.lat, m) * z, seaLevelTemp(place, km, m, 'range'), place.lat, m);
+      for (let m = 0; m < 12; m++) E += thirst(seaLevelTemp(place, km, m) - lapse(place, m) * z, seaLevelTemp(place, km, m, 'range'), place.lat, m);
       out[i] = Math.max(.001, runoff(p, E) / 1000);
     }
   }

@@ -29,6 +29,17 @@ for key,name,lat,lon0 in (('ws','monsoon coast',17.0,73.3),('or','cool coast wit
                 u=max((U[q]*W[q]).mean()/W[q].mean(),1.)
                 C.append([m,s*45,round(len(q)/yrs*scale,2),round(u,2),round(W[q].mean(),2),round(T0[q].mean(),2),round(max(gam[q].mean(),.003)*1000,3),round(P[q].mean(),3)])
     # temperature at sea level against distance inland, and the daily range
+    # how much the ground cools with height, month by month: fitted to the climate grid around the place,
+    # beside distance from the west shore and latitude (degrees C per km)
+    X=[];Y=[]
+    for j in range(int((lat-3+90)*6),int((lat+3+90)*6)):
+        i=int((lon0+180)*6)-24;n=0
+        while n<60 and not np.isfinite(T[j,i%2160,0]): i+=1;n+=1
+        for k in range(int(480/(111.32*math.cos(math.radians(lat))/6))):
+            c=(i+k)%2160
+            if np.isfinite(T[j,c,0]) and np.isfinite(E[j,c]): X.append([1,E[j,c]/1000,k,k*k,j]);Y.append(T[j,c])
+    X=np.array(X,float);X[:,4]-=X[:,4].mean();fit=np.linalg.lstsq(X,np.array(Y,float),rcond=None)[0];LAP=-fit[1]
+    print(key,'cooling with height by month',[round(float(v),1) for v in LAP],'from',len(X),'cells up to',round(X[:,1].max(),1),'km')
     bins=[0,20,40,60,100,150,200,300,480];km=111.32*math.cos(math.radians(lat))/6;S=[[] for _ in bins[1:]]
     for j in range(int((lat-1.35+90)*6),int((lat+1.35+90)*6)):
         i0=int((lon0+180)*6);row=np.isfinite(T[j,:,0])
@@ -38,12 +49,12 @@ for key,name,lat,lon0 in (('ws','monsoon coast',17.0,73.3),('or','cool coast wit
             c=(i+k)%2160
             if not row[c]: break
             b=np.searchsorted(bins,(k+.5)*km,side='right')-1
-            if b<len(S): S[b].append(np.r_[T[j,c]+4.9*E[j,c]/1000,R[j,c]])
+            if b<len(S): S[b].append(np.r_[T[j,c]+LAP*E[j,c]/1000,R[j,c]])
     prof=[np.mean(x,0) if x else None for x in S];last=None
     for k,p in enumerate(prof):
         if p is None: prof[k]=last
         last=prof[k]
     wind=[[round(float((ok&(mon==m+1)&(sec==s)).sum()/max(1,(ok&(mon==m+1)).sum())),3) for s in range(8)] for m in range(12)]
-    out.append(dict(key=key,name=name,lat=lat,sea='W',km=[(x+y)/2 for x,y in zip(bins,bins[1:])],temp=[[round(float(v),1) for v in p[:12]] for p in prof],range=[[round(float(v),1) for v in p[12:]] for p in prof],wind=wind,seaRain=round(float(ns.sum()/ny)),classes=C))
+    out.append(dict(key=key,name=name,lat=lat,sea='W',lapse=[round(float(v),2) for v in LAP],km=[(x+y)/2 for x,y in zip(bins,bins[1:])],temp=[[round(float(v),1) for v in p[:12]] for p in prof],range=[[round(float(v),1) for v in p[12:]] for p in prof],wind=wind,seaRain=round(float(ns.sum()/ny)),classes=C))
     print(key,len(C),'classes, sea rain',round(ns.sum()/ny),'T coast',[round(float(x),1) for x in prof[0][:12:3]],'inland',[round(float(x),1) for x in prof[-1][:12:3]],'cells',[len(x) for x in S])
 json.dump(out,open(OUT,'w'),separators=(',',':'))

@@ -63,9 +63,8 @@ export function sun(lat, m) {
 }
 // Possible evaporation, mm a month (Hargreaves).
 export const thirst = (T, range, lat, m) => Math.max(0, .0023 * (T + 17.8) * Math.sqrt(Math.max(range, 0)) * sun(lat, m)) * DAYS[m];
-// Lapse of the ground by month, C per km: measured on Oregon's wet side, 1991 to 2020; the southern half of the world is shifted six months.
-const LAPSE = [5.9, 6.0, 6.2, 5.5, 4.4, 3.9, 3.1, 3.4, 4.1, 4.7, 5.6, 5.9];
-export const lapse = (lat, m) => LAPSE[lat < 0 ? (m + 6) % 12 : m];
+// Cooling of the ground with height, C per km by month, measured around each place.
+export const lapse = (place, m) => place.lapse[m];
 export function seaLevelTemp(place, km, m, key = 'temp') {
   const x = place.km, t = place[key]; if (km <= x[0]) return t[0][m];
   for (let i = 1; i < x.length; i++) if (km < x[i]) { const f = (km - x[i - 1]) / (x[i] - x[i - 1]); return t[i - 1][m] * (1 - f) + t[i][m] * f; }

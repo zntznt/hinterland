@@ -9,3 +9,13 @@ export function raster(g, a, W, H, w, h) {
   for (let y = 0; y < ny - 1; y++) for (let x = 0; x < nx - 1; x++) { const i = y * nx + x; if ((x + y) & 1) { tri(i, i + 1, i + nx); tri(i + 1, i + nx + 1, i + nx); } else { tri(i, i + 1, i + nx + 1); tri(i, i + nx + 1, i + nx); } }
   return out;
 }
+// Which cell each picture point lies nearest to, for things that cannot be averaged. sway bends the borders a little.
+export function nearest(g, a, W, H, w, h, sway = () => 0) {
+  const out = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const X = (x + .5) * w / W + sway(x, y), Y = (y + .5) * h / H + sway(x + 999, y), cx = Math.min(g.nx - 2, Math.max(1, Math.floor((X + g.margin) / g.dx))), cy = Math.min(g.ny - 2, Math.max(1, Math.floor((Y + g.margin) / g.dx))); let best = 1e18, b = 0;
+    for (let q = -1; q < 2; q++) for (let p = -1; p < 2; p++) { const j = (cy + q) * g.nx + cx + p, d = (g.X[j] - X) ** 2 + (g.Y[j] - Y) ** 2; if (d < best) { best = d; b = j; } }
+    out[y * W + x] = a[b];
+  }
+  return out;
+}

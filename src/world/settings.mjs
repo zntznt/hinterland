@@ -195,9 +195,9 @@ export function past(r, n) {
   names.unshift(tag);
   const S = { name: names.join(', '), key: 'past', Te: r.between(18e3, 55e3), years, inland,
     first: (x, y) => { const u = inland(x, y); return u < 0 ? sea(u) : Math.max(12, high * (.35 + .3 * smooth(0, 2.5e5, u)) + 220 * swell(x + 9e5, y) + 260 * inOld(x, y)) * smooth(-2e3, 2.5e4, u) + 12 + 25 * n(x, y, 2e4) * smooth(0, 3e4, u) + 6 * n(x, y, 5e3); },
-    on: g => {
+    on: (g, still) => { // still: the ground has finished moving
       const N = g.N, f = () => new Float64Array(N), lidT = f(), fo = f(), old = f(), top = f(), inl = f(), base = [], rises = eps.map(e => ({ held: e.held, faults: e.faults, from: e.from, to: e.to, U: f() }));
-      for (let i = 0; i < N; i++) { const x = g.X[i], y = g.Y[i]; lidT[i] = lid(x, y); fo[i] = fold(x, y); old[i] = inOld(x, y); top[i] = oldBody(x, y); inl[i] = inland(x, y); base[i] = bases[block(x, y)](x, y); eps.forEach((e, k) => { rises[k].U[i] = e.U(x, y); }); }
+      for (let i = 0; i < N; i++) { const x = g.X[i], y = g.Y[i]; lidT[i] = lid(x, y); fo[i] = fold(x, y); old[i] = inOld(x, y); top[i] = oldBody(x, y); inl[i] = inland(x, y); base[i] = bases[block(x, y)](x, y); if (!still) eps.forEach((e, k) => { rises[k].U[i] = e.U(x, y); }); }
       const book = () => ({ cover: cover.list, fold: foldBeds.list, lid: lidT, fo, old, top, base, firm: Float32Array.from({ length: N }, (_, i) => firm(g.X[i], g.Y[i])), volcanic: Uint8Array.from({ length: N }, (_, i) => volcanic(g.X[i], g.Y[i])) }); // what lies where, for the search for ores
       return { rises, inland: inl, book, rock: (i, d) => d < lidT[i] ? cover(d) || ROCK.shale : d > top[i] ? ROCK.granite : old[i] > .1 && fo[i] + d < 8800 ? foldBeds(Math.max(0, fo[i] + d)) || base[i] : base[i] };
     } };

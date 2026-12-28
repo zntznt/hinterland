@@ -139,7 +139,9 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
     for (let q = 0; q < count; q++) { const i = order[q], b = down[i]; if (b === i || wet[i] || lake[i]) continue; const most = h[b] + STAND * len[i]; if (h[i] > most) { slid[b] += (h[i] - most) * s; h[i] = most; } }
     return out; // cubic metres that reached the sea or left the edge
   }
-  return { nx, ny, dx, N, step, route, wet, fill, Q, A, down, len, order, sedIn, get count() { return count; } };
+  return { nx, ny, dx, N, step, route, wet, fill, Q, A, down, len, order, sedIn, get count() { return count; },
+    // which rivers are about to leave their beds: without it a land read back would not route its water the same way
+    get memory() { return { built, turn, Q: Q.slice(), A: A.slice() }; }, set memory(m) { built.set(m.built); Q.set(m.Q); A.set(m.A); turn = m.turn; } };
 }
 
 // The climb hidden inside a cell. A grid sees streams only down to one cell of land, but real

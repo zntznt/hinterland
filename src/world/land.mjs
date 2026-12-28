@@ -83,8 +83,8 @@ export function makeSea(g, gate) {
   };
 }
 
-function layers(g, S) { // what has been laid down and taken away, and what rock that leaves on top
-  const { N } = g, gone = F64(N), loose = F64(N), lava = F64(N), ground = S.on(g);
+function layers(g, S, still) { // what has been laid down and taken away, and what rock that leaves on top
+  const { N } = g, gone = F64(N), loose = F64(N), lava = F64(N), ground = S.on(g, still);
   return {
     gone, loose, lava, ground,
     settle(h, before, rise) { for (let i = 0; i < N; i++) { const d = h[i] - before[i] - rise[i]; if (d > 0) loose[i] += d; else { let c = -d; const a = Math.min(c, loose[i]); loose[i] -= a; c -= a; const b = Math.min(c, lava[i]); lava[i] -= b; gone[i] += c - b; } } },
@@ -191,10 +191,10 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30 } = {}) {
 }
 // A finished land takes a minute to grow and a moment to read back: these few layers are all of it.
 export const KEPT = ['h', 'run', 'open', 'gate', 'worn', 'gone', 'loose', 'lava'];
-export const keep = f => Object.fromEntries(KEPT.map(k => [k, f[k] || f.L[k]]));
+export const keep = f => ({ ...Object.fromEntries(KEPT.map(k => [k, f[k] || f.L[k]])), memory: f.lem.memory });
 export function revive(seed, place, setting, dx, kept) {
-  const g = makeGrid(dx, 30e3), S = setting(stream(seed, 'setting'), bumps(seed), place), L = layers(g, S), { h, run, open, gate, worn } = kept; for (const k of ['gone', 'loose', 'lava']) L[k].set(kept[k]);
-  const lem = makeLem({ nx: g.nx, ny: g.ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth }); lem.route(h, 0, run, open);
+  const g = makeGrid(dx, 30e3), S = setting(stream(seed, 'setting'), bumps(seed), place), L = layers(g, S, true), { h, run, open, gate, worn } = kept; for (const k of ['gone', 'loose', 'lava']) L[k].set(kept[k]);
+  const lem = makeLem({ nx: g.nx, ny: g.ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth }); lem.route(h, 0, run, open); lem.memory = kept.memory;
   return { g, h, run, L, lem, S, place, open, gate, worn };
 }
 export { climb, THETA };

@@ -3,6 +3,7 @@
 // Numbers marked gap are stand-ins until research/45-crust-numbers.md has them.
 import { SHEET } from './land.mjs';
 import { ROCK, num } from './numbers.mjs';
+import { stream } from './rng.mjs';
 
 // A measured table: median and spread (standard deviation of the natural log), from research/45.
 const spread = (name, median, s, unit, places) => { num(name, median, unit, 'drawn', `45: ${places}; spread ${s}`); return r => r.logn(median, s); };
@@ -112,10 +113,16 @@ const H = {
 num('drop of a fault for its length', .03, 'm', 'measured', '45: .03 L^.92, 4,035 faults, R2 .85'); num('years a rift is active', 32e6, 'yr', 'drawn', '45: one case'); num('share of shores with nothing colliding', .66, '', 'gap', 'about 105,000 km of quiet shore against 55,000 km of active; general knowledge');
 num('faults outside rifts as closely set as inside them, half of them following the old grain', 0, '', 'gap', '45 has no count for plains'); num('swells and sags, their size; turn of one event against the last; share of slip that lifts', 0, '', 'gap', 'chosen until sourced');
 
+num('how fault wiggles shrink with their length: half as long, 2^-.8 as wide', .8, '', 'measured', 'Candela and others 2009, 2012: exponent .8 across the slip, the same for the ground breaks of earthquakes; the width at the longest wiggle is still a gap');
+const rough = (n, x, y, wide, long) => { let s = 0; for (; long > 2e3; long /= 2, wide *= 2 ** -.8) s += wide * n(x, y, long); return s; };
+// Slip fades evenly from the middle of a fault to its tips (Manighetti and others 2001, Afar: a linear taper, not the ellipse of theory).
+const fade = e => Math.max(0, 1 - Math.abs(e));
+const crosses = (a, b) => { const side = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])), [p, q] = a, [u, v] = b; return side(p, q, u) !== side(p, q, v) && side(u, v, p) !== side(u, v, q); };
+
 // A line across the sheet that bends as real belts do. across: metres to its right; along: metres down it.
 function belt(r, n, angle, off) {
   const c = Math.cos(angle), s = Math.sin(angle), x0 = SHEET.w / 2 + off * c, y0 = SHEET.h / 2 + off * s, k = r.normal() / 1.6e6, o = r.u() * 1e7;
-  return (x, y) => { const a = (x - x0) * c + (y - y0) * s, v = -(x - x0) * s + (y - y0) * c; return [a + k * v * v + 34e3 * n(v + o, o, 1.7e5) + 9e3 * n(v + o, a + o, 5e4), v]; };
+  return (x, y) => { const a = (x - x0) * c + (y - y0) * s, v = -(x - x0) * s + (y - y0) * c; return [a + k * v * v + 34e3 * n(v + o, o, 1.7e5) + rough(n, v + o, a + o, 9e3, 5e4), v]; };
 }
 export function past(r, n) {
   const turn = () => r.between(0, Math.PI), oldA = turn(), wide = SHEET.w, eps = [], years = Math.min(140e6, M.edgeAge(r)), names = [];
@@ -136,7 +143,7 @@ export function past(r, n) {
     const B = belt(r, n, angle, off), F = [], w = H.riftWide(r); names.push(label);
     for (let v = -4e5; v < 4e5;) { const L = H.riftLong(r), step = r.normal() * 22e3, side = r.u() < .5 ? 1 : -1; for (let a = -w / 2; a < w / 2; a += Math.max(7e3, H.faultGap(r))) for (let q = 0; q < L;) { const l = Math.min(L, H.fault(r)); F.push([a + step, v + q + l / 2, l / 2, Math.min(H.slip(r), .03 * l ** .92 / (to - from)), side]); // a fault stops at the drop its length allows
       q += l * .9; } v += L; }
-    eps.push({ from, to, U: (x, y) => { const [a, v] = B(x, y); let s = 0; for (const [b, m, l, k, side] of F) { const e = (v - m) / l, d = (a - b) * side; if (Math.abs(e) < 1) s += k * Math.sqrt(1 - e * e) * (d > 0 ? .3 * Math.exp(-d / 9e3) : -.7 * Math.exp(d / 11e3)); } return s; } });
+    eps.push({ from, to, U: (x, y) => { const [a, v] = B(x, y); let s = 0; for (const [b, m, l, k, side] of F) { const e = (v - m) / l, d = (a - b) * side; if (Math.abs(e) < 1) s += k * fade(e) * (d > 0 ? .3 * Math.exp(-d / 9e3) : -.7 * Math.exp(d / 11e3)); } return s; } });
     return B;
   };
   // 4. the sea tears open, along stretches of rift thrown sideways from each other
@@ -144,7 +151,7 @@ export function past(r, n) {
   const inland = (x, y) => {
     const a = (x - xs) * cs + (y - SHEET.h / 2) * ss, v = -(x - xs) * ss + (y - SHEET.h / 2) * cs + 9e3 * n(x, y, 4e4); let k = 0; while (k < cuts.length - 1 && cuts[k + 1][0] < v) k++;
     const at = q => { const c = cuts[Math.max(0, Math.min(cuts.length - 1, q))]; return c[1] + (v - c[0]) * c[2]; }, e = k < cuts.length - 1 ? smooth(cuts[k + 1][0] - 14e3, cuts[k + 1][0], v) : 0;
-    return a - (at(k) * (1 - e) + at(k + 1) * e) + 10e3 * n(x, y, 6e4) + 4e3 * n(x + 3e5, y, 2.2e4);
+    return a - (at(k) * (1 - e) + at(k + 1) * e) + rough(n, x, y, 10e3, 6e4);
   };
   const high = M.edgeHigh(r);
   rift(oldA + .35 * r.normal(), r.between(-.1, .55) * wide, years * .02, Math.min(years * .8, 32e6), 'a failed rift'); // rifts follow old belts
@@ -153,9 +160,12 @@ export function past(r, n) {
   const breaks = (from, to, firm) => {
     const F = [], pulled = r.u() < .5, main = r.u() < .5 ? oldA : turn(), space = H.faultGap(r), m = 1e5, count = (wide + 2 * m) * (SHEET.h + 2 * m) / (Math.max(8e3, space) * 38e3);
     for (let q = 0; q < count; q++) { const l = Math.min(H.riftLong(r), H.fault(r)), a = main + .35 * r.normal(), side = r.u() < .5 ? 1 : -1; F.push([r.between(-m, wide + m), r.between(-m, SHEET.h + m), Math.cos(a) * side, Math.sin(a) * side, l / 2, Math.min(H.slip(r), .03 * l ** .92 / (to - from))]); }
+    // a break relieves the strain around it, so breaks of one age stop at each other and do not cross: the longest come first, the rest find room
+    const again = stream(F.length * 1000 + F[0][4] | 0, 'room'), ends = ([x, y, c, d, l]) => [[x + d * l, y - c * l], [x - d * l, y + c * l]], set = [];
+    F.sort((a, b) => b[4] - a[4]); const placed = F.filter(f => { for (let t = 0; t < 30; t++) { const e = ends(f); if (!set.some(o => crosses(e, o))) { set.push(e); return true; } f[0] = again.between(-m, wide + m); f[1] = again.between(-m, SHEET.h + m); } return false; });
     const up = pulled ? .3 : .7;
-    eps.push({ from, to, U: (x, y) => { const X = x + 5e3 * n(x, y, 4e4), Y = y + 5e3 * n(x + 3e5, y, 4e4); let s = 0;
-      for (const [fx, fy, c, d, l, k] of F) { const p = X - fx, q = Y - fy, v = (q * c - p * d) / l; if (v > 1 || v < -1) continue; const a = (p * c + q * d) / l; if (a > 3 || a < -3) continue; s += k * Math.sqrt(1 - v * v) * (a > 0 ? up * Math.exp(-a * 1.5) : (up - 1) * Math.exp(a * 1.5)); }
+    eps.push({ from, to, U: (x, y) => { const X = x + rough(n, x, y, 5e3, 4e4), Y = y + rough(n, x + 3e5, y, 5e3, 4e4); let s = 0;
+      for (const [fx, fy, c, d, l, k] of placed) { const p = X - fx, q = Y - fy, v = (q * c - p * d) / l; if (v > 1 || v < -1) continue; const a = (p * c + q * d) / l; if (a > 3 || a < -3) continue; s += k * fade(v) * (a > 0 ? up * Math.exp(-a * 1.5) : (up - 1) * Math.exp(a * 1.5)); }
       return s ? s * (1 - firm(x, y)) : 0; } });
   };
   // The ground between the belts rises too, in pulses, broadest waves strongest; the oldest crust hardly moves.
@@ -172,7 +182,7 @@ export function past(r, n) {
     tag = 'collision'; const B = belt(r, n, r.u() < .5 ? oldA + .3 * r.normal() : turn(), r.between(.05, .5) * wide), W = r.between(65e3, 200e3), U = M.lift(r), end = r.between(-2e5, 1.5e5), dir = r.u() < .5 ? 1 : -1, F = [];
     for (let a = -W / 2; a < W / 2; a += Math.max(5e3, M.gap(r))) for (let v = -5e5; v < 5e5;) { const L = M.thrust(r); F.push([a, v + L / 2, L / 2, r.logn(1, M.liftWithin)]); v += L * .95; }
     const share = v => smooth(-6e4, 9e4, (v - end) * dir); // a belt ends somewhere
-    const stack = (a, v) => { let s = 0; for (const [b, m, l, k] of F) { const d = (a - b) / 14e3, e = (v - m) / l; if (Math.abs(e) < 1 && d > -1 && d < 4) s += k * Math.sqrt(1 - e * e) * (d < 0 ? Math.exp(-((d / .25) ** 2)) : Math.exp(-d)); } return s; };
+    const stack = (a, v) => { let s = 0; for (const [b, m, l, k] of F) { const d = (a - b) / 14e3, e = (v - m) / l; if (Math.abs(e) < 1 && d > -1 && d < 4) s += k * fade(e) * (d < 0 ? Math.exp(-((d / .25) ** 2)) : Math.exp(-d)); } return s; };
     let mean = 0, c = 0; for (let a = -W / 2; a < W / 2; a += 3e3) for (let v = -4e5; v < 4e5; v += 1e4) { mean += stack(a, v); c++; } mean /= c; // the measured rise is the whole belt's: its thrusts share it out
     eps.push({ held: true, from: begin, to: years, U: (x, y) => { const [a, v] = B(x, y), q = share(v); return !q || Math.abs(a) > W ? 0 : U * q * stack(a, v) / mean; } });
   } else { // sea floor going down under the shore

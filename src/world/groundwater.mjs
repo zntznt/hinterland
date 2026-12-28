@@ -1,10 +1,11 @@
 // Water under the ground. Part of the rain soaks in, flows through the beds that are really there, and comes out in valleys,
 // rivers, lakes and the sea. Aquifers, springs, wells and rivers that last the summer all follow. Research/24-water.md, 47-groundwater.md.
-import { NUM } from './numbers.mjs';
+import { NUM, num } from './numbers.mjs';
 // How easily water passes, log10 of m2 (Gleeson and others 2011, printed in de Graaf and others 2015, table 1), and the share of a
 // river that comes from the ground on that rock (24: US medians for hard rock, Thames basin for sand and clay).
 const WAY = { granite: [-14.1, .56], gneiss: [-14.1, .59], slate: [-14.1, .59], quartzite: [-14.1, .59], greenstone: [-14.1, .59], lava: [-12.5, .61], limestone: [-11.8, .49], sandstone: [-12.5, .72], youngSand: [-12.5, .72], shale: [-16.5, .24], clay: [-14, .24], loose: [-13, .41] };
 const M2_TO_M_A_YEAR = 1000 * 9.81 / 1.3e-3 * 31557600; // weight of water over its stickiness at 10 C
+const MARSH = num('water table under a marsh, no deeper than', .25, 'm', 'measured', 'Fan and others 2013 (Science), wetlands of the world');
 const CUT = [0, 5, 10, 20, 40, 70, 110, 160, 220, 300, 400, 500]; // technical: depths at which the beds are read, down to the thickest aquifers measured
 const tight = z => -14 - 3.2 * Math.log10(z / 1000); // rock closes under its own weight (Ingebritsen and Manning 1999)
 export const ease = (key, z) => Math.pow(10, Math.min(WAY[key][0], tight(z))) * M2_TO_M_A_YEAR;
@@ -62,6 +63,7 @@ export function groundwater(f, W) {
   }
   let astray = 0; for (let i = 0; i < N; i++) if (!held[i] && !(river[i] && !dry[i]) && (deep[i] > .01 || o[i] < 0)) astray += Math.abs(o[i]); // where nothing should come out or go in: what the solver has not settled yet
   under(null); const strong = Float32Array.from(T, v => v / 365.25), spring = F(); for (let i = 0; i < N; i++) if (!held[i] && !river[i] && deep[i] < .01 && o[i] > 0) spring[i] = o[i] / 31557600; // m2 a day; m3 a second
+  for (let i = 0; i < N; i++) if (W.marsh[i] && deep[i] > MARSH) W.marsh[i] = 0; // water over deep ground water soaks away
   return { H, deep, strong, buried, spring, low, soak, out: o, T, held, astray };
 }
 // How a place gets drinking water all year, best first: 1 river, lake or spring in reach on foot; 2 a well a simple pump can lift from;

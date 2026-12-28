@@ -26,8 +26,8 @@ export function water(f) {
     // what evaporates is lost to every river below; a lake with no way out keeps all of it, and its rivers end there
     const out = cells.reduce((a, i) => own[lem.down[i]] !== own[s] && Q[i] > Q[a] ? i : a, cells.find(i => own[lem.down[i]] !== own[s]) ?? cells[0]), lost = salt ? Q[out] : Math.min(Q[out], Math.max(0, loss * n * area));
     for (let i = lem.down[out]; lost; i = lem.down[i]) { Q[i] = Math.max(0, Q[i] - lost); if (lem.wet[i] || lem.down[i] === i) break; }
-    if (salt && lem.fill[s] - h[cells[0]] > deep) { for (const i of cells) ends[i] = 1; for (let k = 0; k < Math.min(cells.length, 2 * n); k++) brine[cells[k]] = 1; } // salt where water stands when twice as much comes
-    for (let k = 0; k < n; k++) if (full && level - h[cells[k]] > NUM.reeds) lake[cells[k]] = level - h[cells[k]]; else marsh[cells[k]] = 1;
+    const pan = salt && lem.fill[s] - h[cells[0]] > deep; if (pan) { for (const i of cells) ends[i] = 1; for (let k = 0; k < Math.min(cells.length, 2 * n); k++) brine[cells[k]] = 1; } // salt where water stands when twice as much comes
+    for (let k = 0; k < n; k++) if (full && level - h[cells[k]] > NUM.reeds) lake[cells[k]] = level - h[cells[k]]; else if (!salt) marsh[cells[k]] = 1; // where the sky takes all that comes, shallow water dries to a pan or a bare river bed, never to marsh
   }
   const flow = F(); for (let i = 0; i < N; i++) flow[i] = !lem.wet[i] ? Q[i] / 31557600 : 0; // m3/s
   const width = q => 8.29 * Math.pow(q, .543); // metres at mean flow, 52 rivers, r2 0.85
@@ -35,6 +35,9 @@ export function water(f) {
   const rivers = []; const seen = new Uint8Array(N), least = .5;
   const heads = []; for (let q = lem.count - 1; q >= 0; q--) { const i = lem.order[q]; if (!lem.wet[i] && !ends[i] && flow[i] >= least) heads.push(i); }
   heads.sort((a, b) => h[b] - h[a]);
-  for (const s of heads) { if (seen[s]) continue; const l = []; let i = s; for (;;) { l.push([Math.round(g.X[i]), Math.round(g.Y[i]), +width(flow[i] || flow[s]).toFixed(1)]); if (seen[i] || ends[i] || flow[i] < least || lem.wet[i] || lem.down[i] === i) break; seen[i] = 1; i = lem.down[i]; } if (l.length > 2) rivers.push(l); }
+  for (const s of heads) { if (seen[s]) continue; const l = []; let i = s, last = flow[s]; for (;;) { last = flow[i] || last; l.push([Math.round(g.X[i]), Math.round(g.Y[i]), +width(last).toFixed(1)]); if (seen[i] || ends[i] || flow[i] < least || lem.wet[i] || lem.down[i] === i) break; seen[i] = 1; i = lem.down[i]; }
+    // into a basin with no way out it runs on down to the lowest ground, where the water stands or dries
+    while (ends[i] && !brine[i] && !(lake[i] > 0)) { let b = i; for (const j of [i - 1, i + 1, i - g.nx, i + g.nx, i - g.nx - 1, i - g.nx + 1, i + g.nx - 1, i + g.nx + 1]) if (h[j] < h[b]) b = j; if (b === i) break; i = b; l.push([Math.round(g.X[i]), Math.round(g.Y[i]), +width(last).toFixed(1)]); }
+    if (l.length > 2) rivers.push(l); }
   return { rain, temp, warm, firn, thirst: E, months, run, flow, lake, lakes, marsh, brine, rivers };
 }

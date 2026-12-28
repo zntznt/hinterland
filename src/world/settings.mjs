@@ -4,6 +4,7 @@
 import { SHEET } from './land.mjs';
 import { ROCK, num } from './numbers.mjs';
 import { stream } from './rng.mjs';
+import { strata, field, sag, floor, DEEPEST } from './beds.mjs';
 
 // A measured table: median and spread (standard deviation of the natural log), from research/45.
 const spread = (name, median, s, unit, places) => { num(name, median, unit, 'drawn', `45: ${places}; spread ${s}`); return r => r.logn(median, s); };
@@ -112,7 +113,7 @@ const H = {
   riftLong: one('length of one stretch of a rift', 120e3, 260e3, 'm', '4 rifts'), riftWide: one('width of a rift', 30e3, 52e3, 'm', '3 rifts'), fault: spread('length of a normal fault', 38e3, .85, 'm', '619 faults'), faultGap: spread('space between normal faults', 25e3, .78, 'm', 'East Africa, Basin and Range'), slip: spread('slip of a normal fault', .17e-3, .88, 'm/yr', '174 faults'),
 };
 num('drop of a fault for its length', .03, 'm', 'measured', '45: .03 L^.92, 4,035 faults, R2 .85'); num('years a rift is active', 32e6, 'yr', 'drawn', '45: one case'); num('share of shores with nothing colliding', .66, '', 'gap', 'about 105,000 km of quiet shore against 55,000 km of active; general knowledge');
-num('faults outside rifts as closely set as inside them, half of them following the old grain', 0, '', 'gap', '45 has no count for plains'); num('swells and sags, their size; turn of one event against the last; share of slip that lifts', 0, '', 'gap', 'chosen until sourced');
+num('faults outside rifts as closely set as inside them, half of them following the old grain', 0, '', 'gap', '45 has no count for plains'); num('turn of one event against the last; share of slip that lifts', 0, '', 'gap', 'chosen until sourced');
 
 num('how fault wiggles shrink with their length: half as long, 2^-.8 as wide', .8, '', 'measured', 'Candela and others 2009, 2012: exponent .8 across the slip, the same for the ground breaks of earthquakes; the width at the longest wiggle is still a gap');
 const rough = (n, x, y, wide, long) => { let s = 0; for (; long > 2e3; long /= 2, wide *= 2 ** -.8) s += wide * n(x, y, long); return s; };
@@ -130,15 +131,16 @@ export function past(r, n) {
   // 1. the old belt, its folds and granites
   const OB = belt(r, n, oldA, r.between(-.45, .45) * wide), oldW = H.oldWide(r), fL = 14.5e3 * r.between(.76, 1.24);
   const inOld = (x, y) => { const [a] = OB(x, y); return Math.abs(a) < oldW / 2 ? Math.min(1, (oldW / 2 - Math.abs(a)) / 15e3) : 0; };
-  const foldBeds = pile(r, { limestone: 30, sandstone: 20, quartzite: 9, shale: 39, lava: 1 }, M.oldBed, r => 9000);
+  const own = stream(oldW | 0, 'beds'), foldBeds = strata(own, 'fold', 9000); pile(r, { limestone: 30, sandstone: 20, quartzite: 9, shale: 39, lava: 1 }, M.oldBed, r => 9000); // ponytail: the old draws are still made, so each land keeps its shape
   const fold = (x, y) => { const [a, v] = OB(x, y), w = inOld(x, y), core = Math.exp(-((a / (oldW * .22)) ** 2)); return 4200 + w * (3000 * Math.sin(2 * Math.PI * (a / fL + .5 * n(v, a, 9e4))) * (.55 + .5 * n(x, y, 6e4)) + 7000 * core); }; // deep rocks bared in its middle
   // 2. the ground under everything: blocks of old crust, each with its own grain
-  const kinds = [['gneiss', 'gneiss', 'granite'], ['greenstone', 'slate', 'granite'], ['quartzite', 'slate', 'gneiss'], ['gneiss', 'greenstone', 'quartzite']], bases = kinds.map(k => basement(r, n, k, r.between(5e3, 16e3)));
+  const kinds = Array.from({ length: 4 }, () => [0, 0, 0].map(() => floor(own))), bases = kinds.map(k => basement(r, n, k, r.between(5e3, 16e3)));
   const seeds = Array.from({ length: 14 }, () => [r.between(-1e5, wide + 1e5), r.between(-1e5, SHEET.h + 1e5), r.u() * 4 | 0]);
   const block = (x, y) => { const X = x + 3e4 * n(x, y, 8e4), Y = y + 3e4 * n(x + 5e5, y, 8e4); let b = 1e18, k = 0; for (const [a, c, q] of seeds) { const d = (X - a) ** 2 + (Y - c) ** 2; if (d < b) { b = d; k = q; } } return k; };
   const oldBody = stocks(r, .31, M.oldBody, 3000);
   // 3. flat beds laid over the worn stump, thick in the sags, absent on the swells
-  const cover = pile(r, { limestone: 42, sandstone: 19, shale: 26 }, M.platformBed, r => 4000), thick = M.platformAll(r), swell = (x, y) => 1.5 * n(x, y, 2.6e5) + .5 * n(x + 7e5, y, 9e4), lid = (x, y) => Math.min(3500, thick * Math.exp(1.3 * swell(x, y)) - .45 * thick);
+  pile(r, { limestone: 42, sandstone: 19, shale: 26 }, M.platformBed, r => 4000); M.platformAll(r);
+  const cover = strata(own, 'flat', DEEPEST), swell = field(n, own, 'thick'), lid = (x, y) => sag(swell.share(swell.at(x, y)));
   // rifts: stretches set side by side, each a set of tilted blocks
   const rift = (angle, off, from, to, label) => {
     const B = belt(r, n, angle, off), F = [], w = H.riftWide(r); names.push(label);
@@ -194,7 +196,7 @@ export function past(r, n) {
   }
   names.unshift(tag);
   const S = { name: names.join(', '), key: 'past', Te: r.between(18e3, 55e3), years, inland,
-    first: (x, y) => { const u = inland(x, y); return u < 0 ? sea(u) : Math.max(12, high * (.35 + .3 * smooth(0, 2.5e5, u)) + 220 * swell(x + 9e5, y) + 260 * inOld(x, y)) * smooth(-2e3, 2.5e4, u) + 12 + 25 * n(x, y, 2e4) * smooth(0, 3e4, u) + 6 * n(x, y, 5e3); },
+    first: (x, y) => { const u = inland(x, y); return u < 0 ? sea(u) : Math.max(12, high * (.35 + .3 * smooth(0, 2.5e5, u)) + 260 * inOld(x, y)) * smooth(-2e3, 2.5e4, u) + 12 + 25 * n(x, y, 2e4) * smooth(0, 3e4, u) + 6 * n(x, y, 5e3); },
     on: (g, still) => { // still: the ground has finished moving
       const N = g.N, f = () => new Float64Array(N), lidT = f(), fo = f(), old = f(), top = f(), inl = f(), base = [], rises = eps.map(e => ({ held: e.held, faults: e.faults, from: e.from, to: e.to, U: f() }));
       for (let i = 0; i < N; i++) { const x = g.X[i], y = g.Y[i]; lidT[i] = lid(x, y); fo[i] = fold(x, y); old[i] = inOld(x, y); top[i] = oldBody(x, y); inl[i] = inland(x, y); base[i] = bases[block(x, y)](x, y); if (!still) eps.forEach((e, k) => { rises[k].U[i] = e.U(x, y); }); }

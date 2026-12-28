@@ -3,17 +3,8 @@
 import { stream, bumps } from './rng.mjs';
 import { SHEET } from './land.mjs';
 import { num } from './numbers.mjs';
-const MS = 'Macrostrat, 19,692 beds in 949 rock columns of North America, counted 28 December 2026', K = 'general knowledge';
-// How many beds in a hundred hold it.
-const BEDS = { coal: num('beds with coal', .0307, '', 'measured', MS), salt: num('beds with rock salt', .0085, '', 'measured', MS), gypsum: num('beds with gypsum', .0301, '', 'measured', MS), phosphate: num('beds with phosphate', .0015, '', 'measured', MS), ironstone: num('beds with ironstone', .0020, '', 'measured', MS), chalk: num('beds with chalk', .0060, '', 'measured', MS), red: num('red beds', .0444, '', 'measured', MS) };
-// How far a bed carries on. In 949 rock columns: if one holds the thing, how often does another hold it in rock of the same age,
-// a given distance away? Those curves were fitted with likeness = exp(-(distance / a)^b) under a hidden smooth field cut at the
-// measured share (truncated Gaussian simulation, the usual method for ore bodies and beds). b also sets how ragged the edges are.
-// Below: the same curves as shares of bumps 2,560, 1,280 ... 20 km wide. research/scripts/beds, research/48-materials.md.
-const LIKE = {
-  coal: [.748, 0, .488, .279, .229, .211, .112, .127], salt: [.539, .538, .464, .319, .231, .175, .095, .103], gypsum: [.496, .441, .477, .371, .295, .241, .162, .154], phosphate: [.12, .387, .514, .485, .391, .312, .222, .193],
-  ironstone: [.377, .347, .444, .408, .369, .328, .261, .249], chalk: [.423, .621, .486, .325, .23, .16, .083, .094], red: [.576, .426, .473, .338, .262, .214, .132, .132] };
-for (const [k, a, b, miss] of [['coal', 1144, .8, .03], ['salt', 862, 1, .08], ['gypsum', 649, .8, .05], ['phosphate', 293, .85, .07], ['ironstone', 311, .6, .07], ['chalk', 769, 1.1, .05], ['red', 814, .85, .02]]) num(`reach of ${k} beds, with power ${b}`, a, 'km', 'measured', `${MS}; the fit misses by ${miss}`);
+import { HOLDS, MS, field, strata } from './beds.mjs';
+const K = 'general knowledge';
 const NUMS = {
   coal: num('coal under coal land', 2.5, 'Mt/km2', 'derived', '26: United States, to 1,800 m; here for each coal bed of middling thickness'), coalBed: num('middling thickness of a coal-bearing bed', 99, 'm', 'measured', MS),
   heat: num('warming with depth', 27, 'C/km', 'gap', K + ': 25 to 30'), deep: num('deepest digging', 1775, 'm', 'measured', '26: deepest mine, 1915'), drill: num('deepest drilling', 2240, 'm', 'measured', '26: deepest hole, 1914'),
@@ -36,14 +27,13 @@ export const rank = T => { const ro = Math.exp(.0124 * T - 1.68); return ro < .4
 const poisson = (r, m) => { if (m > 60) return Math.max(0, Math.round(m + Math.sqrt(m) * r.normal())); let k = 0, p = Math.exp(-m), s = p, u = r.u(); while (u > s && k < 400) { p *= m / ++k; s += p; } return k; };
 
 export function ores(f, W, soil, seed) {
-  const { g, L, lem } = f, { N, nx, dx } = g, B = L.ground.book(), land = i => !lem.wet[i], n = bumps(seed ^ 0x5eed), R = name => stream(seed, 'ore ' + name), km2 = dx * dx / 1e6, F = () => new Float32Array(N);
+  const { g, L, lem } = f, { N, nx, dx } = g, B = L.ground.book(), land = i => !lem.wet[i] && !(W.lake[i] > 0), // nobody of the age could look under a lake
+    n = bumps(seed ^ 0x5eed), R = name => stream(seed, 'ore ' + name), km2 = dx * dx / 1e6, F = () => new Float32Array(N);
   const inside = i => g.X[i] > 0 && g.Y[i] > 0 && g.X[i] < SHEET.w && g.Y[i] < SHEET.h;
   // --- beds. Whether a bed holds coal, salt and so on is decided for ground as wide as one measured column.
-  const lap = (w, x, y) => { let v = 0; for (let k = 0, l = 2560e3; k < 8; k++, l /= 2) if (w[k]) v += w[k] * n(x + k * 7e6, y, l); return v; };
-  const s0 = {}; { const r = R('scale'); for (const k in LIKE) { const a = s0[k] = []; for (let q = 0; q < 20000; q++) a.push(lap(LIKE[k], r.between(0, 4e9), r.between(0, 4e9))); a.sort((x, y) => x - y); } }
-  const cut = k => s0[k][Math.floor(20000 * (1 - BEDS[k]))], keys = Object.keys(BEDS), LX = 118, LY = 86, sx = (SHEET.w + 2 * g.margin) / (LX - 1), sy = (SHEET.h + 2 * g.margin) / (LY - 1);
-  const young = (() => { const r = R('young'), l = []; let z = 0; while (z < 6000) l.push([z += 14 * Math.exp(1.48 * r.normal())]); return l; })();
-  const tags = (list, pile) => list.map((_, b) => keys.map((k, q) => { if (pile === 2 && k !== 'coal') return null; const a = new Float32Array(LX * LY), t = cut(k), w = LIKE[k]; let any = false; const o = 1e7 * (1 + b + 700 * pile), o2 = 1e7 * (1 + q); for (let y = 0; y < LY; y++) for (let x = 0; x < LX; x++) { const v = lap(w, x * sx + o, y * sy + o2) - t; a[y * LX + x] = v; if (v > 0) any = true; } return any ? a : null; }));
+  const keys = Object.keys(HOLDS), LX = 118, LY = 86, sx = (SHEET.w + 2 * g.margin) / (LX - 1), sy = (SHEET.h + 2 * g.margin) / (LY - 1), hid = {}; { const r = R('scale'); for (const k of keys) hid[k] = field(n, r, k); }
+  const young = strata(R('young'), 'flat', 6000, 'SH').list; // rivers lay sand and mud
+  const tags = (list, pile) => list.map(([, , kind], b) => keys.map((k, q) => { if (pile === 2 && k !== 'coal') return null; const a = new Float32Array(LX * LY), t = hid[k].cut(HOLDS[k][kind]); if (t === Infinity) return null; let any = false; const o = 1e7 * (1 + b + 700 * pile), o2 = 1e7 * (1 + q); for (let y = 0; y < LY; y++) for (let x = 0; x < LX; x++) { const v = hid[k].at(x * sx + o, y * sy + o2) - t; a[y * LX + x] = v; if (v > 0) any = true; } return any ? a : null; }));
   const piles = [[B.cover, tags(B.cover, 0)], [B.fold, tags(B.fold, 1)], [young, tags(young, 2)]];
   const look = (a, i) => { const u = (g.X[i] + g.margin) / sx, v = (g.Y[i] + g.margin) / sy, x = Math.max(0, Math.min(LX - 2, u | 0)), y = Math.max(0, Math.min(LY - 2, v | 0)), p = u - x, q = v - y, c = y * LX + x; return (a[c] * (1 - p) + a[c + 1] * p) * (1 - q) + (a[c + LX] * (1 - p) + a[c + LX + 1] * p) * q; };
   const o = {}, bed = {}; for (const k of keys) { o[k] = F(); bed[k] = F().fill(-1); } // thickness of beds that hold it, and the depth to the first

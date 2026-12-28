@@ -40,12 +40,12 @@ const engine  = readFileSync(resolve(root, "src/engine/engine.mjs"), "utf8");
 const app     = readFileSync(resolve(root, "src/app.mjs"), "utf8");
 const vendor  = readFileSync(resolve(root, "src/vendor/d3-delaunay.min.js"), "utf8");
 
-// ---- Extract the two drawing modules (between their own body and API markers) --
-const [reliefBody, cartoBody] = [["relief.mjs", "Relief"], ["carto.mjs", "Carto"]].map(([file, name]) => {
+// ---- Extract the drawing modules (between their own body and API markers) --
+const drawing = [["relief.mjs", "Relief"], ["carto.mjs", "Carto"], ["roads.mjs", "Roads"], ["rails.mjs", "Rails"], ["lumen.mjs", "Lumen"], ["country.mjs", "Country"], ["cities.mjs", "Cities"], ["key.mjs", "Key"]].map(([file, name]) => {
   const src = readFileSync(resolve(root, "src", file), "utf8");
   const start = cutOnce(src, `    // ---- ${name} body `, file), end = cutOnce(src, `// ---- ${name} API `, file);
   if (end <= start) throw new Error(`${file}: API marker precedes body marker`);
-  return src.slice(start, end).trimEnd();
+  return [file, src.slice(start, end).trimEnd()];
 });
 
 // ---- Extract engine body (between Constants and Public API) ------------------
@@ -73,7 +73,7 @@ const appBody = (() => {
 // The engine's exports are stripped by the slice above (everything is one scope
 // in the bundle). If an `import`/`export` survived into either body the browser
 // would fail on a non-module <script>, so refuse to ship it.
-for (const [what, body] of [["engine.mjs", engineBody], ["relief.mjs", reliefBody], ["carto.mjs", cartoBody], ["app.mjs", appBody]]) {
+for (const [what, body] of [["engine.mjs", engineBody], ...drawing, ["app.mjs", appBody]]) {
   const stray = body.match(/^\s*(?:import|export)\s/m);
   if (stray) throw new Error(`${what}: module syntax survived into the bundled body ("${stray[0].trim()}"), which cannot run in a classic <script>`);
 }
@@ -84,9 +84,7 @@ const combined = `(function () {
 
 ${engineBody}
 
-${reliefBody}
-
-${cartoBody}
+${drawing.map(d => d[1]).join("\n\n")}
 
 ${appBody}
 })();`;

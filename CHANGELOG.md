@@ -1,6 +1,31 @@
 # Hinterland: the design history (newest first)
 
 **Schema history:**
+- **roads, rails and the lit grid** (render only: no schema change, every fixture
+  byte-identical). Roads were a stroke of ink laid over the land. Close up they are now
+  built: paved highways, earth roads and rutted tracks, with stone bridges, cuttings where
+  they climb, and inns and toll houses between towns. *Railways.* The busiest roads have a
+  line beside them: one station to a town, viaducts over rivers, sidings to the
+  aetherworks, and the odd train. A changed setting lays them again in the background.
+  *Lumen.* The lines hang from pylons that keep off roofs
+  and roads, and end in a tower at the edge of town. From afar each kind has its own look:
+  red roads, ticked railways, fine green lumen; as you go in, the printed lines give way to
+  the painted ones by degrees. Every browser now draws the same lines from the same link.
+- **open country, snow and springs** (render only: no schema change, every fixture
+  byte-identical). Land that no one farms was one flat tint. Now grass has sheep tracks and
+  walls, moor its heather and peat, marsh still water, and desert its ripples and dry
+  streams. Snow lies in drifts along the wind. A brook could stop inland, or two could
+  run into each other in a ring; each now reaches water (23 of 812 did not, in 14 worlds).
+  The whole map shows the same fields and woods as the close view, so the land no longer
+  changes as you go in. Ports have piers with cranes, goods and ships alongside.
+- **names, borders and a key** (render only: no schema change, every fixture
+  byte-identical). *Names.* Each has clear air and sits by its own mark: 750 names where
+  there were 520, over 14 worlds at two window sizes. *Borders* are dash and dot, so none reads as a
+  footpath. *Key.* It lists every line and symbol on the map. *Towns* show their districts
+  from afar, and a hollow dot is a town off the grid. On very large screens the whole map
+  lost its towns; it has them back. *Marks* fit the age: a lamp mast, a lantern, a flame and
+  a cog for the castle, the battlement, the cross and the hammer, and a keep reads "citadel".
+  A click on a town opens the town and not the road through it, and Escape shuts the key.
 - **rivers that run** (render only: no schema change, every fixture byte-identical). A river was
   a flat blue ribbon, and a brook met it at a hard corner, sometimes a right angle. Now streams
   bend round and come in with the current. Close up the water is painted with the land: deep

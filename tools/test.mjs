@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildRelief, growBorders, growBuilt, growFields, growRelief, rlBridges, rlEdge, rlReach, rlRiverworks, rlTimber, rlTrees, rlWater, shadeRelief, shadeSea } from '../src/relief.mjs';
-import { ctBorders, ctCurve, ctJoin, ctPlacer, ctRings, ctRivers } from '../src/carto.mjs';
+import { ctBorders, ctCurve, ctJoin, ctPlacer, ctSeats, ctRings, ctRivers } from '../src/carto.mjs';
 
 const pool = createPool();
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
@@ -760,14 +760,15 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
     let off = 0; for (let k = 0; k < whole.length; k++) off = Math.max(off, Math.abs(whole[k] - halves[k]));
     if (off <= 1 && new Set(whole).size > 40) ok("the close view joins without seams: strips match the whole to the last grey level");
     else fail(`the close view shows its strips: up to ${off} levels apart`);
-    // the same with trees and fields on it, which reach across the joins; and only ever close up
+    // the same with trees and fields on it, which reach across the joins; the fields are there from afar too
     R.fields = null; const vale = [{ x: 300, y: 150, biome: "forest", rain: 70, warm: 60, till: 1, was: 1 }], bare = [{ ...vale[0], till: 0, was: 0 }], Q = { x: 240, y: 120, w: 120, h: 60 };
     const full = shadeRelief(R, vale, 360, 180, false, Q), cuts = [0, 37, 74, 111, 148].flatMap(y => { const n = Math.min(37, 180 - y); return [...shadeRelief(R, vale, 360, n, false, { ...Q, y: Q.y + y / 3, h: n / 3 })]; });
     const far = shadeRelief(R, vale, 150, 75, false, Q); R.fields = null;
     const wild = shadeRelief(R, bare, 360, 180, false, Q), farWild = shadeRelief(R, bare, 150, 75, false, Q); R.fields = null;
     let torn = 0, sown = 0; for (let k = 0; k < full.length; k++) { torn = Math.max(torn, Math.abs(full[k] - cuts[k])); if (k % 4 === 0 && Math.abs(full[k] - wild[k]) > 12) sown++; }
-    if (torn <= 1 && sown > 0.15 * 360 * 180 && far.every((v, k) => v === farWild[k])) ok(`close up a town has its fields (${Math.round(100 * sown / 64800)}% of the ground about it), with no seam in tree or furrow, and the whole map stays plain`);
-    else fail(`close-up fields and trees: ${torn} levels apart at the joins, ${sown} pixels sown, plain from afar ${far.every((v, k) => v === farWild[k])}`);
+    let seen = 0; for (let k = 0; k < far.length; k += 4) if (Math.abs(far[k] - farWild[k]) > 8) seen++;
+    if (torn <= 1 && sown > 0.15 * 360 * 180 && seen > 0.15 * 150 * 75) ok(`close up a town has its fields (${Math.round(100 * sown / 64800)}% of the ground about it), with no seam in tree or furrow, and the whole map shows them too (${Math.round(100 * seen / 11250)}%)`);
+    else fail(`close-up fields and trees: ${torn} levels apart at the joins, ${sown} pixels sown, ${seen} from afar`);
     // the fields follow the people: a hamlet ploughs less than a city, and ground let go is neither field nor forest until it is forgotten
     const land = (till, was) => { const o = shadeRelief(R, [{ ...vale[0], till, was }], 360, 180, false, Q); let n = 0; for (let k = 0; k < o.length; k += 4) if (Math.abs(o[k] - wild[k]) > 12) n++; return [n, o]; };
     const city = land(1, 1), hamlet = land(0.35, 0.35), fled = land(0, 1), gone = land(0, 0); R.fields = null;
@@ -776,7 +777,7 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
     // up close a town is streets and roofs, its aetherworks glows and smokes, and what is left of a dead one is walls; no seams, and none of it from afar
     const built = (o) => ({ ...bare[0], x: 300.137, y: 150.291, ...o }), /* off the pixel grid, where a rounding tie could tear one */ VC = { x: 240, y: 110, w: 120, h: 90 }, shot = (o, w = 360, h = 270, v = VC) => { R.fields = null; return shadeRelief(R, [built(o)], w, h, false, v); };
     const plain = shot({}), full2 = shot({ town: 24, peak: 24, works: true, aerie: true, mine: true, spires: true }), dead = shot({ town: 0, stood: 24, peak: 24 }), farCity = shot({ town: 24, peak: 24, works: true, aerie: true, mine: true, spires: true }, 150, 112), farPlain = shot({}, 150, 112);
-    const strips = [0, 41, 82, 123, 164, 205, 246].flatMap(y => { const n = Math.min(41, 270 - y); return [...shadeRelief(R, [built({ town: 24, peak: 24, works: true, aerie: true, mine: true, spires: true })], 360, n, false, { ...VC, y: VC.y + y / 3, h: n / 3 })]; }); R.fields = null;
+    R.fields = null; const strips = [0, 41, 82, 123, 164, 205, 246].flatMap(y => { const n = Math.min(41, 270 - y); return [...shadeRelief(R, [built({ town: 24, peak: 24, works: true, aerie: true, mine: true, spires: true })], 360, n, false, { ...VC, y: VC.y + y / 3, h: n / 3 })]; }); R.fields = null;
     let rip = 0, roofs = 0, walls = 0, glow = 0, ember = 0; const lit = (o, k) => o[k + 1] > o[k] + 45 && o[k + 2] > o[k] + 35; for (let k = 0; k < plain.length; k += 4) { for (let c = 0; c < 3; c++) rip = Math.max(rip, Math.abs(full2[k + c] - strips[k + c])); roofs += Math.abs(full2[k] - plain[k]) > 12; walls += Math.abs(dead[k] - plain[k]) > 12; glow += lit(full2, k); ember += lit(dead, k); }
     if (rip <= 1 && roofs > 4000 && walls > 400 && walls < 0.75 * roofs && glow > 100 && ember === 0 && farCity.every((v, k) => v === farPlain[k])) ok(`close up a town is built, its aetherworks lit (${glow} pixels of lumen), and a dead one leaves its walls and no light; no seams, and the whole map stays plain`);
     else fail(`close-up towns: ${rip} levels apart at the joins, ${roofs} built, ${walls} ruined, ${glow} lit (${ember} in the ruin), plain from afar ${farCity.every((v, k) => v === farPlain[k])}`);
@@ -800,14 +801,15 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
     else fail(`shadows on the water with nothing to cast them: ${ghosts} pixels (${quays} with a port)`);
     // a river through a town: nothing built stands in it or on its banks, and the streets cross it
     const course = [[200, 146, 0.8], [400, 158, 0.8]], ford = buildRelief({ seed: 7, WX: 1600, WY: 1000, seaLevel: 10, grid: { nx: 96, ny: 96, v: g }, seas: [], lakes: [], rivers: [course.map(p => p.slice(0, 2))], streams: [course], dry: [] });
-    const burg = [built({ town: 24, peak: 24 })], FF = runs(growFields(ford, burg)), up = runs(growBuilt(ford, FF, burg, 270, 120, 240, 240, 0.25)); let drowned = 0, high = 0;
-    for (let k = 0; k < up.up.length; k++) if (up.up[k] > 0.3) { high++; drowned += rlEdge(ford, 270 - up.M / 4 + k % up.PW / 4, 120 - up.M / 4 + (k / up.PW | 0) / 4) < 0.4; }
-    const spans = rlBridges(ford, burg), astray = spans.filter(([x, y, r, a]) => [-1, 1].some(q => rlEdge(ford, x + q * r * Math.cos(a), y + q * r * Math.sin(a)) < 0) || rlEdge(ford, x, y) > 0).length;
+    const burg = [built({ town: 24, peak: 24 })], FF = runs(growFields(ford, burg)), up = runs(growBuilt(ford, FF, burg, 270, 120, 240, 240, 0.25)), spans = rlBridges(ford, burg); let drowned = 0, high = 0;
+    const onBridge = (all, x, y) => all.some(([X, Y, r, a]) => { const c = Math.cos(a), s = Math.sin(a); return Math.abs((x - X) * c + (y - Y) * s) < r + 0.1 && Math.abs((y - Y) * c - (x - X) * s) < 0.6; }); // whose decks stand over the water
+    for (let k = 0; k < up.up.length; k++) if (up.up[k] > 0.3) { const x = 270 - up.M / 4 + k % up.PW / 4, y = 120 - up.M / 4 + (k / up.PW | 0) / 4; high++; drowned += rlEdge(ford, x, y) < 0.4 && !onBridge(spans, x, y); }
+    const astray = spans.filter(([x, y, r, a]) => [-1, 1].some(q => rlEdge(ford, x + q * r * Math.cos(a), y + q * r * Math.sin(a)) < 0) || rlEdge(ford, x, y) > 0).length;
     if (high > 5000 && !drowned && spans.length >= 4 && !astray && !rlBridges(ford, [built({ town: 0, stood: 24, peak: 24 })]).length) ok(`a river runs through a town between its quays: ${spans.length} bridges, bank to bank, and nothing built in the water`);
     else fail(`town river: ${drowned} of ${high} built pixels in the water, ${spans.length} bridges, ${astray} not bank to bank`);
     let wetTowns = 0; for (const q of [3, 12, 22, 33, 46]) { // and by other rivers, some with hardly a dry spot for the great house
       const o = -9 + 18 * ((q * 0.618) % 1), t = 20 * Math.sin(q * 2.1), way = [[200, 146 + o - t, 0.8], [400, 158 + o + t, 0.8]], R2 = buildRelief({ seed: q, WX: 1600, WY: 1000, seaLevel: 10, grid: { nx: 96, ny: 96, v: g }, seas: [], lakes: [], rivers: [way.map(p => p.slice(0, 2))], streams: [way], dry: [] }), b2 = runs(growBuilt(R2, runs(growFields(R2, burg)), burg, 270, 120, 240, 240, 0.25));
-      if (b2.up.some((v, k) => v > 0.3 && rlEdge(R2, 270 - b2.M / 4 + k % b2.PW / 4, 120 - b2.M / 4 + (k / b2.PW | 0) / 4) < 0)) wetTowns++;
+      const over = rlBridges(R2, burg); if (b2.up.some((v, k) => { const x = 270 - b2.M / 4 + k % b2.PW / 4, y = 120 - b2.M / 4 + (k / b2.PW | 0) / 4; return v > 0.3 && rlEdge(R2, x, y) < 0 && !onBridge(over, x, y); })) wetTowns++;
     }
     if (!wetTowns) ok("whatever way its river runs, a town keeps its great house and towers dry"); else fail(`${wetTowns} of 5 towns have something built in the river`);
     // out of town the banks are left to grass and trees: the same farmed ground with and without its river
@@ -912,13 +914,13 @@ console.log("# The map is a map M1: coastline, dry towns, places, mountain mass"
     else fail(`border curve drawn wrong: ${bd}`);
     // labels: whatever the placer seats never overlaps
     const pl = ctPlacer([0, 0, 200, 200]), seats = [];
-    for (let i = 0; i < 40; i++) { const x = (i * 37) % 200, y = (i * 53) % 200, s = pl.point(x, y, 2, 40, 10); if (s) { const x0 = s.anchor === "start" ? s.x : s.anchor === "end" ? s.x - 40 : s.x - 20; seats.push([x0, s.y - 7.8, x0 + 40, s.y + 2.2]); } }
+    for (let i = 0; i < 40; i++) { const x = (i * 37) % 200, y = (i * 53) % 200, s = pl.point(ctSeats(x, y, 2, 10), 40, 10, { x, y, r: 2, own: i }, 4); if (s) { const x0 = s.anchor === "start" ? s.x : s.anchor === "end" ? s.x - 40 : s.x - 20; seats.push([x0, s.y - 7.8, x0 + 40, s.y + 2.2]); } }
     if (seats.length > 5 && seats.length < 40 && seats.every((a, i) => seats.every((b, j) => i === j || a[0] >= b[2] - 1e-9 || b[0] >= a[2] - 1e-9 || a[1] >= b[3] - 1e-9 || b[1] >= a[3] - 1e-9)))
       ok(`no name is stacked on another: ${seats.length}/40 crowded labels seated clear, the rest left off`);
     else fail(`the label placer stacks names (${seats.length}/40 seated)`);
     // and none is cut by the frame: with a view set, a name is wholly in it or wholly out
     const pv = ctPlacer([0, 0, 200, 200], [50, 50, 150, 150]); let sliced = 0, seated = 0;
-    for (let i = 0; i < 60; i++) { const s = pv.point((i * 37) % 200, (i * 53) % 200, 2, 30, 8); if (!s) continue; seated++;
+    for (let i = 0; i < 60; i++) { const x = (i * 37) % 200, y = (i * 53) % 200, s = pv.point(ctSeats(x, y, 2, 8), 30, 8, { x, y, r: 2, own: i }, 4); if (!s) continue; seated++;
       const x0 = s.anchor === "start" ? s.x : s.anchor === "end" ? s.x - 30 : s.x - 15, y0 = s.y - 6.24, x1 = x0 + 30, y1 = y0 + 8;
       const out = x0 >= 150 || x1 <= 50 || y0 >= 150 || y1 <= 50, inn = x0 >= 50 && x1 <= 150 && y0 >= 50 && y1 <= 150; if (!out && !inn) sliced++; }
     if (seated > 10 && !sliced) ok(`no name is cut by the frame: ${seated} seated around a view, each wholly in or wholly out`);

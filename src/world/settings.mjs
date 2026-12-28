@@ -117,6 +117,7 @@ num('faults outside rifts as closely set as inside them, half of them following 
 
 num('how fault wiggles shrink with their length: half as long, 2^-.8 as wide', .8, '', 'measured', 'Candela and others 2009, 2012: exponent .8 across the slip, the same for the ground breaks of earthquakes; the width at the longest wiggle is still a gap');
 const rough = (n, x, y, wide, long) => { let s = 0; for (; long > 2e3; long /= 2, wide *= 2 ** -.8) s += wide * n(x, y, long); return s; };
+const DIP = num('lift of a thrust for each metre it slips', .5, '', 'derived', 'sine of 30 degrees, the angle at which rock with ordinary friction breaks when pushed (Anderson)'); num('slip of a thrust for its length', .03, 'm', 'measured', 'the law of pulled-apart faults, .03 L^.92; thrusts measured one by one give 1% to 2.3% of their length, the same range');
 // Slip fades evenly from the middle of a fault to its tips (Manighetti and others 2001, Afar: a linear taper, not the ellipse of theory).
 const fade = e => Math.max(0, 1 - Math.abs(e));
 const crosses = (a, b) => { const side = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])), [p, q] = a, [u, v] = b; return side(p, q, u) !== side(p, q, v) && side(u, v, p) !== side(u, v, q); };
@@ -182,12 +183,18 @@ export function past(r, n) {
   const act = r.u(), last = Math.min(years * .6, 25e6), begin = years - last; let vents = null, tag, volcanic = () => 0;
   if (act < .4) { tag = 'quiet shore'; if (r.u() < .6) rift(turn(), r.between(-.1, .5) * wide, years - Math.min(last, 12e6), years, 'young faulted hills'); }
   else if (act < .7) { // crusts colliding, inland of the shore, following the old grain where it can
-    tag = 'collision'; const B = belt(r, n, r.u() < .5 ? oldA + .3 * r.normal() : turn(), r.between(.05, .5) * wide), W = r.between(65e3, 200e3), U = M.lift(r), end = r.between(-2e5, 1.5e5), dir = r.u() < .5 ? 1 : -1, F = [];
-    for (let a = -W / 2; a < W / 2; a += Math.max(5e3, M.gap(r))) for (let v = -5e5; v < 5e5;) { const L = M.thrust(r); F.push([a, v + L / 2, L / 2, r.logn(1, M.liftWithin)]); v += L * .95; }
+    tag = 'collision'; const B = belt(r, n, r.u() < .5 ? oldA + .3 * r.normal() : turn(), r.between(.05, .5) * wide), W = r.between(65e3, 200e3), U = M.lift(r), end = r.between(-2e5, 1.5e5), dir = r.u() < .5 ? 1 : -1;
+    for (let a = -W / 2; a < W / 2; a += Math.max(5e3, M.gap(r))) for (let v = -5e5; v < 5e5;) { const L = M.thrust(r); r.logn(1, M.liftWithin); v += L * .95; } // ponytail: the old draws are still made, so the rest of the land stays the same
     const share = v => smooth(-6e4, 9e4, (v - end) * dir); // a belt ends somewhere
-    const stack = (a, v) => { let s = 0; for (const [b, m, l, k] of F) { const d = (a - b) / 14e3, e = (v - m) / l; if (Math.abs(e) < 1 && d > -1 && d < 4) s += k * fade(e) * (d < 0 ? Math.exp(-((d / .25) ** 2)) : Math.exp(-d)); } return s; };
-    let mean = 0, c = 0; for (let a = -W / 2; a < W / 2; a += 3e3) for (let v = -4e5; v < 4e5; v += 1e4) { mean += stack(a, v); c++; } mean /= c; // the measured rise is the whole belt's: its thrusts share it out
-    eps.push({ held: true, from: begin, to: years, U: (x, y) => { const [a, v] = B(x, y), q = share(v); return !q || Math.abs(a) > W ? 0 : U * q * stack(a, v) / mean; } });
+    // Thrusts take turns. Each slips as far as its length allows, then it is spent and the push moves to new ones. How long a turn
+    // lasts is not chosen: it is what those slips lift, over the rise of the whole belt. That also shares out the rise unevenly.
+    const turnOf = () => { const F = []; for (let a = -W / 2 + 1e4 * own.u(); a < W / 2; a += Math.max(5e3, M.gap(own))) for (let v = -5e5 - 9e4 * own.u(); v < 5e5;) { const L = M.thrust(own); F.push([a, v + L / 2, L / 2, DIP * .03 * L ** .92]); v += L; } return F; };
+    const stack = (F, a, v) => { let s = 0; for (const [b, m, l, k] of F) { const d = (a - b) / 14e3; if (d <= -1 || d >= 4) continue; const e = (v - m) / l; if (e < 1 && e > -1) s += k * fade(e) * (d < 0 ? Math.exp(-((d / .25) ** 2)) : Math.exp(-d)); } return s; };
+    for (let t = begin; t < years;) {
+      const F = [turnOf()], mean = () => { let s = 0, c = 0; for (let a = -W / 2; a < W / 2; a += 6e3) for (let v = -4e5; v < 4e5; v += 2e4) { for (const f of F) s += stack(f, a, v); c++; } return s / c; };
+      let lifts = mean(); while (lifts / U < years / 200) { F.push(turnOf()); lifts = mean(); } // technical: turns shorter than the weather is redone go together
+      const T = lifts / U; eps.push({ held: true, from: t, to: Math.min(years, t + T), U: (x, y) => { const [a, v] = B(x, y), q = share(v); if (!q || Math.abs(a) > W) return 0; let s = 0; for (const f of F) s += stack(f, a, v); return q * s / T; } }); t += T;
+    }
   } else { // sea floor going down under the shore
     tag = 'volcanic coast'; const U = M.arcLift(r) * 2, line = r.between(90e3, 190e3), ridge = r.between(15e3, 45e3), gap = M.vents(r), band = M.band(r);
     eps.push({ held: true, from: begin, to: years, U: (x, y) => { const u = inland(x, y), w = x * -ss + y * cs, a = .9 + 1.1 * n(w, 1e5, 9e4), b = .9 + 1.1 * n(w, 7e5, 1.1e5); return U * (Math.max(0, a) * Math.exp(-(((u - ridge) / 17e3) ** 2)) + Math.max(0, b) * Math.exp(-(((u - line) / 42e3) ** 2)) - .25 * Math.exp(-(((u - (ridge + line) / 2) / 25e3) ** 2))); } });
@@ -197,11 +204,11 @@ export function past(r, n) {
   names.unshift(tag);
   const S = { name: names.join(', '), key: 'past', Te: r.between(18e3, 55e3), years, inland,
     first: (x, y) => { const u = inland(x, y); return u < 0 ? sea(u) : Math.max(12, high * (.35 + .3 * smooth(0, 2.5e5, u)) + 260 * inOld(x, y)) * smooth(-2e3, 2.5e4, u) + 12 + 25 * n(x, y, 2e4) * smooth(0, 3e4, u) + 6 * n(x, y, 5e3); },
-    on: (g, still) => { // still: the ground has finished moving
-      const N = g.N, f = () => new Float64Array(N), lidT = f(), fo = f(), old = f(), top = f(), inl = f(), base = [], rises = eps.map(e => ({ held: e.held, faults: e.faults, from: e.from, to: e.to, U: f() }));
-      for (let i = 0; i < N; i++) { const x = g.X[i], y = g.Y[i]; lidT[i] = lid(x, y); fo[i] = fold(x, y); old[i] = inOld(x, y); top[i] = oldBody(x, y); inl[i] = inland(x, y); base[i] = bases[block(x, y)](x, y); if (!still) eps.forEach((e, k) => { rises[k].U[i] = e.U(x, y); }); }
+    on: (g, still, since = 0) => { // still: the ground has finished moving; since: nothing that ended before is needed
+      const N = g.N, f = () => new Float64Array(N), lidT = f(), fo = f(), old = f(), top = f(), inl = f(), base = [], rises = eps.map((e, k) => ({ k, held: e.held, faults: e.faults, from: e.from, to: e.to, U: e.to < since ? null : f() }));
+      for (let i = 0; i < N; i++) { const x = g.X[i], y = g.Y[i]; lidT[i] = lid(x, y); fo[i] = fold(x, y); old[i] = inOld(x, y); top[i] = oldBody(x, y); inl[i] = inland(x, y); base[i] = bases[block(x, y)](x, y); if (!still) eps.forEach((e, k) => { if (rises[k].U) rises[k].U[i] = e.U(x, y); }); }
       const book = () => ({ cover: cover.list, fold: foldBeds.list, lid: lidT, fo, old, top, base, firm: Float32Array.from({ length: N }, (_, i) => firm(g.X[i], g.Y[i])), volcanic: Uint8Array.from({ length: N }, (_, i) => volcanic(g.X[i], g.Y[i])) }); // what lies where, for the search for ores
-      return { rises, inland: inl, book, rock: (i, d) => d < lidT[i] ? cover(d) || ROCK.shale : d > top[i] ? ROCK.granite : old[i] > .1 && fo[i] + d < 8800 ? foldBeds(Math.max(0, fo[i] + d)) || base[i] : base[i] };
+      return { rises: rises.filter(e => e.U), inland: inl, book, rock: (i, d) => d < lidT[i] ? cover(d) || ROCK.shale : d > top[i] ? ROCK.granite : old[i] > .1 && fo[i] + d < 8800 ? foldBeds(Math.max(0, fo[i] + d)) || base[i] : base[i] };
     } };
   if (vents) { let next = begin; S.burst = (t, span, h, lava, g) => { for (; next < t + span; next += -Math.log(1 - r.u()) * vents.rate) { const p = vents.place(); if (p) cone(r, p, h, lava, g); } }; }
   return S;

@@ -23,11 +23,6 @@ export const NUM = {
   floodRain: num('flood against runoff', .692, '', 'measured', '24: same fit'),
   depth: num('channel depth, scale', .305, 'm', 'measured', '24: fitted to 40 US rivers, r2 0.78'),
   depthPower: num('channel depth against flood', .358, '', 'measured', '24: same fit'),
-  seaDeep: num('sea level at the depth of the ice age', -125, 'm', 'measured', '22: R5, 120 to 130 m below today'),
-  seaIce: num('sea level through most of the last ice age', -60, 'm', 'gap', 'general knowledge'),
-  iceAge: num('length of the last ice age before its peak', 90e3, 'yr', 'gap', 'general knowledge'),
-  iceDeep: num('length of its deepest part', 15e3, 'yr', 'gap', 'general knowledge'),
-  seaBack: num('years since the sea came back', 6500, 'yr', 'measured', '22: steady sea level, Ebro example'),
   snowLine: num('air temperature at which half the fall is snow', 1, 'C', 'measured', '23: Jennings and others 2018, 17.8 million observations; 95% of stations -0.4 to 2.4'),
   daySpread: num('spread of daily warmth around a month\'s mean', 4.5, 'C', 'gap', 'general knowledge'),
   soilDry: num('soil made from bare rock, south-east Australia', .084e-3, 'm/yr', 'measured', '25: R3, .05 to .14 mm a year; the middle by ratio'),
@@ -48,6 +43,10 @@ export const NUM = {
 const weak = (name, v, src) => ({ name, weak: num('weakness: ' + name, v, 'index', 'derived', src) });
 // Weakness from the Ecuador index: (2/7)(age + type)/3 for bedded rock, (2/7) type/2 for igneous rock.
 const E = '22: lithology index of Campforts 2020', bed = (a, l) => 2 / 7 * (a + l) / 3, ign = l => 2 / 7 * l / 2;
+// Sea level, metres, each thousand years back from today to 119,000 years ago. The last few stand above 0 only through the scaling
+// of the record, so today's level is the highest used. One step a thousand years also gives rivers time to change course, which they do
+// about once in that time (channel depth over the speed of filling: Jerolmack and Swenson 2007).
+export const SEA = [0, 0, 0, 0, 0, 0, -4.01, -6.11, -9.09, -15.83, -24.59, -35.85, -51.05, -66.3, -76.64, -86.57, -98.06, -107.3, -113.01, -116.68, -117.56, -120.01, -125.82, -128.72, -130.0, -126.89, -122.4, -118.28, -115.19, -110.87, -105.78, -103.5, -100.63, -97.48, -97.37, -98.83, -99.39, -95.27, -93.1, -90.3, -85.9, -79.76, -75.76, -73.91, -76.18, -74.49, -75.78, -73.7, -76.71, -73.75, -68.3, -63.11, -67.88, -68.85, -70.05, -72.26, -78.03, -82.74, -85.71, -82.94, -84.73, -86.56, -84.32, -84.75, -83.48, -82.72, -82.47, -79.37, -71.06, -68.11, -65.39, -51.43, -46.71, -43.84, -36.18, -33.06, -31.58, -27.69, -28.8, -32.95, -30.85, -31.36, -29.64, -25.57, -30.66, -29.99, -38.77, -43.09, -46.6, -43.44, -43.63, -40.3, -41.67, -42.16, -40.52, -34.24, -27.74, -22.19, -21.19, -17.26, -19.49, -17.72, -25.03, -29.47, -31.71, -34.36, -40.33, -45.01, -44.48, -45.95, -46.36, -47.08, -43.18, -38.93, -33.84, -26.17, -22.5, -14.09, -7.56, -4.0]; num('sea level through the last ice age, lowest', -130, 'm', 'measured', 'Spratt and Lisiecki 2016, stack of seven records, every 1,000 years; error about 10 m');
 export const ROCK = {
   granite: weak('granite', ign(2), E), gneiss: weak('gneiss', ign(2.5), E), slate: weak('slate', bed(1, 4), E), quartzite: weak('quartzite', bed(1, 2), E),
   greenstone: weak('greenstone', bed(1, 3), E), lava: weak('young lava', ign(3), E), limestone: weak('limestone', bed(2.5, 4), E), sandstone: weak('sandstone', bed(2.5, 4), E),

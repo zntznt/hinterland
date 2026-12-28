@@ -89,10 +89,23 @@ function layers(g, S) { // what has been laid down and taken away, and what rock
   };
 }
 
+// How fast each point rises at this moment: the sum of everything then going on.
+function rising(ground, t, out) {
+  if (!ground.rises) { out.set(ground.rise); return; }
+  out.fill(0); for (const e of ground.rises) if (t >= e.from && t <= e.to) for (let i = 0; i < out.length; i++) out[i] += e.U[i];
+}
+// Where rivers may leave over a land edge: its low points, as the neighbouring country's rivers would be.
+function doors(g, h, gate) {
+  const { nx, ny } = g, open = new Uint8Array(g.N), ring = []; for (let x = 0; x < nx; x++) ring.push(x); for (let y = 1; y < ny; y++) ring.push(y * nx + nx - 1); for (let x = nx - 2; x >= 0; x--) ring.push((ny - 1) * nx + x); for (let y = ny - 2; y > 0; y--) ring.push(y * nx);
+  const n = ring.length, reach = Math.round(45e3 / g.dx); for (let k = 0; k < n; k++) { const i = ring[k]; if (gate[i]) continue; let low = true; for (let d = -reach; d <= reach && low; d++) if (h[ring[(k + d + n) % n]] < h[i]) low = false; if (low) open[i] = 1; }
+  return open;
+}
+
 export function growLand(seed, place, setting, { log = () => {}, dx = CELL, steps = 800, every = 4, stop = steps } = {}) {
-  const g = makeGrid(dx), { nx, ny, N } = g, T0 = Date.now(), S = setting(stream(seed, 'setting'), bumps(seed), place), L = layers(g, S), U = L.ground.rise;
-  const h = Float64Array.from({ length: N }, (_, i) => S.first(g.X[i], g.Y[i])), gate = new Uint8Array(N), open = new Uint8Array(N);
-  for (let i = 0; i < N; i++) { const x = i % nx, y = i / nx | 0; if (x === 0 || y === 0 || x === nx - 1 || y === ny - 1) { if (h[i] <= 0) gate[i] = 1; else if (x === nx - 1) open[i] = 1; } }
+  const g = makeGrid(dx), { nx, ny, N } = g, T0 = Date.now(), S = setting(stream(seed, 'setting'), bumps(seed), place), L = layers(g, S), U = F64(N);
+  const h = Float64Array.from({ length: N }, (_, i) => S.first(g.X[i], g.Y[i])), gate = new Uint8Array(N);
+  for (let i = 0; i < N; i++) { const x = i % nx, y = i / nx | 0; if ((x === 0 || y === 0 || x === nx - 1 || y === ny - 1) && h[i] <= 0) gate[i] = 1; }
+  const open = doors(g, h, gate);
   const lem = makeLem({ nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth }), spread = makeSea(g, gate);
   const rise = F64(N), rock = F64(N), run = F64(N).fill(.5), before = F64(N), bent = F64(N), first = Float64Array.from(h), brought = F64(N);
   const rain = makeRain(CN, CDX), year = yearly(place.classes), bend = makeBend(S.Te), dt = S.years / steps, erode = NUM.K * (1 + G), weigh = v => v > 0 ? v : v * (1 - NUM.water / NUM.crust), last = F64(CN * CN), move = F64(CN * CN);
@@ -110,8 +123,8 @@ export function growLand(seed, place, setting, { log = () => {}, dx = CELL, step
     const keep = t % every > 0;
     if (t % (steps / 8) === 0) sky(h, g, L.ground, run);
     if (!keep) for (let i = 0; i < N; i++) rock[i] = erode * L.kind(i).weak;
-    const pace = S.pace ? S.pace((t + .5) * dt) : 1;
-    for (let i = 0; i < N; i++) { rise[i] = U[i] * pace * dt + bent[i]; before[i] = h[i]; }
+    rising(L.ground, (t + .5) * dt, U); for (let i = 0; i < N; i++) if (open[i]) U[i] = 0;
+    for (let i = 0; i < N; i++) { rise[i] = U[i] * dt + bent[i]; before[i] = h[i]; }
     lem.step(h, dt, { rise, rock, runoff: run, keep, open });
     L.settle(h, before, rise);
     for (let i = 0; i < N; i++) if (lem.wet[i]) brought[i] += lem.sedIn[i];
@@ -129,15 +142,16 @@ export function growLand(seed, place, setting, { log = () => {}, dx = CELL, step
 
 // The last act at a finer grain: valleys the coarse grid could not hold, then the ice-age sea falls and returns.
 export function finish(w, dx = 604, { log = () => {}, polish = 30 } = {}) {
-  const T0 = Date.now(), { S, place } = w, g = makeGrid(dx, 30e3), { nx, ny, N } = g, L = layers(g, S), h = F64(N), run = F64(N), rock = F64(N), rise = F64(N), before = F64(N), look = reader(w.g), gate = new Uint8Array(N), open = new Uint8Array(N);
+  const T0 = Date.now(), { S, place } = w, g = makeGrid(dx, 30e3), { nx, ny, N } = g, L = layers(g, S), h = F64(N), run = F64(N), rock = F64(N), rise = F64(N), before = F64(N), look = reader(w.g), gate = new Uint8Array(N);
   const wetf = F64(w.g.N); for (let i = 0; i < w.g.N; i++) wetf[i] = w.lem.wet[i];
-  for (let i = 0; i < N; i++) { const [a, b, c, d, e] = look(g.X[i], g.Y[i], w.h, w.L.gone, w.L.loose, w.L.lava, wetf); h[i] = a; L.gone[i] = b; L.loose[i] = c; L.lava[i] = d; const x = i % nx, y = i / nx | 0; if (x === 0 || y === 0 || x === nx - 1 || y === ny - 1) { if (h[i] <= 0 && e > .5) gate[i] = 1; else if (x === nx - 1) open[i] = 1; } }
+  for (let i = 0; i < N; i++) { const [a, b, c, d, e] = look(g.X[i], g.Y[i], w.h, w.L.gone, w.L.loose, w.L.lava, wetf); h[i] = a; L.gone[i] = b; L.loose[i] = c; L.lava[i] = d; const x = i % nx, y = i / nx | 0; if (x === 0 || y === 0 || x === nx - 1 || y === ny - 1) { if (h[i] <= 0 && e > .5) gate[i] = 1; } }
+  const open = doors(g, h, gate), now = F64(N); rising(L.ground, S.years, now); for (let i = 0; i < N; i++) if (open[i]) now[i] = 0;
   w.sky(h, g, L.ground, run);
-  const lem = makeLem({ nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth }), spread = makeSea(g, gate), pace = S.pace ? S.pace(S.years) : 1, brought = F64(N);
+  const lem = makeLem({ nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth }), spread = makeSea(g, gate), brought = F64(N);
   const act = (years, steps, sea) => {
     const dt = years / steps;
     for (let t = 0; t < steps; t++) {
-      for (let i = 0; i < N; i++) { rock[i] = w.erode * L.kind(i).weak; rise[i] = L.ground.rise[i] * pace * dt; before[i] = h[i]; }
+      for (let i = 0; i < N; i++) { rock[i] = w.erode * L.kind(i).weak; rise[i] = now[i] * dt; before[i] = h[i]; }
       lem.step(h, dt, { rise, rock, runoff: run, sea, open }); L.settle(h, before, rise);
       for (let i = 0; i < N; i++) brought[i] = lem.wet[i] ? lem.sedIn[i] : 0;
       before.set(h); rise.fill(0); spread(h, brought, L.loose, lem.wet, sea, dt); L.settle(h, before, rise);

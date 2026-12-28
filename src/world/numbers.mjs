@@ -17,6 +17,7 @@ export const NUM = {
   bypass: num('slope on which nothing settles under the sea', .042, 'm/m', 'measured', 'Shobe and others 2022, fitted to 130 million years of sea bed in the Orange Basin off southern Africa; read off the chart on their CSDMS poster, 0.025, 0.042 and 0.048'),
   wave: num('loosening of the sea bed at the surface', .14, 'm/yr', 'measured', 'Shobe and others 2022, fitted to 130 million years of sea bed in the Orange Basin off southern Africa; read off the chart on their CSDMS poster, 10^-1.2, 10^-0.85, 10^-0.3, poorly held'),
   waveDepth: num('depth over which waves lose their grip', 50, 'm', 'measured', 'Shobe and others 2022, fitted to 130 million years of sea bed in the Orange Basin off southern Africa; read off the chart on their CSDMS poster, 45 to 55 m'),
+  creep: num('spread of mud over the sea bed', 300, 'm2/yr', 'measured', 'Ogooue delta, EGU 2018 and 2019 abstracts: 0.1 to 1 km2 a thousand years; the middle of that range, higher on shelf and deep floor'),
   flood: num('flood of a middling year, scale', .0711, 'm3/s', 'measured', '24: fitted to 52 US rivers, r2 0.88'),
   floodArea: num('flood against basin size', .598, '', 'measured', '24: same fit'),
   floodRain: num('flood against runoff', .692, '', 'measured', '24: same fit'),

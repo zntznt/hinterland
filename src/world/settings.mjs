@@ -143,7 +143,7 @@ export function past(r, n) {
     const B = belt(r, n, angle, off), F = [], w = H.riftWide(r); names.push(label);
     for (let v = -4e5; v < 4e5;) { const L = H.riftLong(r), step = r.normal() * 22e3, side = r.u() < .5 ? 1 : -1; for (let a = -w / 2; a < w / 2; a += Math.max(7e3, H.faultGap(r))) for (let q = 0; q < L;) { const l = Math.min(L, H.fault(r)); F.push([a + step, v + q + l / 2, l / 2, Math.min(H.slip(r), .03 * l ** .92 / (to - from)), side]); // a fault stops at the drop its length allows
       q += l * .9; } v += L; }
-    eps.push({ from, to, U: (x, y) => { const [a, v] = B(x, y); let s = 0; for (const [b, m, l, k, side] of F) { const e = (v - m) / l, d = (a - b) * side; if (Math.abs(e) < 1) s += k * fade(e) * (d > 0 ? .3 * Math.exp(-d / 9e3) : -.7 * Math.exp(d / 11e3)); } return s; } });
+    eps.push({ faults: true, from, to, U: (x, y) => { const [a, v] = B(x, y); let s = 0; for (const [b, m, l, k, side] of F) { const e = (v - m) / l, d = (a - b) * side; if (Math.abs(e) < 1) s += k * fade(e) * (d > 0 ? .3 * Math.exp(-d / 9e3) : -.7 * Math.exp(d / 11e3)); } return s; } });
     return B;
   };
   // 4. the sea tears open, along stretches of rift thrown sideways from each other
@@ -164,7 +164,7 @@ export function past(r, n) {
     const again = stream(F.length * 1000 + F[0][4] | 0, 'room'), ends = ([x, y, c, d, l]) => [[x + d * l, y - c * l], [x - d * l, y + c * l]], set = [];
     F.sort((a, b) => b[4] - a[4]); const placed = F.filter(f => { for (let t = 0; t < 30; t++) { const e = ends(f); if (!set.some(o => crosses(e, o))) { set.push(e); return true; } f[0] = again.between(-m, wide + m); f[1] = again.between(-m, SHEET.h + m); } return false; });
     const up = pulled ? .3 : .7;
-    eps.push({ from, to, U: (x, y) => { const X = x + rough(n, x, y, 5e3, 4e4), Y = y + rough(n, x + 3e5, y, 5e3, 4e4); let s = 0;
+    eps.push({ faults: true, from, to, U: (x, y) => { const X = x + rough(n, x, y, 5e3, 4e4), Y = y + rough(n, x + 3e5, y, 5e3, 4e4); let s = 0;
       for (const [fx, fy, c, d, l, k] of placed) { const p = X - fx, q = Y - fy, v = (q * c - p * d) / l; if (v > 1 || v < -1) continue; const a = (p * c + q * d) / l; if (a > 3 || a < -3) continue; s += k * fade(v) * (a > 0 ? up * Math.exp(-a * 1.5) : (up - 1) * Math.exp(a * 1.5)); }
       return s ? s * (1 - firm(x, y)) : 0; } });
   };
@@ -194,7 +194,7 @@ export function past(r, n) {
   const S = { name: names.join(', '), key: 'past', Te: r.between(18e3, 55e3), years, inland,
     first: (x, y) => { const u = inland(x, y); return u < 0 ? sea(u) : Math.max(12, high * (.35 + .3 * smooth(0, 2.5e5, u)) + 220 * swell(x + 9e5, y) + 260 * inOld(x, y)) * smooth(-2e3, 2.5e4, u) + 12 + 25 * n(x, y, 2e4) * smooth(0, 3e4, u) + 6 * n(x, y, 5e3); },
     on: g => {
-      const N = g.N, f = () => new Float64Array(N), lidT = f(), fo = f(), old = f(), top = f(), inl = f(), base = [], rises = eps.map(e => ({ held: e.held, from: e.from, to: e.to, U: f() }));
+      const N = g.N, f = () => new Float64Array(N), lidT = f(), fo = f(), old = f(), top = f(), inl = f(), base = [], rises = eps.map(e => ({ held: e.held, faults: e.faults, from: e.from, to: e.to, U: f() }));
       for (let i = 0; i < N; i++) { const x = g.X[i], y = g.Y[i]; lidT[i] = lid(x, y); fo[i] = fold(x, y); old[i] = inOld(x, y); top[i] = oldBody(x, y); inl[i] = inland(x, y); base[i] = bases[block(x, y)](x, y); eps.forEach((e, k) => { rises[k].U[i] = e.U(x, y); }); }
       return { rises, inland: inl, rock: (i, d) => d < lidT[i] ? cover(d) || ROCK.shale : d > top[i] ? ROCK.granite : old[i] > .1 && fo[i] + d < 8800 ? foldBeds(Math.max(0, fo[i] + d)) || base[i] : base[i] };
     } };

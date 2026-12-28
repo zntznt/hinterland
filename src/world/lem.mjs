@@ -18,6 +18,18 @@ export function scatter(nx, ny, dx) {
   return { px, py, far };
 }
 
+// Lets ground even out between neighbours, a row and then a column at a time, each solved exactly, so nothing is made or lost.
+// tie(i, j): how strongly two neighbours pull level, 0 for not at all.
+export function makeEven(nx, ny) {
+  const A = new Float64Array(Math.max(nx, ny)), B = new Float64Array(Math.max(nx, ny));
+  return (h, tie) => { for (const [n, m, a, b] of [[nx, ny, 1, nx], [ny, nx, nx, 1]]) for (let q = 0; q < m; q++) {
+    let was = 0, any = false;
+    for (let p = 0, i = q * b; p < n; p++, i += a) { const next = p + 1 < n ? tie(i, i + a) : 0, d = 1 + was + next + (p ? was * A[p - 1] : 0); A[p] = -next / d; B[p] = (h[i] + (p ? was * B[p - 1] : 0)) / d; was = next; if (next) any = true; }
+    if (!any) continue; for (let p = n - 2; p >= 0; p--) B[p] -= A[p] * B[p + 1];
+    for (let p = 0, i = q * b; p < n; p++, i += a) h[i] = B[p];
+  } };
+}
+
 export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).far, gate, bed }) {
   // gate: cells at the edge where the ocean may enter. Low ground it cannot reach is a hollow, not sea.
   const N = nx * ny, s = dx * dx, wet = new Uint8Array(N), stack = new Int32Array(N);

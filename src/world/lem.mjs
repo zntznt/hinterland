@@ -5,6 +5,7 @@
 // Q is discharge (runoff summed over the land upstream), S the slope, U the rise of the rock.
 // The two-sweep solver follows Hergarten 2020: erosion and deposition are linear in height once
 // the steep-slope part, (Q^theta S)^(n-1), is taken from the step before. See research/22-relief.md.
+export const STAND = Math.tan(32 * Math.PI / 180); // steepest ground that stands, about 32 degrees however fast it rises (Clarke and Burbank 2010; idea from Burbank and others 1996)
 export const THETA = 0.45; // m/n, measured over the world's rivers (Ruetenik 2023)
 const DX = [1, -1, 0, 0, 1, 1, -1, -1], DY = [0, 0, 1, -1, 1, -1, 1, -1];
 
@@ -93,11 +94,12 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
   }
 
   // One step of dt years. rise: metres of rock uplift in the step, per cell. rock: K per cell.
+  const slid = new Float64Array(N);
   function step(h, dt, { rise, rock, sea = 0, runoff, open, keep = false }) {
     // keep: use the last step's rivers, which move far more slowly than heights do
     if (!keep) route(h, sea, runoff, open);
     else for (let q = 0; q < count; q++) { const i = order[q], b = down[i]; fill[i] = b === i ? (wet[i] ? sea : h[i]) : Math.max(h[i], fill[b] + 1e-6); }
-    for (let i = 0; i < N; i++) { P[i] = 0; R[i] = 0; sedIn[i] = 0; }
+    for (let i = 0; i < N; i++) { P[i] = slid[i] / dt; slid[i] = 0; R[i] = 0; sedIn[i] = 0; }
     findLakes(h);
     let out = 0;
     for (let q = count - 1; q >= 0; q--) {
@@ -121,6 +123,8 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
     for (let q = 0; q < count; q++) { const i = order[q], b = down[i]; if (b !== i) X[i] = D[i] === -2 ? a0[i] : (a0[i] + F[i] * (D[b] === -1 ? 0 : X[b])) / D[i]; }
     for (let q = 0; q < count; q++) { const i = order[q]; if (down[i] === i) h[i] += rise[i]; else { h[i] += X[i]; built[i] = Math.max(0, built[i] + X[i] - rise[i]); } }
     for (const l of lakes) if (l.got) level(h, l);
+    // slopes too steep to stand come down; the river below carries the fall away from the next step on
+    for (let q = 0; q < count; q++) { const i = order[q], b = down[i]; if (b === i || wet[i] || lake[i]) continue; const most = h[b] + STAND * len[i]; if (h[i] > most) { slid[b] += (h[i] - most) * s; h[i] = most; } }
     return out; // cubic metres that reached the sea or left the edge
   }
   return { nx, ny, dx, N, step, route, wet, fill, Q, A, down, len, order, sedIn, get count() { return count; } };

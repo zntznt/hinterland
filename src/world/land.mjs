@@ -72,8 +72,9 @@ function makeSea(g, gate) {
     }
     for (let q = count - 1; q >= 0; q--) { // high to low: settle, and hand the rest to every lower neighbour by its slope
       const i = order[q]; if (!wet[i] || down[i] === i || !Qs[i]) continue;
-      const S = Math.max(0, (fill[i] - fill[down[i]]) / len[i]), drop = Math.min(Qs[i] * Math.min(1, dx / NUM.carry) * Math.max(0, 1 - (S / NUM.bypass) ** 2), Math.max(0, sea + .01 - h[i]) * s);
-      h[i] += drop / s; let left = Qs[i] - drop, W = 0; const x = i % nx, y = i / nx | 0;
+      const x = i % nx, y = i / nx | 0; let top = h[i]; for (let k = 0; k < 8; k++) { const a = x + DX[k], b = y + DY[k]; if (a >= 0 && b >= 0 && a < nx && b < ny) top = Math.max(top, h[b * nx + a]); }
+      const S = Math.max(0, (fill[i] - fill[down[i]]) / len[i]), drop = Math.min((top - h[i]) * s, /* mud never piles higher than where it slid from */ Qs[i] * Math.min(1, dx / NUM.carry) * Math.max(0, 1 - (S / NUM.bypass) ** 2), Math.max(0, sea + .01 - h[i]) * s);
+      h[i] += drop / s; let left = Qs[i] - drop, W = 0;
       for (let k = 0; k < 8; k++) { w[k] = 0; const a = x + DX[k], b = y + DY[k]; if (a < 0 || b < 0 || a >= nx || b >= ny) continue; const j = b * nx + a; if (wet[j] && fill[j] < fill[i]) W += w[k] = (fill[i] - fill[j]) / far[i * 8 + k]; }
       if (W) for (let k = 0; k < 8; k++) if (w[k]) Qs[i + DY[k] * nx + DX[k]] += left * w[k] / W;
     }
@@ -90,9 +91,15 @@ function layers(g, S) { // what has been laid down and taken away, and what rock
 }
 
 // How fast each point rises at this moment: the sum of everything then going on.
-function rising(ground, t, out) {
+// A belt pushed up grows heavy: its rise fades as the weight of its broad height nears the force that pushes it.
+const room = z => { const v = Math.max(0, z); return Math.max(0, 1 - NUM.crust * 9.81 * v * (NUM.crustDeep + v / 2 * NUM.mantle / (NUM.mantle - NUM.crust)) / 2 / NUM.push); };
+function spreadOver(a, wide) { // mean over a square of that width
+  const r = Math.max(1, Math.round(wide / CDX / 2)); for (const [p, q] of [[1, CN], [CN, 1]]) { const o = Float64Array.from(a); for (let y = 0; y < CN; y++) for (let x = 0; x < CN; x++) { let s = 0; for (let d = -r; d <= r; d++) s += o[y * q + ((x + d + CN) % CN) * p]; a[y * q + x * p] = s / (2 * r + 1); } }
+  return a;
+}
+function rising(ground, t, out, g, broad) {
   if (!ground.rises) { out.set(ground.rise); return; }
-  out.fill(0); for (const e of ground.rises) if (t >= e.from && t <= e.to) for (let i = 0; i < out.length; i++) out[i] += e.U[i];
+  out.fill(0); for (const e of ground.rises) if (t >= e.from && t <= e.to) for (let i = 0; i < out.length; i++) if (e.U[i]) out[i] += e.held && broad ? e.U[i] * room(fromCoarse(broad, g.X[i], g.Y[i])) : e.U[i];
 }
 // Where rivers may leave over a land edge: its low points, as the neighbouring country's rivers would be.
 function doors(g, h, gate) {
@@ -119,11 +126,12 @@ export function growLand(seed, place, setting, { log = () => {}, dx = CELL, step
       out[i] = Math.max(.001, runoff(p, E) / 1000);
     }
   }
+  let broad = null; const wider = () => spreadOver(toCoarse(g, h.map(v => Math.max(0, v))), NUM.crustDeep); // forces even out over about the depth of the crust
   for (let t = 0; t < stop; t++) {
     const keep = t % every > 0;
     if (t % (steps / 8) === 0) sky(h, g, L.ground, run);
     if (!keep) for (let i = 0; i < N; i++) rock[i] = erode * L.kind(i).weak;
-    rising(L.ground, (t + .5) * dt, U); for (let i = 0; i < N; i++) if (open[i]) U[i] = 0;
+    rising(L.ground, (t + .5) * dt, U, g, broad); for (let i = 0; i < N; i++) if (open[i] || gate[i]) U[i] = 0; // the way out stays where it is
     for (let i = 0; i < N; i++) { rise[i] = U[i] * dt + bent[i]; before[i] = h[i]; }
     lem.step(h, dt, { rise, rock, runoff: run, keep, open });
     L.settle(h, before, rise);
@@ -134,10 +142,11 @@ export function growLand(seed, place, setting, { log = () => {}, dx = CELL, step
       const load = toCoarse(g, h.map((v, i) => weigh(v) - weigh(first[i]))), sunk = bend(load); // ground under water is partly held up by it
       for (let i = 0; i < CN * CN; i++) { move[i] = -(sunk[i] - last[i]) / every; last[i] = sunk[i]; }
       for (let i = 0; i < N; i++) bent[i] = fromCoarse(move, g.X[i], g.Y[i]);
+      broad = wider();
     }
   }
   log(`${S.name}: ${steps} steps in ${Date.now() - T0} ms`);
-  return { g, h, L, S, sky, lem, place, seed, erode };
+  return { g, h, L, S, sky, lem, place, seed, erode, broad };
 }
 
 // The last act at a finer grain: valleys the coarse grid could not hold, then the ice-age sea falls and returns.
@@ -145,7 +154,7 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30 } = {}) {
   const T0 = Date.now(), { S, place } = w, g = makeGrid(dx, 30e3), { nx, ny, N } = g, L = layers(g, S), h = F64(N), run = F64(N), rock = F64(N), rise = F64(N), before = F64(N), look = reader(w.g), gate = new Uint8Array(N);
   const wetf = F64(w.g.N); for (let i = 0; i < w.g.N; i++) wetf[i] = w.lem.wet[i];
   for (let i = 0; i < N; i++) { const [a, b, c, d, e] = look(g.X[i], g.Y[i], w.h, w.L.gone, w.L.loose, w.L.lava, wetf); h[i] = a; L.gone[i] = b; L.loose[i] = c; L.lava[i] = d; const x = i % nx, y = i / nx | 0; if (x === 0 || y === 0 || x === nx - 1 || y === ny - 1) { if (h[i] <= 0 && e > .5) gate[i] = 1; } }
-  const open = doors(g, h, gate), now = F64(N); rising(L.ground, S.years, now); for (let i = 0; i < N; i++) if (open[i]) now[i] = 0;
+  const open = doors(g, h, gate), now = F64(N); rising(L.ground, S.years, now, g, w.broad); for (let i = 0; i < N; i++) if (open[i] || gate[i]) now[i] = 0;
   w.sky(h, g, L.ground, run);
   const lem = makeLem({ nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth }), spread = makeSea(g, gate), brought = F64(N);
   const act = (years, steps, sea) => {

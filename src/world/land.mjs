@@ -90,6 +90,7 @@ function layers(g, S) { // what has been laid down and taken away, and what rock
   };
 }
 
+const weigh = v => v > 0 ? v : v * (1 - NUM.water / NUM.crust); // ground under water is partly held up by it
 // How fast each point rises at this moment: the sum of everything then going on.
 // A belt pushed up grows heavy: its rise fades as the weight of its broad height nears the force that pushes it.
 const room = z => { const v = Math.max(0, z); return Math.max(0, 1 - NUM.crust * 9.81 * v * (NUM.crustDeep + v / 2 * NUM.mantle / (NUM.mantle - NUM.crust)) / 2 / NUM.push); };
@@ -97,6 +98,7 @@ function spreadOver(a, wide) { // mean over a square of that width
   const r = Math.max(1, Math.round(wide / CDX / 2)); for (const [p, q] of [[1, CN], [CN, 1]]) { const o = Float64Array.from(a); for (let y = 0; y < CN; y++) for (let x = 0; x < CN; x++) { let s = 0; for (let d = -r; d <= r; d++) s += o[y * q + ((x + d + CN) % CN) * p]; a[y * q + x * p] = s / (2 * r + 1); } }
   return a;
 }
+const wider = (g, h) => spreadOver(toCoarse(g, h.map(v => Math.max(0, v))), NUM.crustDeep); // forces even out over about the depth of the crust
 function rising(ground, t, out, g, broad) {
   if (!ground.rises) { out.set(ground.rise); return; }
   out.fill(0); for (const e of ground.rises) if (t >= e.from && t <= e.to) for (let i = 0; i < out.length; i++) if (e.U[i]) out[i] += e.held && broad ? e.U[i] * room(fromCoarse(broad, g.X[i], g.Y[i])) : e.U[i];
@@ -115,7 +117,7 @@ export function growLand(seed, place, setting, { log = () => {}, dx = CELL, step
   const open = doors(g, h, gate);
   const lem = makeLem({ nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth }), spread = makeSea(g, gate);
   const rise = F64(N), rock = F64(N), run = F64(N).fill(.5), before = F64(N), bent = F64(N), first = Float64Array.from(h), brought = F64(N);
-  const rain = makeRain(CN, CDX), year = yearly(place.classes), bend = makeBend(S.Te), dt = S.years / steps, erode = NUM.K * (1 + G), weigh = v => v > 0 ? v : v * (1 - NUM.water / NUM.crust), last = F64(CN * CN), move = F64(CN * CN);
+  const rain = makeRain(CN, CDX), year = yearly(place.classes), bend = makeBend(S.Te), dt = S.years / steps, erode = NUM.K * (1 + G), last = F64(CN * CN), move = F64(CN * CN);
 
   // weather every so often: rain on the land as it now stands, and what is left after evaporation
   function sky(hh, gg, ground, out) {
@@ -126,7 +128,7 @@ export function growLand(seed, place, setting, { log = () => {}, dx = CELL, step
       out[i] = Math.max(.001, runoff(p, E) / 1000);
     }
   }
-  let broad = null; const wider = () => spreadOver(toCoarse(g, h.map(v => Math.max(0, v))), NUM.crustDeep); // forces even out over about the depth of the crust
+  let broad = null;
   for (let t = 0; t < stop; t++) {
     const keep = t % every > 0;
     if (t % (steps / 8) === 0) sky(h, g, L.ground, run);
@@ -142,7 +144,7 @@ export function growLand(seed, place, setting, { log = () => {}, dx = CELL, step
       const load = toCoarse(g, h.map((v, i) => weigh(v) - weigh(first[i]))), sunk = bend(load); // ground under water is partly held up by it
       for (let i = 0; i < CN * CN; i++) { move[i] = -(sunk[i] - last[i]) / every; last[i] = sunk[i]; }
       for (let i = 0; i < N; i++) bent[i] = fromCoarse(move, g.X[i], g.Y[i]);
-      broad = wider();
+      broad = wider(g, h);
     }
   }
   log(`${S.name}: ${steps} steps in ${Date.now() - T0} ms`);
@@ -157,19 +159,26 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30 } = {}) {
   const open = doors(g, h, gate), now = F64(N); rising(L.ground, S.years, now, g, w.broad); for (let i = 0; i < N; i++) if (open[i] || gate[i]) now[i] = 0;
   w.sky(h, g, L.ground, run);
   const lem = makeLem({ nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth }), spread = makeSea(g, gate), brought = F64(N);
+  // the crust goes on answering here as it did in growth: the push fades under a heavy belt, and the ground bends under the change in load
+  const bend = makeBend(S.Te), sag = () => Float64Array.from(bend(toCoarse(g, h.map(weigh)))), bent = F64(N); let was = sag(), since = 0, broad = w.broad;
+  const answer = () => {
+    const is = sag(), move = is.map((v, i) => (was[i] - v) / since); was = is; since = 0; broad = wider(g, h); rising(L.ground, S.years, now, g, broad);
+    for (let i = 0; i < N; i++) { bent[i] = fromCoarse(move, g.X[i], g.Y[i]); if (open[i] || gate[i]) now[i] = 0; }
+  };
   const act = (years, steps, sea) => {
     const dt = years / steps;
     for (let t = 0; t < steps; t++) {
-      for (let i = 0; i < N; i++) { rock[i] = w.erode * L.kind(i).weak; rise[i] = now[i] * dt; before[i] = h[i]; }
+      for (let i = 0; i < N; i++) { rock[i] = w.erode * L.kind(i).weak; rise[i] = (now[i] + bent[i]) * dt; before[i] = h[i]; }
       lem.step(h, dt, { rise, rock, runoff: run, sea, open }); L.settle(h, before, rise);
       for (let i = 0; i < N; i++) brought[i] = lem.wet[i] ? lem.sedIn[i] : 0;
       before.set(h); rise.fill(0); spread(h, brought, L.loose, lem.wet, sea, dt); L.settle(h, before, rise);
+      if ((since += dt) >= S.years / 200 * .99) answer(); // as often as in growth
     }
   };
   act(S.years * NUM.polish, polish, 0);
   act(NUM.iceAge, 5, NUM.seaIce); act(NUM.iceDeep, 3, NUM.seaDeep); act(NUM.seaBack, 4, 0);
   w.sky(h, g, L.ground, run); lem.route(h, 0, run, open);
   log(`finished at ${dx} m in ${Date.now() - T0} ms`);
-  return { g, h, run, L, lem, S, place, open };
+  return { g, h, run, L, lem, S, place, open, broad };
 }
 export { climb, THETA };

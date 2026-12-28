@@ -104,6 +104,8 @@ export function arc(r, n) {
 //   an old belt, long worn down > a rift that failed > the tearing open of the sea > what is going on today.
 // Swells and sags of the plate decide where the old rocks are bared and where they lie under flat beds.
 const H = {
+  broad: one('rise of the ground between belts, in a pulse', 30e-6, 60e-6, 'm/yr', 'Roberts and others 2012, Colorado Plateau; Westaway 2002 gives hundreds of metres since the middle Pliocene elsewhere'), pulse: one('length of a pulse', 5e6, 30e6, 'yr', 'Roberts and others 2012: 30, 20 and 5 million years'),
+  oldCrust: num('share of land on old still crust', .49, '', 'measured', '22: shield and platform; little uplift there, Bridgland and Westaway 2008'),
   oldAge: spread('years since the old belt formed', 380e6, .35, 'yr', '30 belts'), oldWide: one('width of the old belt', 160e3, 400e3, 'm', '3 belts, cut to the sheet'),
   riftLong: one('length of one stretch of a rift', 120e3, 260e3, 'm', '4 rifts'), riftWide: one('width of a rift', 30e3, 52e3, 'm', '3 rifts'), fault: spread('length of a normal fault', 38e3, .85, 'm', '619 faults'), faultGap: spread('space between normal faults', 25e3, .78, 'm', 'East Africa, Basin and Range'), slip: spread('slip of a normal fault', .17e-3, .88, 'm/yr', '174 faults'),
 };
@@ -146,7 +148,12 @@ export function past(r, n) {
   };
   const high = M.edgeHigh(r);
   rift(oldA + .35 * r.normal(), r.between(-.1, .55) * wide, years * .02, Math.min(years * .8, 32e6), 'a failed rift'); // rifts follow old belts
-  eps.push({ from: 0, to: years, U: (x, y) => 3e-6 * swell(x + 9e5, y) });
+  // The ground between the belts rises too, in pulses, broadest waves strongest; the oldest crust hardly moves.
+  const still = Array.from({ length: 14 }, () => r.u() < H.oldCrust), firm = (x, y) => { const X = x + 3e4 * n(x, y, 8e4), Y = y + 3e4 * n(x + 5e5, y, 8e4); let s = 0, a = 0; seeds.forEach(([p, q], k) => { const w = Math.exp(-((X - p) ** 2 + (Y - q) ** 2) / 5e9); s += w; a += still[k] ? w : 0; }); return s ? a / s * (1 - inOld(x, y)) : 0; };
+  for (let t = 0; t < years;) {
+    const L = H.pulse(r), rate = H.broad(r), o = r.u() * 1e8, wave = (x, y) => { let s = 0, m = 0; for (let l = 1e6; l > 1e5; l /= 2) { s += l * n(x + o, y + o / 3 + l, l); m += l; } return Math.max(0, .5 + s / m); };
+    eps.push({ from: t, to: Math.min(years, t + L), U: (x, y) => rate * wave(x, y) * (1 - firm(x, y)) * smooth(-2e4, 2e4, inland(x, y)) }); t += L;
+  }
   // 5. today
   const act = r.u(), last = Math.min(years * .6, 25e6), begin = years - last; let vents = null, tag;
   if (act < .4) { tag = 'quiet shore'; if (r.u() < .6) rift(turn(), r.between(-.1, .5) * wide, years - Math.min(last, 12e6), years, 'young faulted hills'); }

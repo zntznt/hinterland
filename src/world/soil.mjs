@@ -41,7 +41,7 @@ export function soils(f, W) {
   for (let i = 0; i < N; i++) {
     if (f.lem.wet[i] || W.lake[i]) continue;
     for (let m = 0; m < 12; m++) { P[m] = W.months[m][i]; E[m] = W.months[m + 12][i]; T[m] = W.months[m + 24][i]; }
-    o.cold[i] = Math.min(...T); o.deep[i] = Math.min(NUM.roots, depth(f.worn[i], age, W.rain[i]) + L.loose[i]); const hold = o.holds[i] = o.deep[i] * HOLD[L.kind(i).key];
+    o.cold[i] = Math.min(...T); o.deep[i] = Math.min(NUM.roots, depth(f.worn[i], age, W.rain[i]) + L.cap[i]); const hold = o.holds[i] = o.deep[i] * HOLD[L.kind(i).key];
     o.leach[i] = year(P, E, T, hold, use); o.grow[i] = growth(W.temp[i], W.rain[i]); o.tree[i] = trees(W.rain[i], W.warm[i]) * Math.min(1, o.deep[i] / .3);
     { const x = i % g.nx; let s = 0; for (const j of [x ? i - 1 : i, x < g.nx - 1 ? i + 1 : i, i >= g.nx ? i - g.nx : i, i + g.nx < N ? i + g.nx : i]) if (j !== i) s = Math.max(s, Math.abs(f.h[i] - f.h[j]) / Math.hypot(g.X[i] - g.X[j], g.Y[i] - g.Y[j])); o.steep[i] = Math.atan(s) * 180 / Math.PI; }
     if (o.steep[i] <= NUM.plough && !W.marsh[i]) { // wheat stands two days under water and is lost soon after five (lysimeter trials, 48): no grain in marsh until someone drains it

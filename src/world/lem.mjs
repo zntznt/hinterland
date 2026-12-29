@@ -5,6 +5,7 @@
 // Q is discharge (runoff summed over the land upstream), S the slope, U the rise of the rock.
 // The two-sweep solver follows Hergarten 2020: erosion and deposition are linear in height once
 // the steep-slope part, (Q^theta S)^(n-1), is taken from the step before. See research/22-relief.md.
+import { NUM } from './numbers.mjs';
 export const STAND = Math.tan(32 * Math.PI / 180); // steepest ground that stands, about 32 degrees however fast it rises (Clarke and Burbank 2010; idea from Burbank and others 1996)
 export const THETA = 0.45; // m/n, measured over the world's rivers (Ruetenik 2023)
 const DX = [1, -1, 0, 0, 1, 1, -1, -1], DY = [0, 0, 1, -1, 1, -1, 1, -1];
@@ -28,6 +29,15 @@ export function makeEven(nx, ny) {
     if (!any) continue; for (let p = n - 2; p >= 0; p--) B[p] -= A[p] * B[p + 1];
     for (let p = 0, i = q * b; p < n; p++, i += a) h[i] = B[p];
   } };
+}
+
+
+// A mixed water column moving across one cell. Travel time divided
+// by settling time is fall speed times wetted area over discharge.
+export function lakeDeposit(load, discharge, area, room, speed = NUM.lakeFall) {
+  if (load <= 0 || room <= 0 || speed <= 0) return 0;
+  const fraction = discharge > 0 ? -Math.expm1(-speed * area / discharge) : 1;
+  return Math.min(room, load * fraction);
 }
 
 export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).far, gate, bed, inflow }) {
@@ -90,22 +100,8 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
     for (let q = count - 1; q >= 0; q--) { const i = order[q]; if (down[i] !== i) { A[down[i]] += A[i]; Q[down[i]] += Q[i]; } }
   }
 
-  // Lakes: mud spreads through still water and levels the floor from the deepest part up, so a lake that fills
-  // becomes a plain. out: the cell its river leaves by. room: cubic metres it can still hold.
-  const lake = new Int32Array(N); let lakes = [];
-  function findLakes(h) {
-    lake.fill(0); lakes = [];
-    for (let q = 0; q < count; q++) { // low to high: a flooded cell belongs to the lake its water runs into
-      const i = order[q], b = down[i]; if (wet[i] || b === i || fill[i] <= h[i] + 1e-3) continue;
-      if (!lake[b]) { lakes.push({ out: i, room: 0, cells: [], got: 0 }); lake[i] = lakes.length; } else lake[i] = lake[b];
-      const l = lakes[lake[i] - 1]; l.room += (fill[i] - h[i]) * s; l.cells.push(i);
-    }
-  }
-  function level(h, { cells, got }) {
-    cells.sort((p, q) => h[p] - h[q]); let v = got / s, L = h[cells[0]];
-    for (let n = 1; n <= cells.length; n++) { const need = n < cells.length ? (h[cells[n]] - L) * n : Infinity; if (v <= need) { L += v / n; break; } v -= need; L = h[cells[n]]; }
-    for (const i of cells) if (h[i] < L) h[i] = L; else break;
-  }
+  // A submerged cell can intercept only the sediment routed through it.
+  const lake = new Uint8Array(N), spill = F64(), deposit = F64();
 
   // One step of dt years. rise: metres of rock uplift in the step, per cell. rock: K per cell.
   const slid = new Float64Array(N);
@@ -114,29 +110,33 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
     if (!keep) route(h, sea, runoff, open);
     else for (let q = 0; q < count; q++) { const i = order[q], b = down[i]; fill[i] = b === i ? (wet[i] ? sea : h[i]) : Math.max(h[i], fill[b] + 1e-6); }
     for (let i = 0; i < N; i++) { P[i] = slid[i] / dt + (inflow ? inflow.P[i] : 0); slid[i] = 0; R[i] = 0; sedIn[i] = 0; }
-    findLakes(h);
+    for (let i = 0; i < N; i++)
+      lake[i] = !wet[i] && down[i] !== i && fill[i] > h[i] + 1e-3;
     let out = 0;
     for (let q = count - 1; q >= 0; q--) {
       const i = order[q], b = down[i], u = rise[i] / dt;
       if (b === i) { D[i] = -1; X[i] = 0; sedIn[i] = P[i] * dt; out += P[i] * dt; continue; }
       let q0, q1;
-      if (lake[i]) { // standing water keeps the mud that arrives; a full lake sends the rest out with its river
-        const l = lakes[lake[i] - 1]; l.got += P[i] * dt; D[i] = -2; a0[i] = u * dt; q0 = q1 = F[i] = 0;
-        if (i === l.out) { l.spill = q0 = Math.max(0, l.got - l.room) / dt; l.got = Math.min(l.got, l.room); }
+      if (lake[i]) {
+        const room = Math.max(0, fill[i] - h[i] - rise[i]) * s;
+        const kept = lakeDeposit(P[i] * dt, Q[i], s, room);
+        deposit[i] = kept / s;
+        spill[i] = q0 = P[i] - kept / dt;
+        D[i] = -2; a0[i] = rise[i]; q1 = F[i] = 0;
       } else {
         const Qm = Math.pow(Q[i], THETA), hb = Math.max(h[b], fill[b]), S = Math.max((h[i] - hb) / len[i], 1e-7);
         let ke = rock[i] * Math.pow(Math.max(Qm * S, 1e-3), n - 1);
         if (steep[i] > 0) ke = Math.sqrt(ke * steep[i]); steep[i] = ke;
-        const g = G / A[i], base = down[b] === b ? fill[b] : h[b];
+        const g = G / A[i], base = lake[b] || down[b] === b ? fill[b] : h[b];
         F[i] = ke * Qm / len[i]; D[i] = 1 / dt + F[i] - g * (R[i] - s / dt);
         a0[i] = u - F[i] * (h[i] - base) + g * (P[i] + s * u);
-        q0 = P[i] + s * u + (R[i] - s / dt) * a0[i] / D[i]; q1 = (R[i] - s / dt) * F[i] / D[i];
+        q0 = P[i] + s * u + (R[i] - s / dt) * a0[i] / D[i]; q1 = lake[b] ? 0 : (R[i] - s / dt) * F[i] / D[i];
       }
       P[b] += q0; R[b] += q1;
     }
-    for (let q = 0; q < count; q++) { const i = order[q], b = down[i]; if (b !== i) X[i] = D[i] === -2 ? a0[i] : (a0[i] + F[i] * (D[b] === -1 ? 0 : X[b])) / D[i]; }
+    for (let q = 0; q < count; q++) { const i = order[q], b = down[i]; if (b !== i) X[i] = D[i] === -2 ? a0[i] : (a0[i] + F[i] * (D[b] < 0 ? 0 : X[b])) / D[i]; }
     for (let q = 0; q < count; q++) { const i = order[q]; if (down[i] === i) h[i] += rise[i]; else { h[i] += X[i]; built[i] = Math.max(0, built[i] + X[i] - rise[i]); } }
-    for (const l of lakes) if (l.got) level(h, l);
+    for (let i = 0; i < N; i++) if (lake[i]) h[i] += deposit[i];
     // slopes too steep to stand come down; the river below carries the fall away from the next step on
     for (let q = 0; q < count; q++) { const i = order[q], b = down[i]; if (b === i || wet[i] || lake[i]) continue; const most = h[b] + STAND * len[i]; if (h[i] > most) { slid[b] += (h[i] - most) * s; h[i] = most; } }
     return out; // cubic metres that reached the sea or left the edge
@@ -144,13 +144,10 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
   // rock a river takes out of cell i, m3 a year, over the step just done
   const sent = (i, rise, dt) => {
     if (wet[i]) return 0;
-    if (lake[i]) {
-      const l = lakes[lake[i] - 1];
-      return l.out === i ? l.spill : 0;
-    }
+    if (lake[i]) return spill[i];
     return Math.max(0, P[i] + R[i] * X[i] + s * (rise[i] - X[i]) / dt);
   };
-  return { nx, ny, dx, N, step, route, sent, wet, reached: done, fill, Q, A, down, len, order, sedIn, get count() { return count; },
+  return { nx, ny, dx, N, step, route, sent, wet, reached: done, lake, fill, Q, A, down, len, order, sedIn, get count() { return count; },
     // which rivers are about to leave their beds: without it a land read back would not route its water the same way
     get memory() { return { built, turn, Q: Q.slice(), A: A.slice() }; }, set memory(m) { built.set(m.built); Q.set(m.Q); A.set(m.A); turn = m.turn; } };
 }

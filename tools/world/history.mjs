@@ -51,3 +51,15 @@ const coarse = w.marineM3;
 console.log({coarseMarineM3: coarse});
 assert.ok(coarse.stranded < 1e-10 * Math.max(1, coarse.supplied));
 assert.ok(Math.abs(coarse.supplied - coarse.offshore - coarse.stranded - coarse.bedChange) < 1e-7 * Math.max(1, coarse.supplied));
+for (let i = 0; i < g.N; i++) {
+  const a = L.columns[i];
+  let sediment = 0, volcanic = 0;
+  for (let k = 0; k < (a?.length ?? 0); k += 3) {
+    assert.ok(a[k + 2] > 0 && (!k || a[k] >= a[k - 3]));
+    if (a[k + 1] === 'lava') volcanic += a[k + 2];
+    else sediment += a[k + 2];
+  }
+  assert.ok(Math.abs(sediment - L.loose[i]) < 1e-6 && Math.abs(volcanic - L.lava[i]) < 1e-6);
+  assert.equal(copy.L.at(i, 3).key, L.at(i, 3).key);
+}
+console.log('Column thickness, run order and restored rock types passed.');

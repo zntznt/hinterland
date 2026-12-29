@@ -5,6 +5,7 @@ export const LEDGER = [];
 const num = (name, value, unit, kind, source) => { LEDGER.push({ name, value, unit, kind, source }); return value; };
 
 export const NUM = {
+  lakeFall: num('effective settling speed in standing water', 3155.76, 'm/yr', 'gap', 'single sediment class, 0.1 mm/s, no calibration'),
   K: num('erodibility at n 2.3', 0.00366e-6, 'm/yr per (m0.9)^2.3', 'measured', '22: refit of 28 catchments, Ecuador, Campforts 2020'),
   young: num("Young's modulus of the crust", 7e10, 'Pa', 'measured', '22: R14'),
   crust: num('density of crust', 2750, 'kg/m3', 'measured', '22: R11'),

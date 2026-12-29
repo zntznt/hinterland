@@ -29,6 +29,28 @@ const poisson = (r, m) => { if (m > 60) return Math.max(0, Math.round(m + Math.s
 // d is signed penetration into the granite at the base of the cover.
 // A roof still below that contact adds to the drilling depth.
 export const graniteDepth = (cover, d) => cover + Math.max(0, -d);
+// The synthetic young coal intervals are measured upwards from the base
+// of sediment. Only their intersections with river deposits are eligible.
+// Lava adds burial depth without advancing the sediment coordinate.
+export function riverBeds(column, cover, young, see) {
+  let z = 0, base = cover, b = 0;
+  for (let k = 0; k < column.length && b < young.length; k += 3) {
+    const kind = column[k + 1], thick = column[k + 2];
+    if (kind !== 'lava') {
+      const end = z + thick;
+      let pos = z;
+      while (pos < end && b < young.length) {
+        const top = Math.min(young[b][0], end);
+        if (kind === 'river' || kind === 'unknown')
+          see(2, b, base - (top - z), top - pos, base - (pos - z));
+        pos = top;
+        if (pos === young[b][0]) b++;
+      }
+      z = end;
+    }
+    base -= thick;
+  }
+}
 export function ores(f, W, soil, seed) {
   const { g, L, lem } = f, { N, nx, dx } = g, B = L.ground.book(), land = i => !lem.wet[i] && !(W.lake[i] > 0), // nobody of the age could look under a lake
     n = bumps(seed ^ 0x5eed), R = name => stream(seed, 'ore ' + name), km2 = dx * dx / 1e6, F = () => new Float32Array(N);
@@ -51,7 +73,7 @@ export function ores(f, W, soil, seed) {
     };
     for (let b = 0, z = 0; b < B.cover.length && z < lid; z = B.cover[b++][0]) { const e = Math.min(lid, B.cover[b][0]); if (e > gone) { see(0, b, z - gone + up, e - Math.max(z, gone), e + loose); const k = B.cover[b][1].key, t = z - gone + up; if (t < 1000) { if (k === 'limestone') limeNear[i] = 1; if (k === 'shale') shaleNear[i] = 1; } } }
     if (folded && over[i] < NUMS.deep) for (let b = 0, z = 0; b < B.fold.length; z = B.fold[b++][0]) { const e = B.fold[b][0], t0 = B.fo[i] + from; if (e <= t0) continue; const t = z - t0 + over[i]; if (t > NUMS.deep || z > 8800 || z - B.fo[i] > B.top[i]) break; see(1, b, t, e - Math.max(z, t0), Math.max(e, lid)); if (t < 1000) { const k = B.fold[b][1].key; if (k === 'limestone') limeNear[i] = 1; if (k === 'shale') shaleNear[i] = 2; } }
-    if (loose > 5) for (let b = 0, z = 0; b < young.length && z < loose; z = young[b++][0]) see(2, b, loose - Math.min(loose, young[b][0]), Math.min(loose, young[b][0]) - z, loose - z); // laid from the bottom up
+    if (loose > 5) riverBeds(L.columns[i], up, young, see);
   }
   // --- where each ore could be: right rock within 1,000 m of the surface, the depth to which the counted tracts were searched
   const granite = i => { const d = Math.max(L.gone[i], B.lid[i]) - B.top[i]; return graniteDepth(over[i], d) < 1000 ? d : null; }; // metres into the granite, or under its roof when below 0

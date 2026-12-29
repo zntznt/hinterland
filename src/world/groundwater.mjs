@@ -42,7 +42,7 @@ export const lowest = b => { if (b <= LOW[0][0]) return LOW[0][1]; for (let k = 
 export function groundwater(f, W) {
   const { g, h, L, lem } = f, { nx, ny, dx, N } = g, F = () => new Float64Array(N), soak = F(), top = F(), held = new Uint8Array(N), T = F(), C = CUT.map(() => new Float32Array(N)), buried = new Float32Array(N).fill(-1), share = F();
   for (let i = 0; i < N; i++) {
-    const l = L.loose[i] > 1 ? L.loose[i] : 0, v = L.lava[i], at = z => z < l ? 'loose' : z < l + v ? 'lava' : L.ground.rock(i, L.gone[i] + z - l - v).key;
+    const at = z => L.at(i, z).key;
     for (let k = CUT.length - 2, seal = false; k >= 0; k--) { const z = (CUT[k] + CUT[k + 1]) / 2; C[k][i] = C[k + 1][i] + ease(at(z), z) * (CUT[k + 1] - CUT[k]); }
     for (let k = 0, seal = false; k < CUT.length - 1; k++) { const z = (CUT[k] + CUT[k + 1]) / 2, w = WAY[at(z)][0]; if (w <= -14) seal = true; else if (seal && w >= -12.5) { buried[i] = CUT[k]; break; } }
     const wet = lem.wet[i], key = L.kind(i).key; share[i] = WAY[key][1]; top[i] = wet ? 0 : h[i] + (W.lake[i] || 0); soak[i] = wet || W.lake[i] ? 0 : W.run[i] * WAY[key][1]; if (wet || W.lake[i]) held[i] = 1;

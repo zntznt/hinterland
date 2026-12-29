@@ -41,10 +41,10 @@ export function fromCoarse(a, X, Y) {
   return (a[q] * (1 - u) + a[q + 1] * u) * (1 - v) + (a[q + CN] * (1 - u) + a[q + CN + 1] * u) * v;
 }
 // Reads scattered ground at a point: the nine nearest cells, close ones counting most.
-export function reader(g) {
+export function reader(g, visit) {
   return (X, Y, ...as) => {
     const cx = Math.min(g.nx - 2, Math.max(1, Math.floor((X + g.margin) / g.dx))), cy = Math.min(g.ny - 2, Math.max(1, Math.floor((Y + g.margin) / g.dx))), out = as.map(() => 0); let W = 0;
-    for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) { const j = (cy + b) * g.nx + cx + a, d = ((g.X[j] - X) ** 2 + (g.Y[j] - Y) ** 2) / (g.dx * g.dx), w = Math.max(0, 1 - d / 2.2) ** 2 / (d + .02); W += w; for (let k = 0; k < as.length; k++) out[k] += w * as[k][j]; }
+    for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) { const j = (cy + b) * g.nx + cx + a, d = ((g.X[j] - X) ** 2 + (g.Y[j] - Y) ** 2) / (g.dx * g.dx), w = Math.max(0, 1 - d / 2.2) ** 2 / (d + .02); W += w; if (visit) visit(j, w); for (let k = 0; k < as.length; k++) out[k] += w * as[k][j]; }
     for (let k = 0; k < as.length; k++) out[k] /= W; return out;
   };
 }
@@ -124,12 +124,83 @@ export function makeSea(g, gate, into, inner) { // into: a river from beyond may
   return spread;
 }
 
-function layers(g, S, still, since) { // what has been laid down and taken away, and what rock that leaves on top
-  const { N } = g, gone = F64(N), loose = F64(N), lava = F64(N), ground = S.on(g, still, since);
+// Flat triples, oldest first: last deposition time in years, process, thickness.
+// A run's timestamp orders coarse samples during transfer. It is not a grain age.
+export function layers(g, S, still, since) {
+  const { N } = g, gone = F64(N), loose = F64(N), lava = F64(N), cap = F64(N);
+  const ground = S.on(g, still, since), columns = new Array(N), erupted = S.burst && F64(N);
+  function add(i, t, kind, z) {
+    if (!(z > 0)) return;
+    const a = columns[i] ??= [], n = a.length;
+    if (n && a[n - 2] === kind) { a[n - 3] = t; a[n - 1] += z; }
+    else a.push(t, kind, z);
+    if (kind === 'lava') { lava[i] += z; cap[i] = 0; }
+    else { loose[i] += z; cap[i] += z; }
+  }
+  function surface(i) {
+    const a = columns[i];
+    if (lava[i] <= 0) { cap[i] = loose[i]; return; }
+    cap[i] = 0;
+    for (let k = a.length - 1; k > 0 && a[k - 1] !== 'lava'; k -= 3) cap[i] += a[k];
+  }
+  function remove(i, z) {
+    const a = columns[i];
+    while (z > 0 && a?.length) {
+      const k = a.length - 1, cut = Math.min(z, a[k]);
+      const total = a[k - 1] === 'lava' ? lava : loose;
+      total[i] = Math.max(0, total[i] - cut);
+      z -= cut;
+      if (cut === a[k]) a.length -= 3;
+      else a[k] -= cut;
+    }
+    if (!a?.length) { loose[i] = lava[i] = cap[i] = 0; gone[i] += z; }
+    else surface(i);
+  }
+  function at(i, depth) {
+    const a = columns[i];
+    for (let k = (a?.length ?? 0) - 1; k > 0; k -= 3) {
+      if (depth < a[k]) return a[k - 1] === 'lava' ? ROCK.lava : ROCK.loose;
+      depth -= a[k];
+    }
+    return ground.rock(i, gone[i] + depth);
+  }
   return {
-    gone, loose, lava, ground,
-    settle(h, before, rise) { for (let i = 0; i < N; i++) { const d = h[i] - before[i] - (rise ? rise[i] : 0); if (d > 0) loose[i] += d; else { let c = -d; const a = Math.min(c, loose[i]); loose[i] -= a; c -= a; const b = Math.min(c, lava[i]); lava[i] -= b; gone[i] += c - b; } } },
-    kind: i => loose[i] > 1 ? ROCK.loose : lava[i] > 1 ? ROCK.lava : ground.rock(i, gone[i]),
+    gone, loose, lava, cap, ground, columns, add, at, surface,
+    settle(h, before, rise, t, lake) {
+      for (let i = 0; i < N; i++) {
+        // Subtract the actual rounded uplifted surface. Reversing two
+        // floating point additions otherwise creates fictitious beds.
+        const d = h[i] - (rise ? before[i] + rise[i] : before[i]);
+        if (d > 0) add(i, t, !rise ? 'marine' : lake[i] ? 'lake' : 'river', d);
+        else if (d < 0) remove(i, -d);
+      }
+    },
+    burst(t, dt, h) {
+      erupted.fill(0);
+      S.burst(t, dt, h, erupted, g);
+      for (let i = 0; i < N; i++) if (erupted[i]) add(i, t + dt, 'lava', erupted[i]);
+    },
+    kind: i => cap[i] > 1 ? ROCK.loose : lava[i] > 0 ? at(i, 1) : ground.rock(i, gone[i]),
+  };
+}
+
+// Interpolate thicknesses with the same weights as the height field.
+// Resolve overlapping runs by their last deposition times, then coalesce.
+export function columnReader(w, L) {
+  const runs = [];
+  let weight = 0;
+  const look = reader(w.g, (j, fraction) => {
+    weight += fraction;
+    const a = w.L.columns[j];
+    if (!a || !fraction) return;
+    for (let k = 0; k < a.length; k += 3) runs.push([a[k], a[k + 1], a[k + 2] * fraction]);
+  });
+  return (i, x, y, wet) => {
+    weight = 0; runs.length = 0;
+    const values = look(x, y, w.h, w.L.gone, w.L.loose, w.L.lava, wet);
+    runs.sort((a, b) => a[0] - b[0]);
+    for (const [t, kind, z] of runs) L.add(i, t, kind, z / weight);
+    return values;
   };
 }
 
@@ -239,14 +310,14 @@ export function growLand(seed, place, setting, { log = () => {}, dx = CELL, step
     for (let i = 0; i < N; i++) if (gate[i]) U[i] = W[i]; else if (open[i]) U[i] = leave(h[i], W[i], rock[i] / (1 + G), lem.Q[i], dt) / dt; // the way out rises with the country around it and is cut down by its river
     for (let i = 0; i < N; i++) { rise[i] = U[i] * dt + bent[i]; before[i] = h[i]; }
     lem.step(h, dt, { rise, rock, runoff: run, keep, open });
-    L.settle(h, before, rise);
+    L.settle(h, before, rise, (t + 1) * dt, lem.lake);
     for (let i = 0; i < N; i++) if (lem.wet[i]) brought[i] += lem.sedIn[i];
     if (t % every === every - 1) {
       // Keep the final uplift for sent(). Marine deposition has no uplift of its own.
-      before.set(h); spread(h, brought, L.loose, lem.wet, 0, dt * every);
+      before.set(h); spread(h, brought, L.cap, lem.wet, 0, dt * every);
       for (const i of edge) if (gate[i]) { const x = i % nx, y = i / nx | 0, j = Math.min(ny - 2, Math.max(1, y)) * nx + Math.min(nx - 2, Math.max(1, x)); h[i] = Math.min(.01, h[i] + h[j] - before[j]); } // the sea bed beyond fills as the bed just inside does
-      L.settle(h, before); brought.fill(0);
-      if (S.burst) S.burst((t + 1 - every) * dt, dt * every, h, L.lava, g);
+      L.settle(h, before, null, (t + 1) * dt); brought.fill(0);
+      if (S.burst) L.burst((t + 1 - every) * dt, dt * every, h);
       const load = toCoarse(g, h.map((v, i) => weigh(v) - weigh(first[i]))), sunk = bend(load); // ground under water is partly held up by it
       for (let i = 0; i < CN * CN; i++) { move[i] = -(sunk[i] - last[i]) / every; last[i] = sunk[i]; }
       for (let i = 0; i < N; i++) bent[i] = fromCoarse(move, g.X[i], g.Y[i]);
@@ -279,11 +350,11 @@ export function externalSupply(w, inIt) {
 
 // The last act at a finer grain: valleys the coarse grid could not hold, then the ice-age sea falls and returns.
 export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets = true, drainExposed = true } = {}) {
-  const T0 = Date.now(), { S, place } = w, g = makeGrid(dx, 30e3), { nx, ny, N } = g, begin = w.elapsed, L = layers(g, S, false, begin), h = F64(N), run = F64(N), rock = F64(N), rise = F64(N), before = F64(N), look = reader(w.g), gate = new Uint8Array(N);
+  const T0 = Date.now(), { S, place } = w, g = makeGrid(dx, 30e3), { nx, ny, N } = g, begin = w.elapsed, L = layers(g, S, false, begin), h = F64(N), run = F64(N), rock = F64(N), rise = F64(N), before = F64(N), look = columnReader(w, L), gate = new Uint8Array(N);
   const fineYears = S.years - begin - iceYears;
   if (!(fineYears > 0) || !Number.isInteger(polish) || polish <= 0) throw new RangeError('Reserve fine steps before the sea-level record');
   const wetf = F64(w.g.N); for (let i = 0; i < w.g.N; i++) wetf[i] = w.lem.wet[i];
-  for (let i = 0; i < N; i++) { const [a, b, c, d, e] = look(g.X[i], g.Y[i], w.h, w.L.gone, w.L.loose, w.L.lava, wetf); h[i] = a; L.gone[i] = b; L.loose[i] = c; L.lava[i] = d; const x = i % nx, y = i / nx | 0; if (x === 0 || y === 0 || x === nx - 1 || y === ny - 1) { if (h[i] <= 0 && e > .5) gate[i] = 1; } }
+  for (let i = 0; i < N; i++) { const [a, b, c, d, e] = look(i, g.X[i], g.Y[i], wetf); h[i] = a; L.gone[i] = b; L.loose[i] = c; L.lava[i] = d; L.surface(i); const x = i % nx, y = i / nx | 0; if (x === 0 || y === 0 || x === nx - 1 || y === ny - 1) { if (h[i] <= 0 && e > .5) gate[i] = 1; } }
   settleFaults(L.ground.rises || [], w.back, g); const open = doors(g, h, gate), now = F64(N);
   w.sky(h, g, L.ground, run);
   // every river that crosses into this smaller ground goes on in it, over the lowest edge cell near where it crossed
@@ -340,10 +411,10 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets
         h[i] -= cut;
         eroded += cut * dx * dx;
       }
-      L.settle(h, before, rise);
+      L.settle(h, before, rise, clock + dt, lem.lake);
       for (let i = 0; i < N; i++) brought[i] = lem.wet[i] ? lem.sedIn[i] : 0;
-      before.set(h); spread(h, brought, L.loose, lem.wet, sea, dt, mud); L.settle(h, before);
-      if (S.burst) S.burst(clock, dt, h, L.lava, g);
+      before.set(h); spread(h, brought, L.cap, lem.wet, sea, dt, mud); L.settle(h, before, null, clock + dt);
+      if (S.burst) L.burst(clock, dt, h);
       clock += dt; if ((since += dt) >= S.years / 200 * .99) answer(); // as often as in growth
     }
   };
@@ -356,9 +427,45 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets
 }
 // A finished land takes a minute to grow and a moment to read back: these few layers are all of it.
 export const KEPT = ['h', 'run', 'open', 'gate', 'worn', 'gone', 'loose', 'lava'];
-export const keep = f => ({ ...Object.fromEntries(KEPT.map(k => [k, f[k] || f.L[k]])), memory: f.lem.memory, into: f.into });
+// Save runs as contiguous arrays. The time dictionary is shared across
+// cells because each addition is stamped at a simulation step boundary.
+const materials = ['river', 'lake', 'marine', 'lava', 'unknown'];
+function pack(columns) {
+  const offsets = new Uint32Array(columns.length + 1), times = new Map();
+  for (let i = 0; i < columns.length; i++) offsets[i+1] = offsets[i] + (columns[i]?.length ?? 0) / 3;
+  const count = offsets[columns.length], keys = new Uint32Array(count), depth = F64(count);
+  for (let i = 0; i < columns.length; i++) {
+    const a = columns[i];
+    for (let k = 0, j = offsets[i]; j < offsets[i+1]; k += 3, j++) {
+      if (!times.has(a[k])) times.set(a[k], times.size);
+      const material = materials.indexOf(a[k+1]);
+      if (material < 0) throw new Error('Unknown deposit type');
+      keys[j] = times.get(a[k]) * materials.length + material;
+      depth[j] = a[k+2];
+    }
+  }
+  return { offsets, times: Float64Array.from(times.keys()), keys, depth };
+}
+function unpack({offsets, times, keys, depth}, i) {
+  if (offsets[i] === offsets[i+1]) return;
+  const a = [];
+  for (let j = offsets[i]; j < offsets[i+1]; j++)
+    a.push(times[Math.floor(keys[j] / materials.length)], materials[keys[j] % materials.length], depth[j]);
+  return a;
+}
+export const keep = f => ({ ...Object.fromEntries(KEPT.map(k => [k, f[k] || f.L[k]])), columns: pack(f.L.columns), memory: f.lem.memory, into: f.into });
 export function revive(seed, place, setting, dx, kept) {
   const g = makeGrid(dx, 30e3), S = setting(stream(seed, 'setting'), bumps(seed), place), L = layers(g, S, true), { h, run, open, gate, worn, into } = kept; for (const k of ['gone', 'loose', 'lava']) L[k].set(kept[k]);
+  for (let i = 0; i < g.N; i++) {
+    if (kept.columns) L.columns[i] = unpack(kept.columns, i);
+    else { // Older saves only know aggregate cover and assume lava below sediment.
+      const a = [];
+      if (L.lava[i]) a.push(0, 'lava', L.lava[i]);
+      if (L.loose[i]) a.push(0, 'unknown', L.loose[i]);
+      if (a.length) L.columns[i] = a;
+    }
+    L.surface(i);
+  }
   const lem = makeLem({ nx: g.nx, ny: g.ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into }); lem.route(h, 0, run, open); lem.memory = kept.memory;
   return { g, h, run, L, lem, S, place, open, gate, worn, into };
 }

@@ -3,10 +3,12 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 const parse=file=>fs.readFileSync(file,'utf8').trim().split('\n').map(line=>JSON.parse(line));
 const geology=process.argv.includes('--material');
-const file=geology?'material':'strait';
+const burial=process.argv.includes('--burial');
+const file=burial?'burial':geology?'material':'strait';
 const ref=parse(new URL('../../docs/land/marine/'+file+'.jsonl',import.meta.url));
 const current=parse(0);
-if(geology){
+if(burial)assert.equal(ref.length,64);
+else if(geology){
   const snapshot=JSON.parse(fs.readFileSync(new URL('../../docs/land/marine/column.jsonl',import.meta.url)));
   assert.equal(ref.length,4*(9+snapshot.controls.length));
 }else assert.equal(ref.length,40);

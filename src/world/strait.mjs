@@ -4,7 +4,11 @@ import {cutProfile} from './strait-material.mjs';
 // volumes are solids, including bank material and littoral supply.
 import {exchange} from './marine-storage.mjs';
 export const year=365.25*86400;
-export function sectionVoid({width,crest},{length,top,porosity}){
+export function sectionVoid({width,crest,cover=0},{length,top,porosity,profile}){
+  if(profile?.solids){
+    const bed=crest-cover/(width*length*(1-porosity));
+    return width*length*profile.solids(bed)-cover;
+  }
   return width*(top-crest)*length*(1-porosity);
 }
 export function straitStep(pool,state,forcing,material){
@@ -40,8 +44,9 @@ export function straitStep(pool,state,forcing,material){
     :{base:Math.max(floor,substrate-bedRate*excess),retreat:bankRate*excess};
   // Both banks retreat. The overlying bank collapses into the load.
   const wide=Math.min(maxWidth,width+2*retreat);
-  const bed=(substrate-base)*width*solid;
-  const banks=(wide-width)*(top-base)*solid;
+  const solids=material.profile?.solids;
+  const bed=solids?(solids(base)-solids(substrate))*width*length:(substrate-base)*width*solid;
+  const banks=solids?(wide-width)*length*solids(base):(wide-width)*(top-base)*solid;
   const advected=incoming*oceanLoad+outgoing*riverLoad;
   const drift=coast*seconds;
   const input=advected+drift;

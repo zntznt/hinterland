@@ -35,7 +35,13 @@ export function cutProfile(profile,z,stress,years,floor){
      ![z,stress,years].every(Number.isFinite)||stress<0||years<0)
     throw RangeError('Cut outside material profile');
   let retreat=0;
-  for(let i=0;i<layers.length&&years>0;i++){
+  // The burial replay may have hundreds of thin contacts above the cut.
+  let first=0,last=layers.length;
+  while(last-first>1){
+    const mid=(first+last)>>1;
+    if(z<=origin-layers[mid].depth)first=mid;else last=mid;
+  }
+  for(let i=first;i<layers.length&&years>0;i++){
     const layer=layers[i];
     const stop=i+1<layers.length?Math.max(floor,origin-layers[i+1].depth):floor;
     if(z<=stop&&i+1<layers.length)continue;

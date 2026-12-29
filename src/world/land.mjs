@@ -151,11 +151,12 @@ export function makeSea(g, gate, into, inner, marineLimit = 'off') { // into: a 
 
 // Flat triples, oldest first: last deposition time in years, process, thickness.
 // A run's timestamp orders coarse samples during transfer. It is not a grain age.
-export function layers(g, S, still, since) {
+export function layers(g, S, still, since, trace) {
   const { N } = g, gone = F64(N), loose = F64(N), lava = F64(N), cap = F64(N);
   const ground = S.on(g, still, since), columns = new Array(N), erupted = S.burst && F64(N);
   function add(i, t, kind, z) {
     if (!(z > 0)) return;
+    trace?.get(i)?.push([t, kind, z]);
     const a = columns[i] ??= [], n = a.length;
     if (n && a[n - 2] === kind) { a[n - 3] = t; a[n - 1] += z; }
     else a.push(t, kind, z);
@@ -168,7 +169,8 @@ export function layers(g, S, still, since) {
     cap[i] = 0;
     for (let k = a.length - 1; k > 0 && a[k - 1] !== 'lava'; k -= 3) cap[i] += a[k];
   }
-  function remove(i, z) {
+  function remove(i, z, t) {
+    trace?.get(i)?.push([t, "cut", z]);
     const a = columns[i];
     while (z > 0 && a?.length) {
       const k = a.length - 1, cut = Math.min(z, a[k]);
@@ -197,7 +199,7 @@ export function layers(g, S, still, since) {
         // floating point additions otherwise creates fictitious beds.
         const d = h[i] - (rise ? before[i] + rise[i] : before[i]);
         if (d > 0) add(i, t, !rise ? 'marine' : lake[i] ? 'lake' : 'river', d);
-        else if (d < 0) remove(i, -d);
+        else if (d < 0) remove(i, -d, t);
       }
     },
     burst(t, dt, h) {
@@ -307,8 +309,8 @@ const OUT = num('way from a land edge to the sea', SHEET.w, 'm', 'gap', 'as far 
 function leave(h, u, K, Q, dt) { const f = z => z - h - u * dt + dt * K * Math.pow(Math.pow(Q, THETA) * z / OUT, N_EXP); let a = 0, b = Math.max(1, h + u * dt); if (h + u * dt <= 0) return u * dt; /* sunk under the sea */ for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (f(m) > 0) b = m; else a = m; } return b - h; }
 
 const iceYears = (SEA.length - 1) * 1000;
-export function growLand(seed, place, setting, { log = () => {}, dx = CELL, steps = 800, every = 4, padding, stop, inspect, forwardOnly = false } = {}) {
-  const g = makeGrid(dx, MARGIN, 0, padding), { nx, ny, N } = g, T0 = Date.now(), S = setting(stream(seed, 'setting'), bumps(seed), place), L = layers(g, S), U = F64(N);
+export function growLand(seed, place, setting, { log = () => {}, dx = CELL, steps = 800, every = 4, padding, stop, inspect, trace, forwardOnly = false } = {}) {
+  const g = makeGrid(dx, MARGIN, 0, padding), { nx, ny, N } = g, T0 = Date.now(), S = setting(stream(seed, 'setting'), bumps(seed), place), L = layers(g, S, undefined, undefined, trace), U = F64(N);
   const h = Float64Array.from({ length: N }, (_, i) => S.first(g.X[i], g.Y[i])), gate = new Uint8Array(N);
   for (let i = 0; i < N; i++) { const x = i % nx, y = i / nx | 0; if ((x === 0 || y === 0 || x === nx - 1 || y === ny - 1) && h[i] <= 0) gate[i] = 1; }
   inspect?.(0, {g, h});

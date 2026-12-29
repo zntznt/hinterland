@@ -33,7 +33,8 @@ function geologyCases(){
   return runs;
 }
 const geology=process.argv.includes('--material');
-const cases=geology?geologyCases():{
+const burial=process.argv.includes('--burial');
+const cases=burial?(await import('./burial-cases.mjs')).burialCases(material,crest):geology?geologyCases():{
   fixed:{bedRate:0,bankRate:0},river:{},resistant:{critical:80},
   surge:{pulse:true},drift:{drift:true},weak:{low:true},
   bar:{low:true,drift:true},recovery:{low:true,drift:true,returnFlow:true},
@@ -87,7 +88,12 @@ for(const [name,options] of Object.entries(cases)){
   }
   results[name]=b;
 }
-if(geology){
+if(burial){
+  const {unaltered,mixedMechanical,mixed,fine,fast,slow}=results;
+  assert.ok(Math.abs(fine.crest-mixed.crest)<.005);
+  assert.ok(Math.abs(fine.width-mixed.width)<.005);
+  for(const r of [unaltered,mixedMechanical,mixed,fast,slow])assert.ok(r.crest> -10);
+}else if(geology){
   const {site,deep,deeper,firm,recoverDeep}=results;
   assert.equal(site.crest,material.floor);
   assert.ok(deep.crest<site.crest&&deep.crest> -10);

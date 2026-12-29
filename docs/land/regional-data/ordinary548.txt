@@ -1,0 +1,6 @@
+fleet-45ed238855d54b6e
+1ca2dad51f3728fcbb5b629382139766d6ed8399
+85c199f904afa13c7ebd67bec8fcbff392c698a23df7ef52b2e31c5ec3272796
+Windows-11-10.0.26300-SP0
+node tools/world/regional.mjs 548 3020 --batch
+exit 0

@@ -1,0 +1,12 @@
+{"seed":548,"name":"control","river":0,"after":0,"marineAfter":0,"outlets":0,"dry":15964,"landOver":0,"seaOver":0,"landMax":0,"landMean":0}
+{"seed":548,"name":"north 15.1","river":875,"after":0,"marineAfter":0,"outlets":1663,"dry":15964,"landOver":875,"seaOver":0,"landMax":1037.416461,"landMean":1.4160396955023893}
+{"seed":548,"name":"north 30.2","river":877,"after":2,"marineAfter":2,"outlets":1663,"dry":15964,"landOver":877,"seaOver":2,"landMax":1037.416461,"landMean":1.4175782486845407}
+{"seed":548,"name":"south 15.1","river":28,"after":3,"marineAfter":3,"outlets":4044,"dry":15964,"landOver":28,"seaOver":3,"landMax":69.747101,"landMean":0.030711326108744535}
+{"seed":548,"name":"south 30.2","river":40,"after":3,"marineAfter":3,"outlets":4044,"dry":15964,"landOver":40,"seaOver":3,"landMax":69.747101,"landMean":0.05928934903532925}
+{"seed":548,"name":"west 15.1","river":138,"after":0,"marineAfter":0,"outlets":0,"dry":15964,"landOver":138,"seaOver":0,"landMax":9.220343,"landMean":0.06156092827612116}
+{"seed":548,"name":"west 30.2","river":97,"after":1,"marineAfter":1,"outlets":32,"dry":15964,"landOver":97,"seaOver":1,"landMax":11.789005000000003,"landMean":0.041688180468554485}
+{"seed":548,"name":"east 15.1","river":758,"after":0,"marineAfter":0,"outlets":1528,"dry":15964,"landOver":758,"seaOver":0,"landMax":1037.416461,"landMean":1.407145624404911}
+{"seed":548,"name":"east 30.2","river":926,"after":0,"marineAfter":0,"outlets":1528,"dry":15964,"landOver":926,"seaOver":0,"landMax":794.593145,"landMean":1.5592787071536005}
+{"seed":548,"name":"all 15.1","river":1182,"after":16,"marineAfter":16,"outlets":5707,"dry":15964,"landOver":1182,"seaOver":16,"landMax":1037.416461,"landMean":1.5488113165873396}
+{"seed":548,"name":"all 30.2","river":1361,"after":16,"marineAfter":16,"outlets":5739,"dry":15964,"landOver":1361,"seaOver":16,"landMax":794.052653,"landMean":1.6943676284765719}
+{"seed":548,"name":"asymmetric","river":1199,"after":18,"marineAfter":18,"outlets":5707,"dry":15964,"landOver":1199,"seaOver":18,"landMax":793.788196,"landMean":1.6698802728012978}

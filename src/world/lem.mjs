@@ -11,10 +11,10 @@ export const THETA = 0.45; // m/n, measured over the world's rivers (Ruetenik 20
 const DX = [1, -1, 0, 0, 1, 1, -1, -1], DY = [0, 0, 1, -1, 1, -1, 1, -1];
 
 // Points sit a little off the centres of their cells, so nothing runs straight along the grid.
-export function scatter(nx, ny, dx) {
+export function scatter(nx, ny, dx, keys, west = 0, north = 0) {
   const N = nx * ny, px = new Float64Array(N), py = new Float64Array(N), far = new Float32Array(N * 8);
   const r = (i, k) => { let t = Math.imul(i + 1, 374761393) + k * 668265263 | 0; t = Math.imul(t ^ t >>> 13, 1274126177); t ^= t >>> 16; t = Math.imul(t, 2246822519); return ((t ^ t >>> 13) >>> 0) / 4294967296 - .5; };
-  for (let i = 0; i < N; i++) { px[i] = (i % nx + .5 + .76 * r(i, 1)) * dx; py[i] = ((i / nx | 0) + .5 + .76 * r(i, 2)) * dx; }
+  for (let i = 0; i < N; i++) { const id = keys ? keys[i] : i; px[i] = (i % nx - west + .5 + .76 * r(id, 1)) * dx; py[i] = ((i / nx | 0) - north + .5 + .76 * r(id, 2)) * dx; }
   for (let i = 0; i < N; i++) for (let k = 0; k < 8; k++) { const x = i % nx + DX[k], y = (i / nx | 0) + DY[k]; if (x < 0 || y < 0 || x >= nx || y >= ny) continue; const j = y * nx + x; far[i * 8 + k] = Math.hypot(px[i] - px[j], py[i] - py[j]); }
   return { px, py, far };
 }
@@ -78,7 +78,7 @@ export function lakeDeposit(load, discharge, area, room, speed = NUM.lakeFall) {
   return Math.min(room, load * fraction);
 }
 
-export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).far, gate, bed, inflow, movingSills = false, projectedWet = false, forwardOnly = false, initial }) {
+export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny, dx, keys).far, gate, bed, inflow, movingSills = false, projectedWet = false, forwardOnly = false, initial }) {
   // inflow: rivers from beyond the grid, per cell: Q water, A land drained, P rock carried, m3 a year.
   // gate: cells at the edge where the ocean may enter. Low ground it cannot reach is a hollow, not sea.
   const N = nx * ny, s = dx * dx, wet = new Uint8Array(N), stack = new Int32Array(N);
@@ -89,7 +89,7 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
   // bed(Q, A): depth of a river's channel. One that has built its bed up by that much leaves it for lower
   // ground (Jerolmack and Mohrig 2007), so a river laying down mud wanders over its plain.
   const built = new Float64Array(N); let hn = 0, count = 0, turn = 0;
-  const luck = i => { let t = Math.imul(i + 1, 374761393) + Math.imul(turn, 668265263) | 0; t = Math.imul(t ^ t >>> 13, 1274126177); t ^= t >>> 16; t = Math.imul(t, 2246822519); return ((t ^ t >>> 13) >>> 0) / 4294967296; };
+  const luck = i => { if (keys) i = keys[i]; let t = Math.imul(i + 1, 374761393) + Math.imul(turn, 668265263) | 0; t = Math.imul(t ^ t >>> 13, 1274126177); t ^= t >>> 16; t = Math.imul(t, 2246822519); return ((t ^ t >>> 13) >>> 0) / 4294967296; };
   const push = i => { let c = hn++; while (c) { const p = (c - 1) >> 1; if (fill[heap[p]] <= fill[i]) break; heap[c] = heap[p]; c = p; } heap[c] = i; };
   const pop = () => {
     const t = heap[0], i = heap[--hn]; let c = 0;
@@ -128,9 +128,9 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
         }
         if (bed && built[i] > bed(Q[i], A[i])) { // it leaves: any lower neighbour, the steeper the likelier
           let W = 0; built[i] = 0;
-          for (let k = 0; k < 8; k++) { const c = x + DX[k], e = y + DY[k]; if (c < 0 || e < 0 || c >= nx || e >= ny) continue; const v = fill[i] - fill[e * nx + c]; if (v > 0) W += v / far[i * 8 + k]; }
+          for (let k = 0; k < 8; k++) { const c = x + DX[k], e = y + DY[k]; if (c < 0 || e < 0 || c >= nx || e >= ny || (domain && !domain[e * nx + c])) continue; const v = fill[i] - fill[e * nx + c]; if (v > 0) W += v / far[i * 8 + k]; }
           let u = luck(i) * W;
-          for (let k = 0; k < 8 && W; k++) { const c = x + DX[k], e = y + DY[k]; if (c < 0 || e < 0 || c >= nx || e >= ny) continue; const j = e * nx + c, v = fill[i] - fill[j]; if (v > 0 && (u -= v / far[i * 8 + k]) <= 0) { b = j; l = far[i * 8 + k]; break; } }
+          for (let k = 0; k < 8 && W; k++) { const c = x + DX[k], e = y + DY[k]; if (c < 0 || e < 0 || c >= nx || e >= ny || (domain && !domain[e * nx + c])) continue; const j = e * nx + c, v = fill[i] - fill[j]; if (v > 0 && (u -= v / far[i * 8 + k]) <= 0) { b = j; l = far[i * 8 + k]; break; } }
         }
       }
       down[i] = b; len[i] = l;
@@ -301,7 +301,7 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
     Q.set(initial.Q); A.set(initial.A); turn = initial.turn;
   }
   const fork = ({bounded = forwardOnly, rewet = projectedWet} = {}) => makeLem({
-    nx, ny, dx, n, G, far, gate, bed, inflow, movingSills, forwardOnly:bounded, projectedWet:rewet,
+    nx, ny, dx, n, G, keys, far, gate, bed, inflow, movingSills, forwardOnly:bounded, projectedWet:rewet,
     initial:{steep, slid, built, Q, A, turn}});
   return { nx, ny, dx, N, step, route, sent, balance, fork, get stats() { return stats; }, get sweeps() { return sweeps; }, wet, reached: done, lake, fill, Q, A, down, len, order, sedIn, get count() { return count; },
     // which rivers are about to leave their beds: without it a land read back would not route its water the same way

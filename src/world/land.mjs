@@ -16,19 +16,37 @@ const N_EXP = 2.3, G = 1;
 export const channelDepth = (Q, A) => NUM.depth * Math.pow(NUM.flood * Math.pow(A / 1e6, NUM.floodArea) * Math.pow(Q / A * 1000, NUM.floodRain), NUM.depthPower);
 const F64 = n => new Float64Array(n);
 
-export function makeGrid(dx, margin = MARGIN, southRows = 0) {
-  // Append rows only. Changing the stride would reshuffle every scattered point.
-  const nx = Math.round((SHEET.w + 2 * margin) / dx), ny = Math.round((SHEET.h + 2 * margin) / dx) + southRows, { px, py, far } = scatter(nx, ny, dx), N = nx * ny;
+// Whole cells around the original lattice. Keep legacy ids in the original
+// strip including old south extensions. Pack other signed coordinates into
+// a disjoint negative range, independent of stride.
+export function makeGrid(dx, margin = MARGIN, southRows = 0, padding = {}) {
+  const {west = 0, east = 0, north = 0, south = southRows} = padding;
+  if (Object.keys(padding).some(k => !['west','east','north','south'].includes(k)) ||
+      (southRows && padding.south !== undefined) ||
+      ![west,east,north,south].every(x => Number.isSafeInteger(x) && x >= 0))
+    throw new RangeError('Invalid grid padding');
+  const stride = Math.round((SHEET.w + 2 * margin) / dx);
+  const nx = stride + west + east, ny = Math.round((SHEET.h + 2 * margin) / dx) + north + south;
+  if (!(Number.isFinite(margin) && margin >= 0 && dx > 0 && nx > 0 && ny > 0 && nx < 16384 && ny < 16384) ||
+      margin + Math.max(west,east) * dx > (CN * CDX - SHEET.w) / 2 - CDX ||
+      margin + Math.max(north,south) * dx > (CN * CDX - SHEET.h) / 2 - CDX)
+    throw new RangeError('Outside regional grid');
+  const N = nx * ny, keys = west || east || north ? new Int32Array(N) : undefined;
+  if (keys) for (let i = 0; i < N; i++) {
+    const x = i % nx - west, y = (i / nx | 0) - north;
+    keys[i] = x >= 0 && x < stride && y >= 0 ? y * stride + x : -1 - (y + 16384) * 32768 - (x + 16384);
+  }
+  const { px, py, far } = scatter(nx, ny, dx, keys, west, north);
   for (let i = 0; i < N; i++) { px[i] -= margin; py[i] -= margin; }
   // which weather cell each point lies in; weather cells beyond the ground copy the nearest edge
   const bin = new Int32Array(N), copy = new Int32Array(CN * CN), fade = F64(CN * CN), cx = X => Math.floor((X + (CN * CDX - SHEET.w) / 2) / CDX), cy = Y => Math.floor((Y + (CN * CDX - SHEET.h) / 2) / CDX);
   for (let i = 0; i < N; i++) bin[i] = cy(py[i]) * CN + cx(px[i]);
-  const x0 = cx(-margin) + 1, x1 = cx(SHEET.w + margin) - 1, y0 = cy(-margin) + 1, y1 = cy(SHEET.h + margin + southRows * dx) - 1;
+  const x0 = cx(-margin - west * dx) + 1, x1 = cx(SHEET.w + margin + east * dx) - 1, y0 = cy(-margin - north * dx) + 1, y1 = cy(SHEET.h + margin + south * dx) - 1;
   for (let y = 0; y < CN; y++) for (let x = 0; x < CN; x++) {
     const a = Math.min(x1, Math.max(x0, x)), b = Math.min(y1, Math.max(y0, y)); copy[y * CN + x] = b * CN + a;
     fade[y * CN + x] = Math.max(0, 1 - Math.max(Math.abs(x - a), Math.abs(y - b)) * CDX / 120e3); // technical: the Fourier grid wraps round, so far ground sinks to nothing first
   }
-  return { nx, ny, dx, N, margin, southRows, far, bin, copy, fade, X: px, Y: py };
+  return { nx, ny, dx, N, margin, southRows: south, padding: {west,east,north,south}, keys, far, bin, copy, fade, X: px, Y: py };
 }
 // Means over weather cells.
 export function toCoarse(g, h, out = F64(CN * CN)) {
@@ -44,7 +62,7 @@ export function fromCoarse(a, X, Y) {
 // Reads scattered ground at a point: the nine nearest cells, close ones counting most.
 export function reader(g, visit) {
   return (X, Y, ...as) => {
-    const cx = Math.min(g.nx - 2, Math.max(1, Math.floor((X + g.margin) / g.dx))), cy = Math.min(g.ny - 2, Math.max(1, Math.floor((Y + g.margin) / g.dx))), out = as.map(() => 0); let W = 0;
+    const cx = Math.min(g.nx - 2, Math.max(1, Math.floor((X + g.margin) / g.dx) + (g.padding?.west ?? 0))), cy = Math.min(g.ny - 2, Math.max(1, Math.floor((Y + g.margin) / g.dx) + (g.padding?.north ?? 0))), out = as.map(() => 0); let W = 0;
     for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) { const j = (cy + b) * g.nx + cx + a, d = ((g.X[j] - X) ** 2 + (g.Y[j] - Y) ** 2) / (g.dx * g.dx), w = Math.max(0, 1 - d / 2.2) ** 2 / (d + .02); W += w; if (visit) visit(j, w); for (let k = 0; k < as.length; k++) out[k] += w * as[k][j]; }
     for (let k = 0; k < as.length; k++) out[k] /= W; return out;
   };
@@ -65,7 +83,7 @@ function makeBend(Te) {
 // Mud cannot settle above the water: what finds no room goes on. What reaches the edge is lost to the deep ocean.
 export function makeSea(g, gate, into, inner, marineLimit = 'off') { // into: a river from beyond may come in under water; its mud can then build up to sea level
   if (!['off','creep','both'].includes(marineLimit)) throw new RangeError('Unknown marine cover rule');
-  const { nx, ny, N, dx, far } = g, s = dx * dx, bed = makeLem({ nx, ny, dx, far }), Qs = F64(N), was = F64(N), dep = F64(N), lying = F64(N), DX = [1, -1, 0, 0, 1, 1, -1, -1], DY = [0, 0, 1, -1, 1, -1, 1, -1], w = F64(8);
+  const { nx, ny, N, dx, far } = g, s = dx * dx, bed = makeLem({ keys:g.keys, nx, ny, dx, far }), Qs = F64(N), was = F64(N), dep = F64(N), lying = F64(N), DX = [1, -1, 0, 0, 1, 1, -1, -1], DY = [0, 0, 1, -1, 1, -1, 1, -1], w = F64(8);
   const even = makeEven(nx, ny), share = Math.min(1, dx / NUM.carry);
   // Count only the last relaxation round of each substep. The other
   // rounds re-solve the same incoming load.
@@ -279,14 +297,14 @@ const OUT = num('way from a land edge to the sea', SHEET.w, 'm', 'gap', 'as far 
 function leave(h, u, K, Q, dt) { const f = z => z - h - u * dt + dt * K * Math.pow(Math.pow(Q, THETA) * z / OUT, N_EXP); let a = 0, b = Math.max(1, h + u * dt); if (h + u * dt <= 0) return u * dt; /* sunk under the sea */ for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (f(m) > 0) b = m; else a = m; } return b - h; }
 
 const iceYears = (SEA.length - 1) * 1000;
-export function growLand(seed, place, setting, { log = () => {}, dx = CELL, steps = 800, every = 4, stop, inspect, forwardOnly = false } = {}) {
-  const g = makeGrid(dx), { nx, ny, N } = g, T0 = Date.now(), S = setting(stream(seed, 'setting'), bumps(seed), place), L = layers(g, S), U = F64(N);
+export function growLand(seed, place, setting, { log = () => {}, dx = CELL, steps = 800, every = 4, padding, stop, inspect, forwardOnly = false } = {}) {
+  const g = makeGrid(dx, MARGIN, 0, padding), { nx, ny, N } = g, T0 = Date.now(), S = setting(stream(seed, 'setting'), bumps(seed), place), L = layers(g, S), U = F64(N);
   const h = Float64Array.from({ length: N }, (_, i) => S.first(g.X[i], g.Y[i])), gate = new Uint8Array(N);
   for (let i = 0; i < N; i++) { const x = i % nx, y = i / nx | 0; if ((x === 0 || y === 0 || x === nx - 1 || y === ny - 1) && h[i] <= 0) gate[i] = 1; }
   inspect?.(0, {g, h});
   const inner = landward(g, L.ground.inland), open = doors(g, h, gate), into = noInflow(N), edge = []; for (let i = 0; i < N; i++) if (inner[i]) open[i] = 0;
   for (let i = 0; i < N; i++) { const x = i % nx, y = i / nx | 0; if (x === 0 || y === 0 || x === nx - 1 || y === ny - 1) edge.push(i); }
-  const lem = makeLem({ nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into, forwardOnly }), spread = makeSea(g, gate, into);
+  const lem = makeLem({ keys:g.keys, nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into, forwardOnly }), spread = makeSea(g, gate, into);
   const W = F64(N), rise = F64(N), rock = F64(N), run = F64(N).fill(.5), before = F64(N), bent = F64(N), first = Float64Array.from(h), brought = F64(N);
   const rain = makeRain(CN, CDX), year = yearly(place.classes), bend = makeBend(S.Te), dt = S.years / steps, erode = NUM.K * (1 + G), last = F64(CN * CN), move = F64(CN * CN);
 
@@ -358,14 +376,18 @@ export function externalSupply(w, inIt) {
 }
 
 // The last act at a finer grain: valleys the coarse grid could not hold, then the ice-age sea falls and returns.
-export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets = true, drainExposed = true, southRows = 0, substeps = 1, iceSubsteps = substeps, routing = 'interval', feedback = 'interval', movingSills = false, projectedWet = false, forwardOnly = false, nonlinear, inspect, beforeSolve, record, marineLimit = 'off' } = {}) {
+export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets = true, drainExposed = true, southRows = 0, padding, substeps = 1, iceSubsteps = substeps, routing = 'interval', feedback = 'interval', movingSills = false, projectedWet = false, forwardOnly = false, nonlinear, inspect, beforeSolve, record, marineLimit = 'off' } = {}) {
   // Diagnostic runs must stay inside the coarse interpolation domain.
-  if (!Number.isInteger(southRows) || southRows < 0 ||
-      (southRows && 30e3 + (southRows + 1) * dx > w.g.margin - 2 * w.g.dx)) throw new RangeError('Invalid south extension');
+  if (!Number.isSafeInteger(southRows) || southRows < 0) throw new RangeError('Invalid south extension');
   if (![substeps, iceSubsteps].every(n => Number.isInteger(n) && n > 0)) throw new RangeError('Invalid fine subdivisions');
   if (!['interval', 'step'].includes(feedback)) throw new RangeError('Unknown feedback schedule');
   if (!['interval', 'step', 'fixed'].includes(routing)) throw new RangeError('Unknown routing schedule');
-  const T0 = Date.now(), { S, place } = w, g = makeGrid(dx, 30e3, southRows), { nx, ny, N } = g, begin = w.elapsed, L = layers(g, S, false, begin), h = F64(N), run = F64(N), rock = F64(N), rise = F64(N), before = F64(N), look = columnReader(w, L), gate = new Uint8Array(N);
+  const T0 = Date.now(), { S, place } = w, g = makeGrid(dx, 30e3, southRows, padding), { nx, ny, N } = g;
+  for (const [side, cells] of Object.entries(g.padding)) {
+    if (cells && 30e3 + (cells + 1) * dx > w.g.margin + (w.g.padding?.[side] ?? 0) * w.g.dx - 2 * w.g.dx)
+      throw new RangeError('Outside parent on ' + side);
+  }
+  const begin = w.elapsed, L = layers(g, S, false, begin), h = F64(N), run = F64(N), rock = F64(N), rise = F64(N), before = F64(N), look = columnReader(w, L), gate = new Uint8Array(N);
   const fineYears = S.years - begin - iceYears;
   if (!(fineYears > 0) || !Number.isInteger(polish) || polish <= 0) throw new RangeError('Reserve fine steps before the sea-level record');
   const wetf = F64(w.g.N); for (let i = 0; i < w.g.N; i++) wetf[i] = w.lem.wet[i];
@@ -373,7 +395,7 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets
   settleFaults(L.ground.rises || [], w.back, g); const open = doors(g, h, gate), now = F64(N);
   w.sky(h, g, L.ground, run);
   // every river that crosses into this smaller ground goes on in it, over the lowest edge cell near where it crossed
-  const into = noInflow(N), inIt = i => { const x = Math.floor((w.g.X[i] + g.margin) / dx), y = Math.floor((w.g.Y[i] + g.margin) / dx); return x >= 0 && y >= 0 && x < nx && y < ny ? y * nx + x : -1; };
+  const into = noInflow(N), inIt = i => { const x = Math.floor((w.g.X[i] + g.margin) / dx) + g.padding.west, y = Math.floor((w.g.Y[i] + g.margin) / dx) + g.padding.north; return x >= 0 && y >= 0 && x < nx && y < ny ? y * nx + x : -1; };
   const supply = externalSupply(w, inIt);
   for (let i = 0; i < w.g.N; i++) { const at = inIt(w.lem.down[i]); if (inIt(i) >= 0 || at < 0 || w.lem.wet[i] || w.lem.wet[w.lem.down[i]]) continue;
     const { area, water, mud } = supply(i); if (area < NUM.taken) continue;
@@ -400,7 +422,7 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets
     // inland during low water. Prefer the lowest non-inlet on the rim.
     if (!drains && lowest >= 0) { fallback = lowest; open[lowest] = 1; }
   };
-  const lem = makeLem({ nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into, movingSills, projectedWet, forwardOnly }), spread = makeSea(g, gate, into, inner, marineLimit), brought = F64(N);
+  const lem = makeLem({ keys:g.keys, nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into, movingSills, projectedWet, forwardOnly }), spread = makeSea(g, gate, into, inner, marineLimit), brought = F64(N);
   // the crust goes on answering here as it did in growth: the push fades under a heavy belt, and the ground bends under the change in load
   const bend = makeBend(S.Te), sag = () => Float64Array.from(bend(toCoarse(g, h.map(weigh)))), bent = F64(N); let was = sag(), since = 0, clock = begin, broad = w.broad;
   const answer = () => {
@@ -424,7 +446,7 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets
       for (let i = 0; i < N; i++) { if (open[i] || gate[i]) now[i] = 0; rock[i] = w.erode * L.kind(i).weak; rise[i] = (now[i] + bent[i]) * dt; before[i] = h[i]; }
       // Live views, valid only for this callback. Never reroute to observe.
       const note = record && (stage => record({stage, epoch, part:t % divisions, divisions,
-        clock, dt, sea, h, rise, rock, bent, lem, L, open, fallback, into, g}));
+        clock, dt, sea, h, rise, rock, bent, lem, L, open, gate, fallback, into, g}));
       note?.('forcing');
       beforeSolve?.({epoch, dt, sea, h, rise, rock, runoff:run, open, lem, into});
       lem.step(h, dt, { rise, rock, runoff: run, sea, open, keep, nonlinear,
@@ -493,9 +515,9 @@ function unpack({offsets, times, keys, depth}, i) {
     a.push(times[Math.floor(keys[j] / materials.length)], materials[keys[j] % materials.length], depth[j]);
   return a;
 }
-export const keep = f => ({ ...(f.g?.southRows ? { southRows: f.g.southRows } : {}), ...Object.fromEntries(KEPT.map(k => [k, f[k] || f.L[k]])), columns: pack(f.L.columns), memory: f.lem.memory, into: f.into });
+export const keep = f => ({ ...(f.g?.keys ? {padding:f.g.padding} : f.g?.southRows ? { southRows: f.g.southRows } : {}), ...Object.fromEntries(KEPT.map(k => [k, f[k] || f.L[k]])), columns: pack(f.L.columns), memory: f.lem.memory, into: f.into });
 export function revive(seed, place, setting, dx, kept) {
-  const g = makeGrid(dx, 30e3, kept.southRows), S = setting(stream(seed, 'setting'), bumps(seed), place), L = layers(g, S, true), { h, run, open, gate, worn, into } = kept; for (const k of ['gone', 'loose', 'lava']) L[k].set(kept[k]);
+  const g = makeGrid(dx, 30e3, kept.southRows, kept.padding), S = setting(stream(seed, 'setting'), bumps(seed), place), L = layers(g, S, true), { h, run, open, gate, worn, into } = kept; for (const k of ['gone', 'loose', 'lava']) L[k].set(kept[k]);
   for (let i = 0; i < g.N; i++) {
     if (kept.columns) L.columns[i] = unpack(kept.columns, i);
     else { // Older saves only know aggregate cover and assume lava below sediment.
@@ -506,7 +528,7 @@ export function revive(seed, place, setting, dx, kept) {
     }
     L.surface(i);
   }
-  const lem = makeLem({ nx: g.nx, ny: g.ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into }); lem.route(h, 0, run, open); lem.memory = kept.memory;
+  const lem = makeLem({ keys:g.keys, nx: g.nx, ny: g.ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into }); lem.route(h, 0, run, open); lem.memory = kept.memory;
   return { g, h, run, L, lem, S, place, open, gate, worn, into };
 }
 export { climb, THETA };

@@ -1,0 +1,5 @@
+{"seed":311,"name":"control","river":0,"after":0,"marineAfter":0,"outlets":0,"dry":8522,"landOver":0,"seaOver":0,"landMax":0,"landMean":0}
+{"seed":311,"name":"south 15.1","river":13,"after":17,"marineAfter":17,"outlets":0,"dry":8522,"landOver":13,"seaOver":17,"landMax":96.56112600000002,"landMean":0.036623412461863514}
+{"seed":311,"name":"south 30.2","river":28,"after":35,"marineAfter":35,"outlets":0,"dry":8522,"landOver":28,"seaOver":35,"landMax":93.13126000000001,"landMean":0.056054535437690775}
+{"seed":311,"name":"south 60.4","river":70,"after":126,"marineAfter":126,"outlets":0,"dry":8522,"landOver":70,"seaOver":126,"landMax":78.03084800000002,"landMean":0.1557829629195026}
+{"seed":311,"name":"south 120.8","river":131,"after":115,"marineAfter":115,"outlets":0,"dry":8522,"landOver":131,"seaOver":115,"landMax":79.52462900000002,"landMean":0.21087716029101172}

@@ -1,0 +1,6 @@
+fleet-ee346154dd774fc3
+f64898574149110b5817b350bca870b74b8ef843
+fbda0b602ffd1c90e173bb083bdbdf5249c2653b2571f8773f09f6446e1a0b10
+Windows-11-10.0.26300-SP0
+node tools/world/regional.mjs 311 3020 --wide --full
+exit 0

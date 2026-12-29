@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Regional terrain comparison</title>
+<style>
+:root{color-scheme:light;--paper:#e4e9ea;--panel:#f7f9f9;--ink:#15242c;--soft:#4c5f69;--line:#c3cdd1;--field:#d3dbde;--act:#0d5c75;--warn:#9c2f1b;
+  font:14px/1.4 "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-height:100dvh;display:flex;flex-direction:column;background:var(--paper);color:var(--ink)}
+header,.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:10px 16px}
+header{padding-bottom:4px}
+h1{font-size:19px;font-weight:600;letter-spacing:-.01em;margin:0}
+h2{font-size:14px;font-weight:600;margin:0}
+#meta{color:var(--soft)}
+#open{margin-left:auto}
+button,.btn,select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 11px;min-height:32px;cursor:pointer}
+button:hover,.btn:hover,select:hover{border-color:var(--act)}
+.btn{display:inline-flex;align-items:center;background:var(--act);border-color:var(--act);color:#fff;font-weight:500}
+.btn input{position:absolute;opacity:0;width:1px;height:1px}
+:focus-visible,.btn:focus-within{outline:2px solid var(--act);outline-offset:2px}
+fieldset{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;background:var(--field);border-radius:7px;min-width:0}
+fieldset label{position:relative;cursor:pointer}
+fieldset input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+fieldset span{display:block;padding:6px 12px;border-radius:7px;color:var(--soft)}
+fieldset input:checked+span{background:var(--ink);color:#fff}
+fieldset input:focus-visible+span{outline:2px solid var(--act);outline-offset:1px}
+.tog{display:flex;align-items:center;gap:6px;white-space:nowrap}
+input[type=range],input[type=checkbox]{accent-color:var(--act)}
+input[type=range]{width:96px}
+#err{margin:4px 16px;padding:9px 12px;border-left:4px solid var(--warn);background:var(--panel);color:var(--warn)}
+main{flex:1;display:grid;grid-template:minmax(290px,1fr) minmax(290px,1fr)/1fr 1fr;gap:10px;padding:2px 16px 16px;min-height:600px;height:0}
+section{background:var(--panel);border:1px solid var(--line);border-radius:8px;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:6px 10px;min-height:44px}
+.top .sub{color:var(--soft)}
+.top select{padding:3px 6px;min-height:30px;max-width:100%}
+.map{flex:1;position:relative;min-height:0;background:var(--field)}
+.map canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;touch-action:none}
+.map canvas.drag{cursor:grabbing}
+.legend{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:12.5px;color:var(--soft)}
+.ramp{display:grid;grid-template-columns:auto auto;gap:0 12px;justify-content:space-between}
+.ramp i{grid-column:1/-1;height:10px;width:150px;border-radius:2px}
+.ramp span:last-child{text-align:right}
+.key{display:inline-flex;align-items:center;gap:5px}
+.key i{width:12px;height:12px;border-radius:2px}
+#c .legend{padding:6px 10px}
+#ins{container-type:inline-size;overflow:auto}
+.cols{display:grid;gap:12px 22px;padding:2px 10px 12px}
+@container (min-width:680px){.cols{grid-template-columns:minmax(426px,1.35fr) minmax(0,1fr)}}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:right;padding:4px 0 4px 10px;border-top:1px solid var(--line);white-space:nowrap}
+th:first-child{text-align:left;padding-left:0;font-weight:500}
+thead th{border:0;color:var(--soft);font-weight:500}
+.chg{font-weight:600}
+p{margin:0}
+.note{font-size:12.5px;color:var(--soft);max-width:62ch}
+#prof svg{display:block;width:100%;height:158px;touch-action:pan-y}
+#prof text{fill:var(--soft);font-size:11.5px}
+#empty{flex:1;margin:8px 16px 16px;border:1.5px dashed #9babb2;border-radius:10px;display:grid;place-content:center;justify-items:start;gap:14px;padding:28px}
+#empty h2{font-size:24px;letter-spacing:-.015em}
+#empty p{max-width:56ch;color:var(--soft)}
+code{font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--ink);overflow-wrap:anywhere}
+.over #empty{border-color:var(--act);background:var(--panel)}
+@media(max-width:900px){main{height:auto;grid-template:auto/1fr 1fr}.map{flex:1 0 clamp(210px,42vw,380px)}#c,#ins{grid-column:1/-1}}
+@media(max-width:600px){main{grid-template-columns:minmax(0,1fr);padding:2px 8px 12px}header,.bar{padding-inline:8px}.map{flex-basis:60vw}fieldset span{padding:6px 9px}
+  table{font-size:12.5px}th,td{padding-left:6px}tbody th{white-space:normal}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Regional terrain comparison</h1><span id="meta"></span>
+  <label class="btn" id="open">Open JSON<input type="file" id="file" accept=".json,application/json"></label>
+</header>
+<p id="err" role="alert" hidden></p>
+<div id="empty">
+  <h2>Open a regional run to compare its domains</h2>
+  <p>Choose or drop one JSON file. The first frame is the control. Every later frame is an expanded domain, aligned by its offsets. The file stays on this computer.</p>
+  <p><code>{seed, dx, frames: [{name, nx, ny, x0, y0, h, run, Q, wet, outlet, river}]}</code></p>
+</div>
+<div class="bar" id="bar" hidden>
+  <fieldset id="layers" aria-label="Map layer"></fieldset>
+  <div class="legend" id="legAB"></div>
+  <label class="tog"><input type="checkbox" id="rivers" checked>Rivers</label>
+  <label class="tog"><input type="checkbox" id="smooth" checked>Smooth cells</label>
+  <label class="tog">Relief <input type="range" id="relief" min="-2" max="2" step="0.1" value="0"><output id="reliefOut"></output></label>
+  <span class="tog"><button id="fitS">Fit sheet</button><button id="fitE">Fit expanded</button></span>
+</div>
+<main id="main" hidden>
+  <section id="a"><div class="top"><h2>Baseline</h2><span class="sub" id="nameA"></span></div><div class="map"><canvas tabindex="0" role="application" aria-label="Baseline map. Arrow keys pan, plus and minus zoom, Enter pins the centre cell, Escape clears."></canvas></div></section>
+  <section id="b"><div class="top"><h2>Expanded</h2><select id="frame" aria-label="Expanded frame"></select><span class="sub" id="nameB"></span></div><div class="map"><canvas tabindex="0" role="application" aria-label="Expanded map. Same keys as the baseline map."></canvas></div></section>
+  <section id="c"><div class="top"><h2>Expanded minus baseline</h2><select id="cmp" aria-label="Comparison layer"></select></div><div class="map"><canvas tabindex="0" role="application" aria-label="Comparison map. Same keys as the baseline map."></canvas></div><div class="legend" id="legC"></div></section>
+  <section id="ins">
+    <div class="top"><h2 id="insHead"></h2><span class="sub" id="insPos"></span><button id="clear" hidden>Clear pin</button></div>
+    <div class="cols">
+      <div class="scroll"><table><thead><tr><th scope="col">Quantity</th><th scope="col">Baseline</th><th scope="col">Expanded</th><th scope="col">Change</th><th scope="col">Sheet RMS</th></tr></thead><tbody id="rows"></tbody></table></div>
+      <div id="prof"></div>
+    </div>
+  </section>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), SHEET=[483200,302000], KEYS=['h','run','Q','wet','outlet','river'];
+const LAYERS={h:'Elevation',river:'River-stage height',run:'Runoff',Q:'Discharge',ws:'Watersheds'};
+const CMPS={infl:'Influence, all fields',h:'Elevation change',river:'River-stage height change',run:'Runoff change',Q:'Discharge change',drain:'Outlet and coast changes'};
+const UNIT={h:'m',river:'m',run:'m/y',Q:'m³/y'};
+// LUT rows
+const RAMPS={land:['#58805f','#8ca670','#c8c08a','#c39d6b','#9b735c','#b8a69d','#f5f2ef'],sea:['#1c4059','#3f7390','#a9cfd8'],
+  run:['#eef2ea','#a9d0c6','#4c9c99','#0c4f57'],Q:['#eef1f3','#a8c4e2','#4a80c0','#0d3372'],
+  div:['#14498c','#6d9fd4','#efeeeb','#df8a6c','#98301b'],infl:['#f3f0f2','#d9a9cb','#a9569a','#4d0f49']};
+const ROW=Object.keys(RAMPS), SEA=[176,202,210];
+const BASIN=['#7fb5a0','#e0a878','#93a8d4','#d795b8','#b4c574','#e6d07c','#b39bc8','#c4ad95'].map(rgb);
+const CAT=[['Same outlet','#e8e8e4'],['Different outlet','#7a4fb5'],['Became marine','#2a78d6'],['Became land','#d9722b'],['Marine in both','#b0cad2']];
+let D=null, view={x:0,y:0,s:1}, S={layer:'h',cmp:'infl',k:1,hover:null,pin:null}, queued=0, anim=0, fitted=null; // fitted: extent to keep framed on resize, until the user pans or zooms
+
+function rgb(h){return [1,3,5].map(i=>parseInt(h.slice(i,i+2),16))}
+const SUP='⁰¹²³⁴⁵⁶⁷⁸⁹';
+function fmt(v,sign){
+  if(v===0) return '0';
+  const a=Math.abs(v), pre=v<0?'−':sign?'+':'';
+  if(a>=1e6||a<1e-3){const [m,e]=a.toExponential(2).split('e');return pre+m+'×10'+(e<0?'⁻':'')+[...String(Math.abs(e))].map(c=>SUP[c]).join('')}
+  return pre+a.toLocaleString('en-US',{maximumSignificantDigits:4});
+}
+const pct=v=>(v*100).toFixed(v&&v<.1?1:0)+'%';
+function quant(arr,ps){const s=Float64Array.from(arr).sort();return ps.map(p=>s.length?s[Math.round(p*(s.length-1))]:0)}
+
+/* ---------- data ---------- */
+function validate(d){
+  const bad=m=>{throw Error(m)};
+  if(!d||typeof d!=='object') bad('The file must contain one JSON object.');
+  if(!(Number.isFinite(d.dx)&&d.dx>0)) bad('dx must be a positive number of metres.');
+  if(!Array.isArray(d.frames)||d.frames.length<2) bad('frames needs the control and at least one expanded frame.');
+  d.frames.forEach((f,k)=>{
+    const at=`frames[${k}]`;
+    if(!f||typeof f!=='object') bad(`${at} is not an object.`);
+    if(![f.nx,f.ny].every(n=>Number.isInteger(n)&&n>1)) bad(`${at} needs integer nx and ny of at least 2.`);
+    if(![f.x0,f.y0].every(Number.isFinite)) bad(`${at} needs numeric x0 and y0.`);
+    for(const q of KEYS){
+      const a=f[q];
+      if(!Array.isArray(a)||a.length!==f.nx*f.ny) bad(`${at}.${q} must be a flat array of nx × ny = ${f.nx*f.ny} values; found ${Array.isArray(a)?a.length:typeof a}.`);
+      for(let i=0;i<a.length;i++){const v=a[i];
+        if(!Number.isFinite(v)) bad(`${at}.${q}[${i}] is not a finite number.`);
+        if(q==='wet'&&v!==0&&v!==1) bad(`${at}.wet[${i}] must be 0 or 1.`);
+        if(q==='outlet'&&!Number.isInteger(v)) bad(`${at}.outlet[${i}] must be an integer.`);}
+    }
+    if(k){const c=d.frames[0],ox=(c.x0-f.x0)/d.dx,oy=(c.y0-f.y0)/d.dx;
+      if([ox,oy].some(o=>Math.abs(o-Math.round(o))>1e-3)) bad(`${at} is not offset from the control by whole multiples of dx.`);
+      f.ox=Math.round(ox);f.oy=Math.round(oy);
+      if(f.ox<0||f.oy<0||f.ox+c.nx>f.nx||f.oy+c.ny>f.ny) bad(`${at} does not contain the whole control frame.`);}
+  });
+}
+function prepare(d){
+  const {dx,frames}=d, c=frames[0];
+  for(const f of frames){
+    const r=(o,n,L)=>[Math.max(0,Math.ceil(-o/dx-.5)),Math.min(n,Math.ceil((L-o)/dx-.5))];
+    f.cols=r(f.x0,f.nx,SHEET[0]);f.rows=r(f.y0,f.ny,SHEET[1]);
+    f.inS=i=>{const x=i%f.nx,y=(i-x)/f.nx;return x>=f.cols[0]&&x<f.cols[1]&&y>=f.rows[0]&&y<f.rows[1]};
+    f.basins=new Map();
+    for(let i=0;i<f.h.length;i++) if(!f.wet[i]){
+      let b=f.basins.get(f.outlet[i]);if(!b)f.basins.set(f.outlet[i],b={n:0,in:0});
+      b.n++;if(f.inS(i))b.in++;}
+  }
+  if(c.cols[0]>=c.cols[1]||c.rows[0]>=c.rows[1]) throw Error('The control frame does not overlap the 483.2 × 302 km sheet.');
+  const collect=fn=>{const N=frames.reduce((s,f)=>s+f.h.length,0),st=Math.ceil(N/3e5)|1,o=[];
+    for(const f of frames)for(let i=0;i<f.h.length;i+=st){const v=fn(f,i);if(v!==undefined)o.push(v)}return o};
+  let rs=0,rn=0;for(let i=0;i<c.h.length;i++)if(!c.wet[i]){rs+=c.run[i];rn++}
+  d.q0=rs>0?rs/rn*dx*dx:1;                       // one control cell of mean runoff: floor for log discharge
+  d.lq=v=>Math.log10(Math.max(v,d.q0));
+  const span=([a,b])=>b>a?[a,b]:[a-.5,a+.5];
+  d.dom={land:span(quant(collect((f,i)=>f.wet[i]?undefined:f.h[i]),[.002,.998])),
+    sea:span(quant(collect((f,i)=>f.wet[i]?f.h[i]:undefined),[.002,.998])),
+    run:span(quant(collect((f,i)=>f.wet[i]?undefined:f.run[i]),[.005,.995]))};
+  const lq=collect((f,i)=>f.wet[i]?undefined:d.lq(f.Q[i]));
+  const [r0,q1]=quant(lq,[.95,.9995]);
+  d.dom.Q=span([Math.log10(d.q0),q1]);d.r0=Math.max(r0,d.dom.Q[0]+.3);
+  d.hasSea=frames.some(f=>f.wet.includes(1));
+  const [sl]=quant(collect((f,i)=>{const [gx,gy]=grad(f,f.h,i,dx);return Math.hypot(gx,gy)}),[.93]);
+  d.z0=sl>0?.95/sl:1;
+  colourBasins(d);
+  d.cmp=frames.map((e,k)=>k?compare(d,e):null);
+  d.lim={};
+  for(const q of ['h','river','run','Q']) d.lim[q]=Math.max(...d.cmp.slice(1).map(m=>m.p99[q]))||Math.max(...d.cmp.slice(1).map(m=>m.max[q]));
+}
+function grad(f,a,i,dx){
+  const nx=f.nx,x=i%nx,y=(i-x)/nx,l=x?1:0,r=x<nx-1?1:0,u=y?nx:0,w=y<f.ny-1?nx:0;
+  return [(a[i+r]-a[i-l])/((l+r)*dx),(a[i+w]-a[i-u])/(((u?1:0)+(w?1:0))*dx)];
+}
+// Same ID, same colour in every frame; neighbours in any frame get different colours where eight allow it.
+function colourBasins(d){
+  const adj=new Map(),area=new Map(),link=(p,q)=>{let s=adj.get(p);if(!s)adj.set(p,s=new Set());s.add(q)};
+  for(const f of d.frames){
+    for(const [id,b] of f.basins) area.set(id,Math.max(area.get(id)||0,b.n));
+    for(let i=0;i<f.h.length;i++){ if(f.wet[i])continue;const p=f.outlet[i];
+      for(const j of [(i+1)%f.nx?i+1:-1,i+f.nx]) if(j>=0&&j<f.h.length&&!f.wet[j]&&f.outlet[j]!==p){link(p,f.outlet[j]);link(f.outlet[j],p)}}
+  }
+  d.colour=new Map();const used=new Float64Array(8);
+  for(const [id,n] of [...area].sort((a,b)=>b[1]-a[1]||a[0]-b[0])){
+    const hit=new Float64Array(8);for(const o of adj.get(id)||[]) if(d.colour.has(o)) hit[d.colour.get(o)]++;
+    let best=0;for(let j=1;j<8;j++) if(hit[j]<hit[best]||hit[j]===hit[best]&&used[j]<used[best]) best=j;
+    d.colour.set(id,best);used[best]+=n;
+  }
+}
+function compare(d,e){
+  const c=d.frames[0],n=c.h.length,m={h:new Float32Array(n),river:new Float32Array(n),run:new Float32Array(n),Q:new Float32Array(n),infl:new Float32Array(n),cat:new Uint8Array(n),rms:{},max:{},p99:{}};
+  const J=m.J=i=>{const x=i%c.nx;return ((i-x)/c.nx+e.oy)*e.nx+x+e.ox};
+  const get={h:i=>c.h[i],run:i=>c.run[i],Q:i=>d.lq(c.Q[i])},sd={};
+  const ids=[];for(let i=0;i<n;i++) if(c.inS(i)) ids.push(i);
+  m.ids=ids;
+  for(const q in get){let s=0,t=0;for(const i of ids)s+=get[q](i);s/=ids.length;for(const i of ids)t+=(get[q](i)-s)**2;sd[q]=Math.sqrt(t/ids.length)}
+  const act=Object.keys(sd).filter(q=>sd[q]>0);
+  for(let i=0;i<n;i++){const j=J(i);
+    for(const q of ['h','river','run']) m[q][i]=e[q][j]-c[q][i];
+    m.Q[i]=d.lq(e.Q[j])-d.lq(c.Q[i]);
+    let s=0;for(const q of act)s+=(m[q][i]/sd[q])**2;m.infl[i]=Math.sqrt(s/(act.length||1));
+    const w=c.wet[i],v=e.wet[j];m.cat[i]=w&&v?4:v?2:w?3:e.outlet[j]!==c.outlet[i]?1:0;}
+  const cnt=[0,0,0,0,0];for(const i of ids)cnt[m.cat[i]]++;
+  m.outletChg=cnt[0]+cnt[1]?cnt[1]/(cnt[0]+cnt[1]):0;m.coastChg=ids.length?(cnt[2]+cnt[3])/ids.length:0;
+  for(const q of ['h','river','run','Q']){
+    let s=0;for(const i of ids)s+=(e[q][J(i)]-c[q][i])**2;m.rms[q]=Math.sqrt(s/(ids.length||1));
+    const a=ids.map(i=>Math.abs(m[q][i]));[m.p99[q],m.max[q]]=quant(a,[.99,1]);}
+  // distance to the nearest control edge that this frame moved outward
+  const W=e.ox>0,N=e.oy>0,E=e.ox+c.nx<e.nx,So=e.oy+c.ny<e.ny,all=!(W||N||E||So);
+  m.dist=i=>{const x=i%c.nx,y=(i-x)/c.nx;let r=1e9;
+    if(W||all)r=Math.min(r,x+.5);if(E||all)r=Math.min(r,c.nx-x-.5);if(N||all)r=Math.min(r,y+.5);if(So||all)r=Math.min(r,c.ny-y-.5);return r*d.dx/1000};
+  return m;
+}
+
+/* ---------- WebGL: one context draws every pane ---------- */
+const FS=`#version 300 es
+precision highp float;precision highp sampler2D;
+uniform sampler2D T,V,R,C,L;uniform vec2 org,land,sea,dom,rivr;uniform ivec2 n;
+uniform float stp,H,z,shade,row,lw;uniform int mode;uniform bool smoothOn,mask,riv,anySel;out vec4 o;
+ivec2 I;vec2 F;
+vec4 bi(sampler2D t){ivec2 m=n-1;
+ return mix(mix(texelFetch(t,clamp(I,ivec2(0),m),0),texelFetch(t,clamp(I+ivec2(1,0),ivec2(0),m),0),F.x),
+  mix(texelFetch(t,clamp(I+ivec2(0,1),ivec2(0),m),0),texelFetch(t,clamp(I+1,ivec2(0),m),0),F.x),F.y);}
+vec4 cat(vec2 p){ivec2 c=ivec2(floor(p));return any(lessThan(c,ivec2(0)))||any(greaterThanEqual(c,n))?vec4(0):texelFetch(C,c,0);}
+vec3 lut(float r,float t){return texture(L,vec2((clamp(t,0.,1.)*255.+.5)/256.,(r+.5)/6.)).rgb;}
+float u(vec2 d,float x){return (x-d.x)/(d.y-d.x);}
+void main(){
+ vec2 p=org+vec2(gl_FragCoord.x,H-gl_FragCoord.y)*stp;
+ vec2 q=smoothOn?p-.5:p;I=ivec2(floor(q));F=smoothOn?fract(q):vec2(0);
+ vec4 t=bi(T);float wet=t.w,fw=max(fwidth(wet),1e-5);
+ if(any(lessThan(p,vec2(0)))||any(greaterThanEqual(p,vec2(n)))){o=vec4(0);return;}
+ vec3 marine=vec3(.69,.792,.824),col;vec4 k=cat(p);
+ if(mode==0)col=wet>.5?lut(1.,u(sea,t.x)):lut(0.,u(land,t.x));
+ else if(mode==1)col=mask&&wet>.5?marine:lut(row,u(dom,bi(V).x));
+ else{col=k.rgb;
+  float b=0.;for(int i=0;i<4;i++){vec2 d=vec2(i<2?float(i*2-1):0.,i>1?float(i*2-5):0.)*stp*lw*.5;vec4 e=cat(p+d);if(e.rgb!=vec3(0)&&distance(e.rgb,k.rgb)>.01)b=1.;}
+  if(anySel&&k.a<.5)col=mix(col,vec3(.93),.62);
+  col=mix(col,vec3(.1,.16,.2),b*.6*(1.-smoothstep(.7,2.5,stp)));}
+ if(riv&&wet<.5)col=mix(col,vec3(.07,.27,.45),.88*smoothstep(rivr.x,rivr.y,bi(R).x));
+ vec3 N=normalize(vec3(-t.y*z,-t.z*z,1.));
+ float s=.62*max(0.,dot(N,normalize(vec3(-1,-1,1.15))))+.2*max(0.,dot(N,normalize(vec3(-1,.35,1.15))))+.18*max(0.,dot(N,normalize(vec3(.35,-1,1.15))));
+ float s0=.62*.6309+.2*.7354+.18*.7354,g=s/s0,a=shade*(wet>.5?.6:1.);
+ col=g<1.?col*mix(1.,.22+.78*g,a):mix(col,vec3(1.,.99,.96),min((g-1.)*.75*a,.6));
+ col=mix(col,vec3(.08,.2,.27),.75*(1.-smoothstep(.3,1.3*lw,abs(wet-.5)/fw)));
+ if(anySel){float m=0.,M=0.;for(int i=0;i<8;i++){float h=float(i)*.7854;vec2 d=vec2(cos(h),sin(h))*stp*lw;
+   if((cat(p+d).a>.5)!=(k.a>.5))m=1.;if((cat(p+d*2.).a>.5)!=(k.a>.5))M=1.;}
+  col=mix(col,vec3(.06,.1,.13),M*.75);col=mix(col,vec3(1.,.95,.35),m);}
+ o=vec4(col,1);}`;
+const glc=document.createElement('canvas');let gl,U,tex;
+function initGL(){
+  gl=glc.getContext('webgl2',{alpha:true,antialias:false});
+  if(!gl) return false;
+  const pr=gl.createProgram();
+  for(const [ty,src] of [[gl.VERTEX_SHADER,'#version 300 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}'],[gl.FRAGMENT_SHADER,FS]]){
+    const s=gl.createShader(ty);gl.shaderSource(s,src);gl.compileShader(s);
+    if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)&&!gl.isContextLost()) throw Error('Shader: '+gl.getShaderInfoLog(s));
+    gl.attachShader(pr,s);}
+  gl.linkProgram(pr);gl.useProgram(pr);
+  U=new Proxy({},{get:(o,k)=>k in o?o[k]:o[k]=gl.getUniformLocation(pr,k)});
+  ['T','V','R','C','L'].forEach((k,i)=>gl.uniform1i(U[k],i));
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);tex=new Map();
+  const px=new Uint8Array(256*ROW.length*4);
+  ROW.forEach((r,y)=>{const c=RAMPS[r].map(rgb);for(let x=0;x<256;x++){const t=x/255*(c.length-1),i=Math.min(t|0,c.length-2);
+    for(let j=0;j<3;j++)px[(y*256+x)*4+j]=c[i][j]+(c[i+1][j]-c[i][j])*(t-i);px[(y*256+x)*4+3]=255}});
+  upload('lut',px,256,ROW.length,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE);
+  return true;
+}
+function upload(key,data,w,h,int,f,ty){
+  let t=tex.get(key);if(!t)tex.set(key,t=gl.createTexture());
+  gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D,t);
+  for(const p of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,p,gl.NEAREST);
+  for(const p of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,p,gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D,0,int,w,h,0,f,ty,data);
+}
+const r32=(key,f,fn)=>{const a=new Float32Array(f.h.length);for(let i=0;i<a.length;i++)a[i]=fn(i);upload(key,a,f.nx,f.ny,gl.R32F,gl.RED,gl.FLOAT)};
+function terrain(k,surf){
+  const key='T'+k+surf;if(tex.has(key))return key;
+  const f=D.frames[k],a=f[surf],o=new Float32Array(a.length*4);
+  for(let i=0;i<a.length;i++){const g=grad(f,a,i,D.dx);o[i*4]=a[i];o[i*4+1]=g[0];o[i*4+2]=g[1];o[i*4+3]=f.wet[i]}
+  upload(key,o,f.nx,f.ny,gl.RGBA32F,gl.RGBA,gl.FLOAT);return key;
+}
+
+/* ---------- panes ---------- */
+const panes=['a','b','c'].map(id=>({id,cv:document.querySelector(`#${id} canvas`)}));
+const kOf=p=>p.id==='b'?S.k:0;
+function refresh(){       // layer, frame or selection changed: rebuild the per-pane textures
+  const m=D.cmp[S.k],pin=S.pin&&cell(S.pin);
+  const A=pin&&pin.a>=0&&!D.frames[0].wet[pin.a]?D.frames[0].outlet[pin.a]:null, B=pin&&pin.b>=0&&!D.frames[S.k].wet[pin.b]?D.frames[S.k].outlet[pin.b]:null;
+  S.sel=A!==null||B!==null;
+  for(const p of panes){
+    const k=kOf(p),f=D.frames[k],isC=p.id==='c',L=isC?S.cmp:S.layer;
+    p.T=terrain(k,!isC&&L==='river'?'river':'h');
+    p.R='R'+k;if(!tex.has(p.R))r32(p.R,f,i=>D.lq(f.Q[i]));
+    p.mode=isC?(L==='drain'?2:1):L==='ws'?2:L==='run'||L==='Q'?1:0;
+    if(p.mode===1){
+      if(isC&&L==='infl'){r32('V'+p.id,f,i=>Math.log10(Math.max(m.infl[i],1e-6)));p.dom=[-3,0];p.row='infl'}
+      else if(isC){const a=m[L],l=D.lim[L]||1;r32('V'+p.id,f,i=>a[i]);p.dom=[-l,l];p.row='div'}
+      else{r32('V'+p.id,f,L==='Q'?i=>D.lq(f.Q[i]):i=>f.run[i]);p.dom=D.dom[L];p.row=L}
+    }else p.dom=[0,1];
+    const c=new Uint8Array(f.h.length*4),cats=CAT.map(x=>rgb(x[1])),own=k?B??A:A??B;
+    for(let i=0;i<f.h.length;i++){
+      const w=f.wet[i],q=isC?cats[m.cat[i]]:w?SEA:BASIN[D.colour.get(f.outlet[i])];
+      c[i*4]=q[0];c[i*4+1]=q[1];c[i*4+2]=q[2];
+      let s=!w&&f.outlet[i]===own;
+      if(isC&&!s&&B!==null){const j=m.J(i),e=D.frames[S.k];s=!e.wet[j]&&e.outlet[j]===B}
+      c[i*4+3]=S.sel&&s?255:0;}
+    upload('C'+p.id,c,f.nx,f.ny,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE);
+  }
+  legends();inspect();draw();
+}
+function draw(){if(!queued)queued=requestAnimationFrame(()=>{queued=0;if(D)panes.forEach(paint)})}
+function paint(p){
+  const w=p.cv.clientWidth,h=p.cv.clientHeight,r=Math.min(devicePixelRatio||1,2),W=Math.round(w*r),H=Math.round(h*r);
+  if(!W||!H)return;
+  if(p.cv.width!==W||p.cv.height!==H){p.cv.width=W;p.cv.height=H}
+  if(glc.width<W||glc.height<H){glc.width=Math.max(glc.width,W);glc.height=Math.max(glc.height,H)}
+  const f=D.frames[kOf(p)],dx=D.dx,X=x=>(x-view.x)/view.s+w/2,Y=y=>(y-view.y)/view.s+h/2;
+  [p.T,p.mode===1?'V'+p.id:p.R,p.R,'C'+p.id,'lut'].forEach((k,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,tex.get(k))});
+  gl.viewport(0,0,W,H);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.uniform2f(U.org,(view.x-w/2*view.s-f.x0)/dx,(view.y-h/2*view.s-f.y0)/dx);gl.uniform1f(U.stp,view.s/dx/r);gl.uniform1f(U.H,H);gl.uniform1f(U.lw,r);
+  gl.uniform2i(U.n,f.nx,f.ny);gl.uniform2f(U.land,...D.dom.land);gl.uniform2f(U.sea,...D.dom.sea);gl.uniform2f(U.dom,...p.dom);gl.uniform2f(U.rivr,D.r0,D.r0+1.1);
+  gl.uniform1f(U.z,exag());gl.uniform1f(U.shade,p.mode?(p.id==='c'?.45:.6):1);gl.uniform1f(U.row,ROW.indexOf(p.row));gl.uniform1i(U.mode,p.mode);
+  gl.uniform1i(U.smoothOn,+$('smooth').checked);gl.uniform1i(U.mask,+(p.id!=='c'));gl.uniform1i(U.riv,+($('rivers').checked&&p.id!=='c'&&p.mode!==1));gl.uniform1i(U.anySel,+S.sel);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  const g=p.cv.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,W,H);g.drawImage(glc,0,glc.height-H,W,H,0,0,W,H);g.setTransform(r,0,0,r,0,0);
+  const twice=(fn,a,b)=>{g.strokeStyle='rgba(16,30,38,.75)';g.lineWidth=a;fn();g.strokeStyle='#fff';g.lineWidth=b;fn()};
+  const text=(s,x,y)=>{g.font='600 12px "Avenir Next",system-ui,sans-serif';g.lineJoin='round';g.strokeStyle='rgba(247,249,249,.9)';g.lineWidth=4;g.strokeText(s,x,y);g.fillStyle='#15242c';g.fillText(s,x,y)};
+  const sx=X(0),sy=Y(0),ex=X(SHEET[0]),ey=Y(SHEET[1]);
+  twice(()=>g.strokeRect(sx,sy,ex-sx,ey-sy),4,1.75);
+  if(p.id==='b'&&sy>18)text('Sheet',Math.max(sx,6)+2,sy-7);
+  for(const [pt,pin] of [[S.pin,1],[S.hover,0]]) if(pt){const x=X(pt.x),y=Y(pt.y);
+    twice(()=>{g.beginPath();if(pin)g.arc(x,y,6,0,7);else{g.moveTo(x-11,y);g.lineTo(x-3,y);g.moveTo(x+3,y);g.lineTo(x+11,y);g.moveTo(x,y-11);g.lineTo(x,y-3);g.moveTo(x,y+3);g.lineTo(x,y+11)}g.stroke()},4,1.75)}
+  const t=view.s*110,e=10**Math.floor(Math.log10(t)),L=[5,2,1].find(m=>m*e<=t)*e,len=L/view.s,by=h-12;
+  g.strokeStyle='rgba(247,249,249,.9)';g.lineWidth=6;g.beginPath();g.moveTo(12,by);g.lineTo(12+len,by);g.stroke();
+  g.strokeStyle='#15242c';g.lineWidth=2.5;g.beginPath();g.moveTo(12,by);g.lineTo(12+len,by);g.stroke();
+  text(L>=1000?L/1000+' km':L+' m',12,by-8);
+}
+const exag=()=>D.z0*2**+$('relief').value;
+
+/* ---------- view ---------- */
+function setView(v){
+  const e=D.frames.reduce((o,f)=>[Math.min(o[0],f.x0),Math.min(o[1],f.y0),Math.max(o[2],f.x0+f.nx*D.dx),Math.max(o[3],f.y0+f.ny*D.dx)],[0,0,...SHEET]);
+  const big=Math.max(e[2]-e[0],e[3]-e[1]),cl=(x,a,b)=>Math.min(b,Math.max(a,x));
+  view={s:cl(v.s,D.dx/80,big/120),x:cl(v.x,e[0],e[2]),y:cl(v.y,e[1],e[3])};draw();
+}
+function zoomAt(cv,px,py,k){
+  cancelAnimationFrame(anim);fitted=null;const dx=px-cv.clientWidth/2,dy=py-cv.clientHeight/2,x=view.x+dx*view.s,y=view.y+dy*view.s,old=view.s;
+  setView({...view,s:old*k});setView({s:view.s,x:x-dx*view.s,y:y-dy*view.s});
+}
+function fit(x0,y0,x1,y1,now){
+  fitted=[x0,y0,x1,y1];
+  const to={x:(x0+x1)/2,y:(y0+y1)/2,s:Math.max(...panes.map(p=>Math.max((x1-x0)/(p.cv.clientWidth-28),(y1-y0)/(p.cv.clientHeight-48))))};
+  cancelAnimationFrame(anim);
+  if(now||matchMedia('(prefers-reduced-motion:reduce)').matches)return setView(to);
+  const from=view,t0=performance.now(),step=t=>{const u=Math.min(1,Math.max(0,(t-t0)/320)),k=1-(1-u)**3;
+    setView({x:from.x+(to.x-from.x)*k,y:from.y+(to.y-from.y)*k,s:from.s*(to.s/from.s)**k});if(u<1)anim=requestAnimationFrame(step)};
+  anim=requestAnimationFrame(step);
+}
+const fitSheet=now=>fit(0,0,...SHEET,now);
+$('fitS').onclick=()=>fitSheet();
+$('fitE').onclick=()=>{const f=D.frames[S.k];fit(f.x0,f.y0,f.x0+f.nx*D.dx,f.y0+f.ny*D.dx)};
+for(const {cv} of panes){
+  const pts=new Map();let moved=0;
+  const at=e=>{const b=cv.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top]};
+  const world=([x,y])=>({x:view.x+(x-cv.clientWidth/2)*view.s,y:view.y+(y-cv.clientHeight/2)*view.s});
+  cv.onpointerdown=e=>{if(e.button)return;cancelAnimationFrame(anim);cv.setPointerCapture(e.pointerId);if(!pts.size)moved=0;pts.set(e.pointerId,at(e))};
+  cv.onpointermove=e=>{
+    const q=at(e),o=pts.get(e.pointerId);
+    if(o){
+      moved=Math.max(moved,Math.hypot(q[0]-o[0],q[1]-o[1]));
+      if(pts.size===2){moved=99;const z=[...pts].find(([id])=>id!==e.pointerId)[1];
+        const d0=Math.hypot(o[0]-z[0],o[1]-z[1]),d1=Math.hypot(q[0]-z[0],q[1]-z[1]);
+        setView({...view,x:view.x-(q[0]-o[0])/2*view.s,y:view.y-(q[1]-o[1])/2*view.s});
+        if(d1>4)zoomAt(cv,(q[0]+z[0])/2,(q[1]+z[1])/2,d0/d1);
+        pts.set(e.pointerId,q);
+      }else if(moved>4){fitted=null;cv.classList.add('drag');setView({...view,x:view.x-(q[0]-o[0])*view.s,y:view.y-(q[1]-o[1])*view.s});pts.set(e.pointerId,q)}
+    }
+    if(e.pointerType!=='touch'){S.hover=world(q);inspect();draw()}
+  };
+  cv.onpointerup=cv.onpointercancel=e=>{
+    if(!pts.delete(e.pointerId))return;
+    if(!pts.size)cv.classList.remove('drag');
+    if(e.type==='pointerup'&&moved<=4&&!pts.size){S.pin=world(at(e));refresh()}
+  };
+  cv.onpointerleave=()=>{S.hover=null;inspect();draw()};
+  cv.addEventListener('wheel',e=>{e.preventDefault();const d=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?400:1);zoomAt(cv,...at(e),Math.exp(Math.max(-1,Math.min(1,d*(e.ctrlKey?.01:.0018)))))},{passive:false});
+  cv.onkeydown=e=>{
+    const m={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key],w=cv.clientWidth/2,h=cv.clientHeight/2;
+    if(m){cancelAnimationFrame(anim);fitted=null;setView({...view,x:view.x+m[0]*60*view.s,y:view.y+m[1]*60*view.s})}
+    else if(e.key==='+'||e.key==='=')zoomAt(cv,w,h,.8);else if(e.key==='-')zoomAt(cv,w,h,1.25);else if(e.key==='0')fitSheet();
+    else if(e.key==='Enter'){S.pin={x:view.x,y:view.y};refresh()}else if(e.key==='Escape')unpin();else return;
+    e.preventDefault();
+  };
+  new ResizeObserver(()=>{if(D&&fitted)fit(...fitted,true);else draw()}).observe(cv);
+}
+function unpin(){S.pin=null;refresh()}
+$('clear').onclick=unpin;
+
+/* ---------- legends, inspector, profile ---------- */
+function ramp(r,lo,hi,label){return `<span class="tog"><span>${label}</span><span class="ramp"><i style="background:linear-gradient(90deg,${RAMPS[r]})"></i><span>${lo}</span><span>${hi}</span></span></span>`}
+const key=(c,t)=>`<span class="key"><i style="background:${c}"></i>${t}</span>`;
+function legends(){
+  const L=S.layer,d=D.dom,sea=D.hasSea?key(`rgb(${SEA})`,'Marine'):'',p=v=>fmt(v);
+  $('legAB').innerHTML=L==='ws'?`<span>One colour per outlet ID, matched across maps</span>${sea}`:
+    L==='run'?ramp('run',p(d.run[0]),p(d.run[1]),'m/y')+sea:L==='Q'?ramp('Q',p(10**d.Q[0]),p(10**d.Q[1]),'m³/y, log')+sea:
+    (D.hasSea?ramp('sea',p(d.sea[0]),p(d.sea[1]),'Marine, m'):'')+ramp('land',p(d.land[0]),p(d.land[1]),'Land, m');
+  const c=S.cmp,l=D.lim[c],m=D.cmp[S.k];
+  $('legC').innerHTML=c==='drain'?CAT.map(([t,h])=>key(h,t)).join(''):
+    c==='infl'?ramp('infl','≤0.001','≥1','SD, log')+'<span class="note">RMS of the elevation, runoff and log discharge changes, each divided by its control standard deviation on the sheet.</span>':
+    !l?`<span>${CMPS[c]}: identical on the sheet in every frame.</span>`:
+    c==='Q'?ramp('div','÷'+fmt(10**l),'×'+fmt(10**l),'Ratio, log')+`<span class="note">Flows below ${fmt(D.q0)} m³/y, one cell of mean runoff, count as that value.</span>`:
+    ramp('div',fmt(-l),fmt(l,1),UNIT[c])+`<span class="note">Colour saturates at the 99th percentile. Largest change on the sheet: ${fmt(m.max[c])} ${UNIT[c]}.</span>`;
+  $('reliefOut').textContent='×'+Number(exag().toPrecision(2)).toLocaleString('en-US');
+}
+function cell(pt){
+  const at=f=>{const x=Math.floor((pt.x-f.x0)/D.dx),y=Math.floor((pt.y-f.y0)/D.dx);return x>=0&&y>=0&&x<f.nx&&y<f.ny?y*f.nx+x:-1};
+  return {a:at(D.frames[0]),b:at(D.frames[S.k])};
+}
+function inspect(){
+  const pt=S.hover||S.pin,A=D.frames[0],B=D.frames[S.k],m=D.cmp[S.k],{a,b}=pt?cell(pt):{a:-1,b:-1};
+  $('insHead').textContent=S.hover?'Cell under cursor':S.pin?'Pinned cell':'Inspector';
+  const on=pt&&pt.x>=0&&pt.y>=0&&pt.x<SHEET[0]&&pt.y<SHEET[1];
+  $('insPos').textContent=!pt?'Point at a map, or click to pin a cell and its watershed':`${(pt.x/1000).toFixed(1)} km east, ${(pt.y/1000).toFixed(1)} km south${on?'':', off the sheet'}`;
+  $('clear').hidden=!S.pin;
+  const na='–',both=a>=0&&b>=0,row=(t,x,y,c,s,hot)=>`<tr><th scope="row">${t}</th><td>${x}</td><td>${y}</td><td${hot?' class="chg"':''}>${c}</td><td>${s}</td></tr>`;
+  let o='';
+  for(const q of ['h','river','run','Q']) o+=row(`${LAYERS[q]}, ${UNIT[q]}`,a<0?na:fmt(A[q][a]),b<0?na:fmt(B[q][b]),both?fmt(B[q][b]-A[q][a],1):na,fmt(m.rms[q]));
+  const wa=a>=0&&A.wet[a],wb=b>=0&&B.wet[b],W=['Land','Marine'];
+  o+=row('Surface',a<0?na:W[+wa],b<0?na:W[+wb],both?(wa!==wb?'Changed':'Same'):na,pct(m.coastChg)+' changed',both&&wa!==wb);
+  const ch=both&&A.outlet[a]!==B.outlet[b];
+  o+=row('Outlet ID',a<0?na:A.outlet[a],b<0?na:B.outlet[b],both?(ch?'Changed':'Same'):na,pct(m.outletChg)+' changed',ch);
+  const ba=a>=0&&!wa?A.basins.get(A.outlet[a]):0,bb=b>=0&&!wb?B.basins.get(B.outlet[b]):0,k2=D.dx*D.dx/1e6;
+  o+=row('Watershed, km²',ba?fmt(ba.n*k2):na,bb?fmt(bb.n*k2):na,ba&&bb?fmt((bb.n-ba.n)*k2,1):na,'');
+  o+=row('Watershed off sheet',ba?pct(1-ba.in/ba.n):na,bb?pct(1-bb.in/bb.n):na,'','');
+  $('rows').innerHTML=o;
+}
+function profile(){
+  const box=$('prof'),m=D.cmp[S.k],c=S.cmp,N=20,log=c==='infl';
+  const unit=c==='drain'?'% of cells':log?'SD':c==='Q'?'|log₁₀ ratio|':'|change|, '+UNIT[c];
+  const ids=m.ids,st=Math.ceil(ids.length/4e5),bins=Array.from({length:N},()=>[]);
+  let far=0;for(let i=0;i<ids.length;i+=st)far=Math.max(far,m.dist(ids[i]));
+  for(let i=0;i<ids.length;i+=st){const j=ids[i];bins[Math.min(N-1,Math.floor(m.dist(j)/far*N))].push(c==='drain'?+(m.cat[j]>0&&m.cat[j]<4)*100:Math.abs(m[c][j]))}
+  const pts=bins.map((b,i)=>{if(!b.length)return null;const x=(i+.5)*far/N;
+    if(c==='drain')return {x,v:[b.reduce((s,v)=>s+v,0)/b.length]};return {x,v:quant(b,[.9,.5])}}).filter(Boolean);
+  const names=c==='drain'?['Changed']:['90th percentile','Median'],col=['#7b2d74','#0d5c75'];
+  const top=Math.max(...pts.map(p=>p.v[0]),0),hi=log?Math.max(1,10**Math.ceil(Math.log10(top||1))):top||1,dec=Math.log10(hi)+3;
+  const w=Math.max(240,box.clientWidth),h=158,l=52,r=10,t=10,bt=36,X=x=>l+x/far*(w-l-r),Y=v=>{const u=log?(Math.log10(Math.max(v,1e-3))+3)/dec:v/hi;return h-bt-Math.max(0,u)*(h-bt-t)};
+  const ticks=log?Array.from({length:Math.round(dec)+1},(_,i)=>10**(i-3)):[0,hi/2,hi],xt=[0,.5,1].map(f=>f*far);
+  box.innerHTML=`<p><b>How far the change reaches inward</b></p><p class="note" id="rd"></p><svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${CMPS[c]} against distance from the nearest expanded edge">`+
+    ticks.map(v=>`<line x1="${l}" x2="${w-r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#c3cdd1"/><text x="${l-6}" y="${Y(v)+4}" text-anchor="end">${log?+v.toPrecision(1):fmt(v)}</text>`).join('')+
+    xt.map((v,i)=>`<text x="${X(v)}" y="${h-bt+15}" text-anchor="${['start','middle','end'][i]}">${v.toFixed(0)}</text>`).join('')+
+    `<text x="${(l+w-r)/2}" y="${h-4}" text-anchor="middle">km from nearest expanded edge</text>`+
+    names.map((_,s)=>`<polyline fill="none" stroke="${col[s]}" stroke-width="2" stroke-linejoin="round" points="${pts.map(p=>X(p.x)+','+Y(p.v[s]))}"/>`).join('')+
+    `<line id="cur" y1="${t}" y2="${h-bt}" stroke="#15242c" visibility="hidden"/></svg><div class="legend">${names.map((n,s)=>key(col[s],n)).join('')}<span>${unit}</span></div>`;
+  const rd=$('rd'),svg=box.querySelector('svg'),cur=$('cur'),rest=()=>{rd.textContent=CMPS[c]+' on the sheet';cur.setAttribute('visibility','hidden')};rest();
+  svg.onpointermove=e=>{const b=svg.getBoundingClientRect(),x=(e.clientX-b.left)*w/b.width;let p=pts[0];for(const q of pts)if(Math.abs(X(q.x)-x)<Math.abs(X(p.x)-x))p=q;
+    cur.setAttribute('x1',X(p.x));cur.setAttribute('x2',X(p.x));cur.setAttribute('visibility','visible');rd.textContent=`${p.x.toFixed(0)} km: `+names.map((n,s)=>`${n.toLowerCase()} ${fmt(p.v[s])}`).join(', ')};
+  svg.onpointerleave=rest;
+}
+
+/* ---------- controls and loading ---------- */
+for(const [v,t] of Object.entries(LAYERS)){const l=document.createElement('label');l.innerHTML=`<input type="radio" name="layer" value="${v}"${v==='h'?' checked':''}><span>${t}</span>`;$('layers').append(l)}
+for(const [v,t] of Object.entries(CMPS))$('cmp').add(new Option(t,v));
+$('layers').onchange=e=>{S.layer=e.target.value;refresh()};
+$('cmp').onchange=e=>{S.cmp=e.target.value;refresh();profile()};
+$('frame').onchange=e=>{S.k=+e.target.value;frameName();refresh();profile()};
+$('rivers').onchange=$('smooth').onchange=draw;
+$('relief').oninput=()=>{legends();draw()};
+let late;new ResizeObserver(()=>{clearTimeout(late);late=setTimeout(()=>{if(D)profile()},150)}).observe($('ins'));
+const size=f=>`${f.nx} × ${f.ny} cells, ${fmt(f.nx*D.dx/1000)} × ${fmt(f.ny*D.dx/1000)} km`;
+function frameName(){$('nameB').textContent=size(D.frames[S.k])}
+function fail(m){$('err').textContent=m;$('err').hidden=!m}
+async function load(file){
+  if(!file)return;
+  fail('');$('meta').textContent=`Reading ${file.name}…`;
+  await new Promise(r=>setTimeout(r,30));
+  try{
+    let d;try{d=JSON.parse(await file.text())}catch(e){throw Error(`${file.name} is not readable JSON: ${e.message}`)}
+    validate(d);
+    if(!gl&&!initGL())throw Error('This browser has no WebGL 2, which the maps need.');
+    const mx=gl.getParameter(gl.MAX_TEXTURE_SIZE);if(d.frames.some(f=>f.nx>mx||f.ny>mx))throw Error(`A frame is wider or taller than ${mx} cells, the limit of this graphics card.`);
+    prepare(d);
+    for(const [k,t] of tex)if(k!=='lut'){gl.deleteTexture(t);tex.delete(k)}
+    D=d;S.k=1;S.pin=S.hover=null;
+    $('frame').replaceChildren(...d.frames.slice(1).map((f,i)=>new Option(f.name??`Frame ${i+1}`,i+1)));
+    $('nameA').textContent=`${d.frames[0].name??'Control'}, ${size(d.frames[0])}`;frameName();
+    $('empty').hidden=true;$('bar').hidden=$('main').hidden=false;
+    refresh();profile();fitSheet(true);
+  }catch(e){fail(e.message)}
+  $('meta').textContent=D?`Seed ${D.seed??'not given'}, ${fmt(D.dx)} m cells`:'';
+}
+$('file').onchange=e=>{load(e.target.files[0]);e.target.value=''};
+addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('over')});
+addEventListener('dragleave',()=>document.body.classList.remove('over'));
+addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('over');load(e.dataTransfer.files[0])});
+glc.addEventListener('webglcontextlost',e=>e.preventDefault());
+glc.addEventListener('webglcontextrestored',()=>{initGL();if(D)refresh()});
+</script>
+</body>
+</html>

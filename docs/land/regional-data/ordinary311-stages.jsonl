@@ -1,0 +1,12 @@
+{"seed":311,"name":"control","river":0,"after":0,"marineAfter":0,"outlets":0,"dry":14500,"landOver":0,"seaOver":0,"landMax":0,"landMean":0}
+{"seed":311,"name":"north 15.1","river":95,"after":710,"marineAfter":710,"outlets":446,"dry":14500,"landOver":95,"seaOver":710,"landMax":49.93787,"landMean":0.04861838744827592}
+{"seed":311,"name":"north 30.2","river":132,"after":714,"marineAfter":714,"outlets":782,"dry":14500,"landOver":132,"seaOver":714,"landMax":19.32548700000001,"landMean":0.05862410165517229}
+{"seed":311,"name":"south 15.1","river":40,"after":33,"marineAfter":33,"outlets":0,"dry":14500,"landOver":40,"seaOver":33,"landMax":100.04815300000001,"landMean":0.050746339931034175}
+{"seed":311,"name":"south 30.2","river":63,"after":28,"marineAfter":28,"outlets":0,"dry":14500,"landOver":63,"seaOver":28,"landMax":97.64000400000003,"landMean":0.06095028124137946}
+{"seed":311,"name":"west 15.1","river":65,"after":0,"marineAfter":0,"outlets":5714,"dry":14500,"landOver":65,"seaOver":0,"landMax":27.651961999999997,"landMean":0.046929717999999926}
+{"seed":311,"name":"west 30.2","river":66,"after":0,"marineAfter":0,"outlets":5714,"dry":14500,"landOver":66,"seaOver":0,"landMax":27.645574999999994,"landMean":0.05460370213793099}
+{"seed":311,"name":"east 15.1","river":3,"after":739,"marineAfter":739,"outlets":0,"dry":14500,"landOver":3,"seaOver":739,"landMax":1.4025089999999807,"landMean":0.006278754689655082}
+{"seed":311,"name":"east 30.2","river":4,"after":777,"marineAfter":777,"outlets":0,"dry":14500,"landOver":4,"seaOver":777,"landMax":1.7491039999999884,"landMean":0.00690540579310349}
+{"seed":311,"name":"all 15.1","river":219,"after":762,"marineAfter":762,"outlets":6160,"dry":14500,"landOver":219,"seaOver":762,"landMax":98.22984500000001,"landMean":0.14172881855172487}
+{"seed":311,"name":"all 30.2","river":299,"after":706,"marineAfter":706,"outlets":6496,"dry":14500,"landOver":299,"seaOver":706,"landMax":97.64000400000003,"landMean":0.17282512172413833}
+{"seed":311,"name":"asymmetric","river":169,"after":779,"marineAfter":779,"outlets":446,"dry":14500,"landOver":169,"seaOver":779,"landMax":97.64000400000003,"landMean":0.1123208726206892}

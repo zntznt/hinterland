@@ -48,3 +48,12 @@ for(const moving of [true,false]){
  assert(Math.abs(h.slice(16,21).reduce((x,y)=>x+y)-25)<1e-10);
  assert(Math.abs(l.sent(16,rise,1))<1e-9);
 }
+import {brune} from '../src/world/pool.mjs';
+for(const load of [0,1,100,1e6]){
+ const x=brune(load,100,1e4);
+ assert(x>=0 && x<100 && x<=load);
+ assert(Math.abs(x-load*(100-x)/(120+1.02*(100-x)))<1e-9);
+}
+P[16]=1000;
+const reduced=run({shared:true,storage:true});
+assert(reduced[4]>0&&reduced[4]<mixed[4]);

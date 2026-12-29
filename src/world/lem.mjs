@@ -148,7 +148,7 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny
   // A submerged cell can intercept only the sediment routed through it.
   if (projectedWet && !movingSills) throw new RangeError('Projected wetness needs moving sills');
   const projected = movingSills ? F64() : null;
-  const pool = lakeFloor?.shared ? lakePools(nx,ny,s) : null;
+  const pool = lakeFloor?.shared ? lakePools(nx,ny,s,lakeFloor.storage) : null;
   const mix = pool ?? (lakeFloor ? bottomsets(nx, ny, s, lakeFloor.place) : null);
   const stage = mix ? projected ?? F64() : null;
   const lake = new Uint8Array(N), spill = F64(), deposit = F64();
@@ -195,7 +195,7 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny
       // Test the projected bed without the artificial flat-routing gradient.
       if (projectedWet && !wet[i] && b !== i && projected[i] - z > 1e-9) lake[i] = 1;
     }
-    pool?.prepare(lake, stage, h, rise);
+    pool?.prepare(lake, stage, h, rise, down, Q);
     // With a fixed graph an implicit step can reverse a slope. The linear
     // erosion term would then manufacture deposit and send negative load
     // downstream. Solve again with incision disabled on those links.
@@ -212,7 +212,7 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny
         let q0, q1;
         if (lake[i]) {
           const room = Math.max(0, (mix && !lakeFloor.place ? stage : projected ?? fill)[i] - h[i] - rise[i]) * s;
-          const kept = pool ? pool.retain(i, lakeDeposit(P[i]*dt, Q[i], s, Infinity, taihu))
+          const kept = pool && lakeFloor.storage ? pool.retain(i,P[i]*dt,b) : pool ? pool.retain(i, lakeDeposit(P[i]*dt, Q[i], s, Infinity, taihu))
             : lakeDeposit(P[i] * dt, Q[i], s, room, mix ? lakeFloor.speed ?? taihu : undefined);
           deposit[i] = kept / s;
           spill[i] = q0 = P[i] - kept / dt;

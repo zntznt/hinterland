@@ -1,0 +1,18 @@
+import fs from 'fs';const f='ATLAS/research/11-railways.md';let t=fs.readFileSync(f,'utf8');
+const r=(a,b)=>{if(!t.includes(a))throw a;t=t.replace(a,()=>b)};
+r("- [Herranz-Loncan](https://diposit.ub.edu/handle/2445/46027): Uruguay, Cuba 1912","- [Uruguay, Cuba 1912](https://diposit.ub.edu/handle/2445/46027)");
+r('; the Sfax line stood alone for years','');
+r(" Semmering's summit tunnel is 1.4 km. The Danube crossing at Cernavoda, with marsh viaducts, is 20 km."," The Danube crossing at Cernavoda, with marsh viaducts, is 20 km.");
+r('|Semmering|2.5%|190 m|','|Semmering, 1.4 km summit tunnel|2.5%|190 m|');
+r('; the usual 24 regions give more. I did not measure rails.','; the usual 24 give more. Rails not measured.');
+r('- Victorian distances use today\'s routes; early closed stations may be missing.\n','- Victorian distances use today\'s routes.\n');
+r(' Web search ran out; official Victorian statistics did not load.',' Web search ran out.');
+r('One main type to a world, a second in one province.','One main type to a world, a second in one province.');
+r(' Aim for 5 to 10 loops.',' Aim for 5 to 10.');
+r(' One or two per world.',' One or two.');
+r(', stopping at a river or pass with earthworks beyond',', stopping at a river or pass');
+r(' with no limit, tunnel or gauge',' with no limit or tunnel');
+r('. (I)',' (I).');
+r('**It cannot be long.** Only highways are followed (RA:90), and highways are the busiest 20% of roads (engine:4428).','**It cannot be long.** It follows only highways (RA:90), the busiest 20% of roads (engine:4428).');
+r(' are 10 to 20 times too wide, and block valleys',' are 10 to 20 times too wide');
+fs.writeFileSync(f,t);

@@ -1,0 +1,12 @@
+import fs from 'fs';const f='ATLAS/research/11-railways.md';let t=fs.readFileSync(f,'utf8');
+const r=(a,b)=>{if(!t.includes(a))throw a;t=t.replace(a,()=>b)};
+r('3,016, a third double track M|at most 48 C|','3,016, a third double track M|-|');
+r('One main type to a world, a second in one province.','One main type to a world.');
+r(', and the town grows towards it','');
+r('- Densities marked C use areas from memory. Victoria 1879 and 1891 I saw only in search summaries.','- Areas for C densities are from memory. Victoria 1879 and 1891 come from search summaries.');
+r(' With 130,000 km2 of land that is about **3,200 km**,',' For 130,000 km2 of land: **3,200 km**,');
+r('Mildura trunk: one each 59 km, some later than 1914.','Mildura trunk: one each 59 km, some after 1914.');
+r('- No source found for share of towns served, junction totals or station position. Web search ran out.','- No source for share of towns served, junction totals or station position; web search ran out.');
+r(', and 80% must lie within 12 (check 02)',', 80% must lie within 12 (check 02)');
+r(' add the line with most (people + ore + farm output within 10 km) per km of cost',' add the line serving most (people, ore, farms within 10 km) per cost');
+fs.writeFileSync(f,t);

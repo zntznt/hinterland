@@ -1,0 +1,2 @@
+const H=(a,b)=>{const r=Math.PI/180,x=Math.sin((b[0]-a[0])*r/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin((b[1]-a[1])*r/2)**2;return 12742*Math.asin(Math.sqrt(x))};
+const B=[44.4467,26.0747];for(const [n,p,q,k] of [['Buc-Varciorova',B,[44.71,22.49],382],['Buc-Constanta',B,[44.168,28.63],228],['Buc-Iasi',B,[47.166,27.57],407],['Semmering Gloggnitz-Murzz',[47.677,15.945],[47.609,15.676],41],['Sfax-Metlaoui',[34.735,10.766],[34.32,8.40],243],['Tunis-Ghardimaou',[36.795,10.18],[36.45,8.434],191*1.609]])console.log(n,k,H(p,q).toFixed(0),(k/H(p,q)).toFixed(2));

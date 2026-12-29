@@ -2,7 +2,7 @@ import { makeLem, scatter } from "../../src/world/lem.mjs";
 // Fast integration checks for the boundary between the two landscape grids.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { makeSea, growLand, finish, riverSupply, externalSupply } from '../../src/world/land.mjs';
+import { makeSea, growLand, finish, keep, revive, riverSupply, externalSupply } from '../../src/world/land.mjs';
 import { graniteDepth } from '../../src/world/ores.mjs';
 import { ROCK } from '../../src/world/numbers.mjs';
 
@@ -45,6 +45,20 @@ for (const [start, duration] of spans) {
 }
 assert.equal(end, w.S.years);
 assert.ok(f.h.every(Number.isFinite));
+// Extend the southern edge without moving any of the original samples.
+const split = finish(w, 8000, { polish: 3, southRows: 2, substeps: 2 });
+assert.equal(split.g.ny, f.g.ny + 2);
+assert.deepEqual(split.g.X.subarray(0, f.g.N), f.g.X);
+assert.deepEqual(split.g.Y.subarray(0, f.g.N), f.g.Y);
+assert.ok(Math.abs(split.elapsed - f.elapsed) < .01);
+assert.ok(split.h.every(Number.isFinite));
+assert.ok(!('southRows' in keep(f)));
+const restored = revive(1, place, setting, 8000, keep(split));
+assert.deepEqual(restored.g.Y, split.g.Y);
+for (const model of [split, restored]) model.lem.route(model.h, 0, model.run, model.open);
+assert.deepEqual(restored.lem.down, split.lem.down);
+assert.throws(() => finish(w, 8000, {southRows: 10}), RangeError);
+assert.throws(() => finish(w, 8000, {substeps: 0}), RangeError);
 console.log('Dry donors, granite depth, coarse and fine history passed.');
 
 // 0 enters the sheet at 1. The river exits to 2, picks up a tributary

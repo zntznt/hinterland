@@ -16,18 +16,19 @@ const N_EXP = 2.3, G = 1;
 export const channelDepth = (Q, A) => NUM.depth * Math.pow(NUM.flood * Math.pow(A / 1e6, NUM.floodArea) * Math.pow(Q / A * 1000, NUM.floodRain), NUM.depthPower);
 const F64 = n => new Float64Array(n);
 
-export function makeGrid(dx, margin = MARGIN) {
-  const nx = Math.round((SHEET.w + 2 * margin) / dx), ny = Math.round((SHEET.h + 2 * margin) / dx), { px, py, far } = scatter(nx, ny, dx), N = nx * ny;
+export function makeGrid(dx, margin = MARGIN, southRows = 0) {
+  // Append rows only. Changing the stride would reshuffle every scattered point.
+  const nx = Math.round((SHEET.w + 2 * margin) / dx), ny = Math.round((SHEET.h + 2 * margin) / dx) + southRows, { px, py, far } = scatter(nx, ny, dx), N = nx * ny;
   for (let i = 0; i < N; i++) { px[i] -= margin; py[i] -= margin; }
   // which weather cell each point lies in; weather cells beyond the ground copy the nearest edge
   const bin = new Int32Array(N), copy = new Int32Array(CN * CN), fade = F64(CN * CN), cx = X => Math.floor((X + (CN * CDX - SHEET.w) / 2) / CDX), cy = Y => Math.floor((Y + (CN * CDX - SHEET.h) / 2) / CDX);
   for (let i = 0; i < N; i++) bin[i] = cy(py[i]) * CN + cx(px[i]);
-  const x0 = cx(-margin) + 1, x1 = cx(SHEET.w + margin) - 1, y0 = cy(-margin) + 1, y1 = cy(SHEET.h + margin) - 1;
+  const x0 = cx(-margin) + 1, x1 = cx(SHEET.w + margin) - 1, y0 = cy(-margin) + 1, y1 = cy(SHEET.h + margin + southRows * dx) - 1;
   for (let y = 0; y < CN; y++) for (let x = 0; x < CN; x++) {
     const a = Math.min(x1, Math.max(x0, x)), b = Math.min(y1, Math.max(y0, y)); copy[y * CN + x] = b * CN + a;
     fade[y * CN + x] = Math.max(0, 1 - Math.max(Math.abs(x - a), Math.abs(y - b)) * CDX / 120e3); // technical: the Fourier grid wraps round, so far ground sinks to nothing first
   }
-  return { nx, ny, dx, N, margin, far, bin, copy, fade, X: px, Y: py };
+  return { nx, ny, dx, N, margin, southRows, far, bin, copy, fade, X: px, Y: py };
 }
 // Means over weather cells.
 export function toCoarse(g, h, out = F64(CN * CN)) {
@@ -349,8 +350,12 @@ export function externalSupply(w, inIt) {
 }
 
 // The last act at a finer grain: valleys the coarse grid could not hold, then the ice-age sea falls and returns.
-export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets = true, drainExposed = true } = {}) {
-  const T0 = Date.now(), { S, place } = w, g = makeGrid(dx, 30e3), { nx, ny, N } = g, begin = w.elapsed, L = layers(g, S, false, begin), h = F64(N), run = F64(N), rock = F64(N), rise = F64(N), before = F64(N), look = columnReader(w, L), gate = new Uint8Array(N);
+export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets = true, drainExposed = true, southRows = 0, substeps = 1 } = {}) {
+  // Diagnostic runs must stay inside the coarse interpolation domain.
+  if (!Number.isInteger(southRows) || southRows < 0 ||
+      (southRows && 30e3 + (southRows + 1) * dx > w.g.margin - 2 * w.g.dx)) throw new RangeError('Invalid south extension');
+  if (!Number.isInteger(substeps) || substeps < 1) throw new RangeError('Invalid fine subdivisions');
+  const T0 = Date.now(), { S, place } = w, g = makeGrid(dx, 30e3, southRows), { nx, ny, N } = g, begin = w.elapsed, L = layers(g, S, false, begin), h = F64(N), run = F64(N), rock = F64(N), rise = F64(N), before = F64(N), look = columnReader(w, L), gate = new Uint8Array(N);
   const fineYears = S.years - begin - iceYears;
   if (!(fineYears > 0) || !Number.isInteger(polish) || polish <= 0) throw new RangeError('Reserve fine steps before the sea-level record');
   const wetf = F64(w.g.N); for (let i = 0; i < w.g.N; i++) wetf[i] = w.lem.wet[i];
@@ -418,8 +423,8 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets
       clock += dt; if ((since += dt) >= S.years / 200 * .99) answer(); // as often as in growth
     }
   };
-  const gone = L.gone.slice(); act(fineYears, polish, 0); const worn = L.gone.map((v, i) => (v - gone[i]) / fineYears); mud = lem.wet.slice(); // the sea draws back, but its bed is still soft mud and goes on creeping
-  for (let k = SEA.length - 1; k; k--) act(1000, 1, SEA[k - 1]);
+  const gone = L.gone.slice(); act(fineYears, polish * substeps, 0); const worn = L.gone.map((v, i) => (v - gone[i]) / fineYears); mud = lem.wet.slice(); // the sea draws back, but its bed is still soft mud and goes on creeping
+  for (let k = SEA.length - 1; k; k--) act(1000, substeps, SEA[k - 1]);
   refreshShore(0);
   w.sky(h, g, L.ground, run); lem.route(h, 0, run, open);
   log(`finished at ${dx} m in ${Date.now() - T0} ms`);
@@ -453,9 +458,9 @@ function unpack({offsets, times, keys, depth}, i) {
     a.push(times[Math.floor(keys[j] / materials.length)], materials[keys[j] % materials.length], depth[j]);
   return a;
 }
-export const keep = f => ({ ...Object.fromEntries(KEPT.map(k => [k, f[k] || f.L[k]])), columns: pack(f.L.columns), memory: f.lem.memory, into: f.into });
+export const keep = f => ({ ...(f.g.southRows ? { southRows: f.g.southRows } : {}), ...Object.fromEntries(KEPT.map(k => [k, f[k] || f.L[k]])), columns: pack(f.L.columns), memory: f.lem.memory, into: f.into });
 export function revive(seed, place, setting, dx, kept) {
-  const g = makeGrid(dx, 30e3), S = setting(stream(seed, 'setting'), bumps(seed), place), L = layers(g, S, true), { h, run, open, gate, worn, into } = kept; for (const k of ['gone', 'loose', 'lava']) L[k].set(kept[k]);
+  const g = makeGrid(dx, 30e3, kept.southRows), S = setting(stream(seed, 'setting'), bumps(seed), place), L = layers(g, S, true), { h, run, open, gate, worn, into } = kept; for (const k of ['gone', 'loose', 'lava']) L[k].set(kept[k]);
   for (let i = 0; i < g.N; i++) {
     if (kept.columns) L.columns[i] = unpack(kept.columns, i);
     else { // Older saves only know aggregate cover and assume lava below sediment.

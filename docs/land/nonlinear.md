@@ -146,3 +146,5 @@ world generation remains outside the reference profile.
 |---|---|---|
 | fleet-0d8306d73ad34144 | 4fa6e35764c5e43c90dcd8f92231640afa7d85fd3f3b075b1d447e9e0908b116 | Analytical, transport and slope fixtures passed |
 | fleet-ac21b9ef0c4c44f2 | 8fa58987d1feec6c373086c238295519eac73c3a3267478bb500e22d152e6bea | Expanded nonlinear tests including rejection, restoration and retry passed |
+
+The [pulse and routing study](pulse.md) traces the late outlier and tests coupled evolution on two seeds.

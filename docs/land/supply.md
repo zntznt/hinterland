@@ -90,3 +90,5 @@ matched the fill study within 0.01 m³. The mixing, confluence and
 repeated-step fixtures passed locally and on Windows 11 x64 in Fleet
 job `fleet-ad30068dbc10468a`, isolated revision `204a81d9ca6a`,
 snapshot SHA256 `8b36c0ca6ee965f2c250eed2f797feb888caa5be0e53d15c6f05889314bdfaa0`.
+
+The [slope memory study](slope.md) tests that hypothesis with four rules.

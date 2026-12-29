@@ -111,7 +111,7 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
   const slid = new Float64Array(N);
   const potential = forwardOnly ? F64() : null;
   let sweeps = 0;
-  function step(h, dt, { rise, rock, sea = 0, runoff, open, keep = false, epoch }) {
+  function step(h, dt, { rise, rock, sea = 0, runoff, open, keep = false, epoch, coefficient }) {
     // keep: use the last step's rivers, which move far more slowly than heights do
     if (!keep) route(h, sea, runoff, open, undefined, epoch);
     else for (let q = 0; q < count; q++) { const i = order[q], b = down[i]; fill[i] = b === i ? (wet[i] ? sea : h[i]) : Math.max(h[i], fill[b] + 1e-6); }
@@ -150,7 +150,10 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
           if (!sweeps) {
             const Qm = Math.pow(Q[i], THETA), hb = Math.max(h[b], fill[b]), S = Math.max((h[i] - hb) / len[i], 1e-7);
             let ke = rock[i] * Math.pow(Math.max(Qm * S, 1e-3), n - 1);
-            if (steep[i] > 0) ke = Math.sqrt(ke * steep[i]); steep[i] = ke;
+            // Diagnostic overrides run once per active reach, outside retries.
+            if (coefficient) ke = coefficient(i, ke, steep[i], dt);
+            else if (steep[i] > 0) ke = Math.sqrt(ke * steep[i]);
+            steep[i] = ke;
             F[i] = ke * Qm / len[i];
             if (potential) potential[i] = F[i];
           }

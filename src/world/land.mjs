@@ -98,7 +98,7 @@ function layers(g, S, still, since) { // what has been laid down and taken away,
   const { N } = g, gone = F64(N), loose = F64(N), lava = F64(N), ground = S.on(g, still, since);
   return {
     gone, loose, lava, ground,
-    settle(h, before, rise) { for (let i = 0; i < N; i++) { const d = h[i] - before[i] - rise[i]; if (d > 0) loose[i] += d; else { let c = -d; const a = Math.min(c, loose[i]); loose[i] -= a; c -= a; const b = Math.min(c, lava[i]); lava[i] -= b; gone[i] += c - b; } } },
+    settle(h, before, rise) { for (let i = 0; i < N; i++) { const d = h[i] - before[i] - (rise ? rise[i] : 0); if (d > 0) loose[i] += d; else { let c = -d; const a = Math.min(c, loose[i]); loose[i] -= a; c -= a; const b = Math.min(c, lava[i]); lava[i] -= b; gone[i] += c - b; } } },
     kind: i => loose[i] > 1 ? ROCK.loose : lava[i] > 1 ? ROCK.lava : ground.rock(i, gone[i]),
   };
 }
@@ -137,13 +137,20 @@ function landward(g, inland) {
   const { nx, ny } = g, deep = Math.round(45e3 / g.dx), c = (v, n) => Math.min(n - 1 - deep, Math.max(deep, v)), out = F64(g.N);
   for (let i = 0; i < g.N; i++) { const x = i % nx, y = i / nx | 0; if ((x === 0 || y === 0 || x === nx - 1 || y === ny - 1) && inland[i] > 0) out[i] = Math.max(0, inland[i] - inland[c(y, ny) * nx + c(x, nx)]); } return out; // how squarely the edge faces the fall
 }
+// Runoff is rounded to whole mm in the donor table. A zero gives no evidence
+// for a perennial input. Do not invent discharge or reserve an inlet for it.
+export function riverSupply([km2, mm, T, relief]) {
+  if (!(mm > 0)) return null;
+  return { A: km2 * 1e6, Q: mm * 1e3 * km2, P: mudOf(km2, mm, T, relief) };
+}
 function comeIn(r, g, h, inner, like, into) {
   const near = INTO.map(w => [((w[0] - like[0]) / .2) ** 2 + ((w[1] - like[1]) / 5) ** 2 + (Math.log((w[2] + 50) / (like[2] + 50)) / .4) ** 2, w]).sort((a, b) => a[0] - b[0]).slice(0, 50), rivers = r.pick(near)[1][3];
   const side = []; for (let i = 0; i < g.N; i++) if (inner[i]) side.push(i); if (!side.length) return; const reach = 45e3;
   const whole = side.reduce((a, i) => a + inner[i], 0);
-  rivers.forEach(([km2, mm, T, relief]) => { // likelier where the edge faces the fall of the land squarely; there the river has found the lowest ground
+  rivers.forEach(record => { // likelier where the edge faces the fall of the land squarely; there the river has found the lowest ground
+    const supply = riverSupply(record); if (!supply) return;
     let u = r.u() * whole, a = side[0]; for (const j of side) if ((u -= inner[j]) <= 0) { a = j; break; } let i = -1; for (const j of side) if (!into.A[j] && Math.hypot(g.X[j] - g.X[a], g.Y[j] - g.Y[a]) < reach && (i < 0 || h[j] < h[i])) i = j; if (i < 0) return;
-    into.A[i] = km2 * 1e6; into.Q[i] = Math.max(1, mm) * 1e3 * km2; into.P[i] = mudOf(km2, Math.max(1, mm), T, relief); into.list.push(i); });
+    into.A[i] = supply.A; into.Q[i] = supply.Q; into.P[i] = supply.P; into.list.push(i); });
 }
 
 // A river leaving over a land edge still has to reach the sea. Its bed at the edge: raised by u a year, cut by the river's own law with
@@ -151,7 +158,8 @@ function comeIn(r, g, h, inner, like, into) {
 const OUT = num('way from a land edge to the sea', SHEET.w, 'm', 'gap', 'as far again as the sheet is wide');
 function leave(h, u, K, Q, dt) { const f = z => z - h - u * dt + dt * K * Math.pow(Math.pow(Q, THETA) * z / OUT, N_EXP); let a = 0, b = Math.max(1, h + u * dt); if (h + u * dt <= 0) return u * dt; /* sunk under the sea */ for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (f(m) > 0) b = m; else a = m; } return b - h; }
 
-export function growLand(seed, place, setting, { log = () => {}, dx = CELL, steps = 800, every = 4, stop = steps } = {}) {
+const iceYears = (SEA.length - 1) * 1000;
+export function growLand(seed, place, setting, { log = () => {}, dx = CELL, steps = 800, every = 4, stop } = {}) {
   const g = makeGrid(dx), { nx, ny, N } = g, T0 = Date.now(), S = setting(stream(seed, 'setting'), bumps(seed), place), L = layers(g, S), U = F64(N);
   const h = Float64Array.from({ length: N }, (_, i) => S.first(g.X[i], g.Y[i])), gate = new Uint8Array(N);
   for (let i = 0; i < N; i++) { const x = i % nx, y = i / nx | 0; if ((x === 0 || y === 0 || x === nx - 1 || y === ny - 1) && h[i] <= 0) gate[i] = 1; }
@@ -161,6 +169,10 @@ export function growLand(seed, place, setting, { log = () => {}, dx = CELL, step
   const W = F64(N), rise = F64(N), rock = F64(N), run = F64(N).fill(.5), before = F64(N), bent = F64(N), first = Float64Array.from(h), brought = F64(N);
   const rain = makeRain(CN, CDX), year = yearly(place.classes), bend = makeBend(S.Te), dt = S.years / steps, erode = NUM.K * (1 + G), last = F64(CN * CN), move = F64(CN * CN);
 
+  // Hand off on a completed marine update. The last sea-level intervals
+  // occupy part of the fine pass, inside the declared age of the landscape.
+  stop ??= Math.floor(Math.min(steps * (1 - NUM.polish), (S.years - iceYears) / dt) / every) * every;
+  if (!Number.isInteger(stop) || stop <= 0 || stop > steps) throw new RangeError('Invalid coarse history length');
   const back = float(L.ground.rises || [], g, bend); settleFaults(L.ground.rises || [], back, g);
 
   // weather every so often: rain on the land as it now stands, and what is left after evaporation
@@ -188,27 +200,30 @@ export function growLand(seed, place, setting, { log = () => {}, dx = CELL, step
     L.settle(h, before, rise);
     for (let i = 0; i < N; i++) if (lem.wet[i]) brought[i] += lem.sedIn[i];
     if (t % every === every - 1) {
-      before.set(h); rise.fill(0); spread(h, brought, L.loose, lem.wet, 0, dt * every);
+      // Keep the final uplift for sent(). Marine deposition has no uplift of its own.
+      before.set(h); spread(h, brought, L.loose, lem.wet, 0, dt * every);
       for (const i of edge) if (gate[i]) { const x = i % nx, y = i / nx | 0, j = Math.min(ny - 2, Math.max(1, y)) * nx + Math.min(nx - 2, Math.max(1, x)); h[i] = Math.min(.01, h[i] + h[j] - before[j]); } // the sea bed beyond fills as the bed just inside does
-      L.settle(h, before, rise); brought.fill(0);
-      if (S.burst) S.burst(t * dt, dt * every, h, L.lava, g);
+      L.settle(h, before); brought.fill(0);
+      if (S.burst) S.burst((t + 1 - every) * dt, dt * every, h, L.lava, g);
       const load = toCoarse(g, h.map((v, i) => weigh(v) - weigh(first[i]))), sunk = bend(load); // ground under water is partly held up by it
       for (let i = 0; i < CN * CN; i++) { move[i] = -(sunk[i] - last[i]) / every; last[i] = sunk[i]; }
       for (let i = 0; i < N; i++) bent[i] = fromCoarse(move, g.X[i], g.Y[i]);
       broad = wider(g, h);
     }
   }
-  log(`${S.name}: ${steps} steps in ${Date.now() - T0} ms`);
+  log(`${S.name}: ${stop} coarse steps in ${Date.now() - T0} ms`);
   const sent = i => lem.sent(i, rise, dt);
-  return { g, h, L, S, sky, lem, place, seed, erode, broad, back, into, sent };
+  return { g, h, L, S, sky, lem, place, seed, erode, broad, back, into, sent, elapsed: stop * dt };
 }
 
 // The last act at a finer grain: valleys the coarse grid could not hold, then the ice-age sea falls and returns.
 export function finish(w, dx = 604, { log = () => {}, polish = 30 } = {}) {
-  const T0 = Date.now(), { S, place } = w, g = makeGrid(dx, 30e3), { nx, ny, N } = g, begin = S.years * (1 - NUM.polish), L = layers(g, S, false, begin), h = F64(N), run = F64(N), rock = F64(N), rise = F64(N), before = F64(N), look = reader(w.g), gate = new Uint8Array(N);
+  const T0 = Date.now(), { S, place } = w, g = makeGrid(dx, 30e3), { nx, ny, N } = g, begin = w.elapsed, L = layers(g, S, false, begin), h = F64(N), run = F64(N), rock = F64(N), rise = F64(N), before = F64(N), look = reader(w.g), gate = new Uint8Array(N);
+  const fineYears = S.years - begin - iceYears;
+  if (!(fineYears > 0) || !Number.isInteger(polish) || polish <= 0) throw new RangeError('Reserve fine steps before the sea-level record');
   const wetf = F64(w.g.N); for (let i = 0; i < w.g.N; i++) wetf[i] = w.lem.wet[i];
   for (let i = 0; i < N; i++) { const [a, b, c, d, e] = look(g.X[i], g.Y[i], w.h, w.L.gone, w.L.loose, w.L.lava, wetf); h[i] = a; L.gone[i] = b; L.loose[i] = c; L.lava[i] = d; const x = i % nx, y = i / nx | 0; if (x === 0 || y === 0 || x === nx - 1 || y === ny - 1) { if (h[i] <= 0 && e > .5) gate[i] = 1; } }
-  settleFaults(L.ground.rises || [], w.back, g); const open = doors(g, h, gate), now = F64(N); rising(L.ground, begin, now, g, w.broad); for (let i = 0; i < N; i++) if (open[i] || gate[i]) now[i] = 0;
+  settleFaults(L.ground.rises || [], w.back, g); const open = doors(g, h, gate), now = F64(N);
   w.sky(h, g, L.ground, run);
   // every river that crosses into this smaller ground goes on in it, over the lowest edge cell near where it crossed
   const into = noInflow(N), inIt = i => { const x = Math.floor((w.g.X[i] + g.margin) / dx), y = Math.floor((w.g.Y[i] + g.margin) / dx); return x >= 0 && y >= 0 && x < nx && y < ny ? y * nx + x : -1; };
@@ -219,24 +234,26 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30 } = {}) {
   // the crust goes on answering here as it did in growth: the push fades under a heavy belt, and the ground bends under the change in load
   const bend = makeBend(S.Te), sag = () => Float64Array.from(bend(toCoarse(g, h.map(weigh)))), bent = F64(N); let was = sag(), since = 0, clock = begin, broad = w.broad;
   const answer = () => {
-    const is = sag(), move = is.map((v, i) => (was[i] - v) / since); was = is; since = 0; broad = wider(g, h); rising(L.ground, Math.min(S.years, clock), now, g, broad); // the last stretch of history again, on finer ground
-    for (let i = 0; i < N; i++) { bent[i] = fromCoarse(move, g.X[i], g.Y[i]); if (open[i] || gate[i]) now[i] = 0; }
+    const is = sag(), move = is.map((v, i) => (was[i] - v) / since); was = is; since = 0; broad = wider(g, h);
+    for (let i = 0; i < N; i++) { bent[i] = fromCoarse(move, g.X[i], g.Y[i]); }
   };
   let mud; const act = (years, steps, sea) => {
     const dt = years / steps;
     for (let t = 0; t < steps; t++) {
-      for (let i = 0; i < N; i++) { rock[i] = w.erode * L.kind(i).weak; rise[i] = (now[i] + bent[i]) * dt; before[i] = h[i]; }
+      rising(L.ground, clock + dt / 2, now, g, broad);
+      for (let i = 0; i < N; i++) { if (open[i] || gate[i]) now[i] = 0; rock[i] = w.erode * L.kind(i).weak; rise[i] = (now[i] + bent[i]) * dt; before[i] = h[i]; }
       lem.step(h, dt, { rise, rock, runoff: run, sea, open }); L.settle(h, before, rise);
       for (let i = 0; i < N; i++) brought[i] = lem.wet[i] ? lem.sedIn[i] : 0;
-      before.set(h); rise.fill(0); spread(h, brought, L.loose, lem.wet, sea, dt, mud); L.settle(h, before, rise);
+      before.set(h); spread(h, brought, L.loose, lem.wet, sea, dt, mud); L.settle(h, before);
+      if (S.burst) S.burst(clock, dt, h, L.lava, g);
       clock += dt; if ((since += dt) >= S.years / 200 * .99) answer(); // as often as in growth
     }
   };
-  const gone = L.gone.slice(); act(S.years * NUM.polish, polish, 0); const worn = L.gone.map((v, i) => (v - gone[i]) / (S.years * NUM.polish)); mud = lem.wet.slice(); // the sea draws back, but its bed is still soft mud and goes on creeping
+  const gone = L.gone.slice(); act(fineYears, polish, 0); const worn = L.gone.map((v, i) => (v - gone[i]) / fineYears); mud = lem.wet.slice(); // the sea draws back, but its bed is still soft mud and goes on creeping
   for (let k = SEA.length - 1; k; k--) act(1000, 1, SEA[k - 1]);
   w.sky(h, g, L.ground, run); lem.route(h, 0, run, open);
   log(`finished at ${dx} m in ${Date.now() - T0} ms`);
-  return { g, h, run, L, lem, S, place, open, gate, broad, worn, into };
+  return { g, h, run, L, lem, S, place, open, gate, broad, worn, into, elapsed: clock };
 }
 // A finished land takes a minute to grow and a moment to read back: these few layers are all of it.
 export const KEPT = ['h', 'run', 'open', 'gate', 'worn', 'gone', 'loose', 'lava'];

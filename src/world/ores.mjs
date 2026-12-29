@@ -26,6 +26,9 @@ export const count = (km2, size, r) => Math.pow(10, -.679 + .563 * Math.log10(km
 export const rank = T => { const ro = Math.exp(.0124 * T - 1.68); return ro < .4 ? 1 : ro < .6 ? 2 : ro < 2 ? 3 : 4; }; // brown, dull, bituminous, anthracite. Reflectance of the ranks: general knowledge
 const poisson = (r, m) => { if (m > 60) return Math.max(0, Math.round(m + Math.sqrt(m) * r.normal())); let k = 0, p = Math.exp(-m), s = p, u = r.u(); while (u > s && k < 400) { p *= m / ++k; s += p; } return k; };
 
+// d is signed penetration into the granite at the base of the cover.
+// A roof still below that contact adds to the drilling depth.
+export const graniteDepth = (cover, d) => cover + Math.max(0, -d);
 export function ores(f, W, soil, seed) {
   const { g, L, lem } = f, { N, nx, dx } = g, B = L.ground.book(), land = i => !lem.wet[i] && !(W.lake[i] > 0), // nobody of the age could look under a lake
     n = bumps(seed ^ 0x5eed), R = name => stream(seed, 'ore ' + name), km2 = dx * dx / 1e6, F = () => new Float32Array(N);
@@ -51,7 +54,7 @@ export function ores(f, W, soil, seed) {
     if (loose > 5) for (let b = 0, z = 0; b < young.length && z < loose; z = young[b++][0]) see(2, b, loose - Math.min(loose, young[b][0]), Math.min(loose, young[b][0]) - z, loose - z); // laid from the bottom up
   }
   // --- where each ore could be: right rock within 1,000 m of the surface, the depth to which the counted tracts were searched
-  const granite = i => { const d = Math.max(L.gone[i], B.lid[i]) - B.top[i]; return d > -1000 ? d : null; }; // metres into the granite, or under its roof when below 0
+  const granite = i => { const d = Math.max(L.gone[i], B.lid[i]) - B.top[i]; return graniteDepth(over[i], d) < 1000 ? d : null; }; // metres into the granite, or under its roof when below 0
   const step = Math.max(1, Math.round(NUMS.near / dx)), byGranite = new Uint8Array(N); for (let i = 0; i < N; i++) { if (granite(i) === null) continue; const x = i % nx, y = i / nx | 0; for (let b = -step; b <= step; b++) for (let a = -step; a <= step; a++) if (a * a + b * b <= step * step) { const p = x + a, q = y + b; if (p >= 0 && q >= 0 && p < nx && q < N / nx) byGranite[q * nx + p] = 1; } }
   const s1 = []; { const r = R('ultra'); for (let k = 0; k < 8000; k++) s1.push(n(r.between(0, 4e8), r.between(0, 4e8), 12e3)); s1.sort((a, b) => a - b); } const uc = s1[Math.floor(8000 * (1 - NUMS.ultra))];
   const is = (i, ...k) => k.includes(floorKey[i]), old = i => is(i, 'greenstone'), ultra = i => old(i) && n(g.X[i] + 3e8, g.Y[i], 12e3) > uc, open = i => over[i] < 1 && soil.steep[i] < 5, hotwet = i => W.temp[i] > 20 && soil.leach[i] > 300; // laterite: general knowledge, warm and well washed
@@ -66,7 +69,7 @@ export function ores(f, W, soil, seed) {
   const place = (type, mask, cells, m, r) => {
     const [size, sd, grade, metal] = ORES[type], here = []; for (let k = 0; k < m; k++) {
       let c = -1; for (let t = 0; here.length && t < 60; t++) { const p = here[here.length * r.u() | 0], d = jump(r), a = 2 * Math.PI * r.u(), x = Math.floor((g.X[p] + d * Math.cos(a) + g.margin) / dx), y = Math.floor((g.Y[p] + d * Math.sin(a) + g.margin) / dx), j = y * nx + x; if (x >= 0 && x < nx && j >= 0 && j < N && mask[j]) { c = j; break; } }
-      if (c < 0) c = cells[cells.length * r.u() | 0]; here.push(c); const cover = type === 'placer' || /Soil|auxite/.test(type) ? 0 : over[c];
+      if (c < 0) c = cells[cells.length * r.u() | 0]; here.push(c); const cover = type === 'placer' || /Soil|auxite/.test(type) ? 0 : (type === 'tin' || type === 'tungsten') ? graniteDepth(over[c], granite(c)) : over[c];
       if (inside(c)) list.push({ type, metal, x: Math.round(g.X[c]), y: Math.round(g.Y[c]), mt: size * Math.pow(10, sd * r.normal()), grade, deep: Math.round(cover), hidden: cover > 10 });
     } spots[type] = here;
   };

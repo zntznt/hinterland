@@ -1,0 +1,32 @@
+// Full-resolution regression. Exercise the same coarse-to-fine handoff as grow.mjs.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { growLand, finish, keep, revive, SHEET } from '../../src/world/land.mjs';
+import { past } from '../../src/world/settings.mjs';
+import { water } from '../../src/world/water.mjs';
+import { soils } from '../../src/world/soil.mjs';
+import { ores } from '../../src/world/ores.mjs';
+
+const seed = 311, place = JSON.parse(fs.readFileSync(new URL('../../src/world/places.json', import.meta.url))).find(p => p.key === 'nz');
+const w = growLand(seed, place, past, { log: console.log });
+const f = finish(w, 604, { log: console.log });
+assert.ok(Math.abs(w.elapsed / w.S.years - .95) < 1e-10);
+assert.ok(Math.abs(f.elapsed - w.S.years) < .001);
+assert.equal(f.lem.count, f.g.N);
+for (const a of [f.h, f.worn, f.L.gone, f.L.loose, f.into.P]) assert.ok(a.every(Number.isFinite));
+assert.ok(f.into.P.every(x => x >= 0));
+const copy = revive(seed, place, past, 604, structuredClone(keep(f)));
+const W = water(f), replay = water(copy);
+assert.deepEqual(replay.flow, W.flow);
+const deposits = ores(f, W, soils(f, W), seed).list;
+for (const d of deposits) if (d.type === 'tin' || d.type === 'tungsten') assert.ok(d.deep <= 1000);
+const { g, L, lem } = f;
+let land = 0, thick = 0, climbing = 0;
+for (let i = 0; i < g.N; i++) {
+  if (g.X[i] < 0 || g.Y[i] < 0 || g.X[i] >= SHEET.w || g.Y[i] >= SHEET.h || lem.wet[i]) continue;
+  land++;
+  if (L.loose[i] > 1000) thick++;
+  if (!W.lake[i] && W.flow[i] >= .5 && f.h[lem.down[i]] - f.h[i] > 30) climbing++;
+}
+console.log({seed, years: f.elapsed, land, thick, climbing, deposits: deposits.length,
+  inflow: f.into.P.reduce((s,x)=>s+x,0), largest: f.into.P.reduce((a,b)=>Math.max(a,b),0)});

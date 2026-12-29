@@ -1,4 +1,6 @@
-// A large river enters shallow sea. The same years in a few long steps or many short ones should build much the same delta. node delta.mjs
+// Compare retained sediment and report the shape separately. The largest
+// load is the observed boundary flux in the pre-fix 311/nz world.
+import { pathToFileURL } from 'node:url';
 import { makeSea } from '../../src/world/land.mjs';
 import { scatter } from '../../src/world/lem.mjs';
 const nx = 300, ny = 200, dx = 1500, N = nx * ny, F = () => new Float64Array(N), far = scatter(nx, ny, dx).far, YEARS = 3.6e6, e = 100 * nx + nx - 1;
@@ -9,6 +11,13 @@ export function delta(rate, steps, rounds = 2, most = 1) {
   for (let i = 0; i < N; i++) { kept += (h[i] - first[i]) * dx * dx; if (h[i] > -20) full++; } while (run < nx - 1 && h[e - run] > -20) run++;
   return { kept: kept / (rate * YEARS), full, run: run * dx / 1e3, ms: Date.now() - t0 };
 }
-if (import.meta.url.endsWith(process.argv[1].split('/').pop())) for (const rate of [1e6, 5e6]) {
-  const a = delta(rate, 6, 2, 16), b = delta(rate, 192); console.log(rate / 1e6, 'Mm3/yr: kept', a.kept.toFixed(2), 'as the model steps,', b.kept.toFixed(2), 'in short steps; reach', a.run, b.run, 'km'); if (!(Math.abs(a.kept - b.kept) < .1)) throw new Error('the length of step changes the delta');
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  for (const rate of [1e6, 5e6, 147055325]) {
+    const a = delta(rate, 6, 2, 16), b = delta(rate, 192);
+    const extent = v => v.run === (nx - 1) * dx / 1000 ? 'reaches boundary' : v.run + ' km';
+    console.log(rate, 'm3/yr, coarse vs fine: retained', a.kept, b.kept,
+      'cells above -20 m', a.full, b.full, 'reach', extent(a), extent(b));
+    if (!(Math.abs(a.kept - b.kept) < .1)) throw new Error('the length of step changes retention');
+    if (a.full !== b.full || a.run !== b.run) console.warn('Retention alone cannot establish shape convergence.');
+  }
 }

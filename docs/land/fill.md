@@ -88,3 +88,5 @@ The command regenerates that checkpoint from seed. End-cap totals at
 The standalone tests also passed on Windows 11 x64, Fleet job
 `fleet-e46fbfc601784cfe`, isolated revision `0444bf76db1a`,
 snapshot SHA256 `e3b3591b01609624547a5a7e06605624de0d739768d93a2b9370d6fff2d6ce0b`.
+
+The [sediment supply study](supply.md) separates repeat crossings from river incision and slides.

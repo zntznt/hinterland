@@ -13,7 +13,7 @@ import { ores } from '../../src/world/ores.mjs';
 const [, , seed, set, key, out] = process.argv, places = JSON.parse(fs.readFileSync(new URL('../../src/world/places.json', import.meta.url)));
 const place = places.find(p => p.key === key), log = m => console.log(' ', m);
 // Grown once, then read back until the code that shapes the ground changes.
-const DX = +(process.env.DX || 604), code = createHash('sha1'); for (const n of ['land.mjs', 'lem.mjs', 'settings.mjs', 'numbers.mjs', 'beds.mjs', 'climate.mjs', 'fft.mjs', 'rng.mjs', 'places.json']) code.update(fs.readFileSync(new URL('../../src/world/' + n, import.meta.url)));
+const DX = +(process.env.DX || 604), code = createHash('sha1'); for (const n of ['land.mjs', 'lem.mjs', 'settings.mjs', 'numbers.mjs', 'beds.mjs', 'climate.mjs', 'fft.mjs', 'rng.mjs', 'places.json', 'rivers-in.mjs']) code.update(fs.readFileSync(new URL('../../src/world/' + n, import.meta.url)));
 const store = new URL('../../../grown/', import.meta.url), file = new URL(`${set}-${key}-${seed}-${DX}-${code.digest('hex').slice(0, 12)}`, store); let f;
 if (fs.existsSync(file)) { f = revive(+seed, place, settings[set], DX, v8.deserialize(fs.readFileSync(file))); log('read back'); }
 else { f = finish(growLand(+seed, place, settings[set], { log }), DX, { log }); fs.mkdirSync(store, { recursive: true }); fs.writeFileSync(file, v8.serialize(keep(f))); }

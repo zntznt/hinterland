@@ -37,6 +37,9 @@ export const NUM = {
   bareSoil: num('water a crop season loses from bare soil', 110, 'mm', 'measured', '25: R11, French and Schultz 1984; later work 60'),
   akron: num('thirst of the air where crop water use was measured', 5.6, 'mm/day', 'derived', '25: Akron, Colorado, May to July'),
   reeds: num('deepest water that reeds root in', 2, 'm', 'gap', 'general knowledge: the usual line between marsh and open water'),
+  load: num('mud a river carries, scale', .0006 * 1.3, 'Mt/yr', 'measured', 'Syvitski and Milliman 2007, eq. 7, 488 rivers, r2 .95: load = scale x water^.31 (km3/yr) x land^.5 (km2) x relief (km) x warmth (C, at least 2); 1.3 is their mean for soft and hard rock, no dams, no ice, untouched soil. Gravel rolled along the bed is left out'),
+  helping: num('mud taken into the sea at one go', 2e11, 'm3', 'technical', 'tools/world/delta.mjs: shorter helpings change a delta by a tenth or less'),
+  taken: num('smallest river followed across the edge of the fine ground', 5e7, 'm2', 'technical', 'about 20 coarse cells'),
   polish: num('share of the history run again at the fine grain', 0.05, '', 'technical', 'long enough for small valleys to form'),
 };
 const weak = (name, v, src) => ({ name, weak: num('weakness: ' + name, v, 'index', 'derived', src) });

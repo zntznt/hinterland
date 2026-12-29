@@ -6,6 +6,7 @@ import { makeFft, waves } from './fft.mjs';
 import { makeRain, yearly, thirst, seaLevelTemp, lapse, runoff } from './climate.mjs';
 import { stream, bumps } from './rng.mjs';
 import { NUM, ROCK, SEA, num } from './numbers.mjs';
+import INTO from './rivers-in.mjs';
 
 export const SHEET = { w: 483.2e3, h: 302e3 };      // the size of the map, fixed by the owner
 const MARGIN = 78e3, CELL = 1500;                   // technical: ground grown beyond the sheet; size of a cell
@@ -61,25 +62,35 @@ function makeBend(Te) {
 // waves carry settles over a long distance, not at all on steep ground. Same form as the river law.
 //   dh/dt = -K e^(-depth/z) S + (carried/width) (1 - (S/Sc)^2) / L
 // Mud cannot settle above the water: what finds no room goes on. What reaches the edge is lost to the deep ocean.
-export function makeSea(g, gate) {
-  const { nx, ny, N, dx, far } = g, s = dx * dx, bed = makeLem({ nx, ny, dx, far }), Qs = F64(N), DX = [1, -1, 0, 0, 1, 1, -1, -1], DY = [0, 0, 1, -1, 1, -1, 1, -1], w = F64(8);
-  const even = makeEven(nx, ny);
-  return (h, add, loose, wet, sea, years, mud = wet) => { // add: cubic metres arriving at each cell
-    bed.route(h, -1e9, null, gate); const { order, down, len, fill, count } = bed;
-    for (let q = 0; q < count; q++) { // low to high: waves, solved with the ground below already moved
-      const i = order[q], b = down[i]; Qs[i] = add[i]; if (!wet[i] || b === i) continue;
-      const c = years * NUM.wave * Math.exp((h[i] - sea) / NUM.waveDepth) / len[i], cut = Math.min(loose[i], Math.max(0, h[i] - h[b]) * c / (1 + c)); // only loose ground: cliffs are not cut yet
-      h[i] -= cut; Qs[i] += cut * s;
-    }
-    for (let q = count - 1; q >= 0; q--) { // high to low: settle, and hand the rest to every lower neighbour by its slope
-      const i = order[q]; if (!wet[i] || down[i] === i || !Qs[i]) continue;
-      const x = i % nx, y = i / nx | 0; let top = h[i]; for (let k = 0; k < 8; k++) { const a = x + DX[k], b = y + DY[k]; if (a >= 0 && b >= 0 && a < nx && b < ny) top = Math.max(top, h[b * nx + a]); }
-      const S = Math.max(0, (fill[i] - fill[down[i]]) / len[i]), drop = Math.min((top - h[i]) * s, /* mud never piles higher than where it slid from */ Qs[i] * Math.min(1, dx / NUM.carry) * Math.max(0, 1 - (S / NUM.bypass) ** 2), Math.max(0, sea + .01 - h[i]) * s);
-      h[i] += drop / s; let left = Qs[i] - drop, W = 0;
-      for (let k = 0; k < 8; k++) { w[k] = 0; const a = x + DX[k], b = y + DY[k]; if (a < 0 || b < 0 || a >= nx || b >= ny) continue; const j = b * nx + a; if (wet[j] && fill[j] < fill[i]) W += w[k] = (fill[i] - fill[j]) / far[i * 8 + k]; }
-      if (W) for (let k = 0; k < 8; k++) if (w[k]) Qs[i + DY[k] * nx + DX[k]] += left * w[k] / W;
+export function makeSea(g, gate, into) { // into: a river from beyond may come in under water; its mud can then build up to sea level
+  const { nx, ny, N, dx, far } = g, s = dx * dx, bed = makeLem({ nx, ny, dx, far }), Qs = F64(N), was = F64(N), dep = F64(N), lying = F64(N), DX = [1, -1, 0, 0, 1, 1, -1, -1], DY = [0, 0, 1, -1, 1, -1, 1, -1], w = F64(8);
+  const even = makeEven(nx, ny), share = Math.min(1, dx / NUM.carry);
+  const once = (h, add, loose, wet, sea, years, mud, rounds) => {
+    bed.route(h, -1e9, null, gate); const { order, down, len, fill, count } = bed; was.set(h); dep.fill(0);
+    // Waves and settling answer each other within a step, so both are solved for the bed as it will be, round by round (as Yuan and
+    // others 2019 do for rivers). Every round hands on exactly what it does not lay down, so no mud is made or lost.
+    for (let r = 0; r < rounds; r++) {
+      for (let q = 0; q < count; q++) { // low to high: waves, solved with the ground below already moved
+        const i = order[q], b = down[i]; if (!wet[i] || b === i) continue; const z = was[i] + dep[i]; if (h[b] >= z) { h[i] = z; continue; }
+        const c = years * NUM.wave * Math.exp(Math.min(0, h[i] - sea) / NUM.waveDepth) / len[i]; h[i] = Math.max(was[i] - loose[i], (z + c * h[b]) / (1 + c)); // only loose ground: cliffs are not cut yet
+      }
+      Qs.set(add);
+      for (let q = count - 1; q >= 0; q--) { // high to low: settle, and hand the rest to every lower neighbour by its slope
+        const i = order[q]; if (!wet[i] || down[i] === i) continue; const cut = Math.max(0, was[i] + dep[i] - h[i]), all = Qs[i] + cut * s; if (!all) { dep[i] = 0; h[i] = was[i]; continue; }
+        const x = i % nx, y = i / nx | 0; let top = into && into.A[i] ? sea : was[i]; for (let k = 0; k < 8; k++) { const a = x + DX[k], b = y + DY[k]; if (a >= 0 && b >= 0 && a < nx && b < ny) top = Math.max(top, h[b * nx + a]); }
+        const S = Math.max(0, (fill[i] - fill[down[i]]) / len[i]), more = Math.min(all / s * share * Math.max(0, 1 - (S / NUM.bypass) ** 2), Math.max(0, Math.min(top /* mud never piles higher than where it slid from */, sea + .01) - was[i] + cut));
+        dep[i] = r ? (dep[i] + more) / 2 : more; dep[i] = Math.min(dep[i], all / s); h[i] = was[i] + dep[i] - cut; const left = Math.max(0, all - dep[i] * s); let W = 0;
+        for (let k = 0; k < 8; k++) { w[k] = 0; const a = x + DX[k], b = y + DY[k]; if (a < 0 || b < 0 || a >= nx || b >= ny) continue; const j = b * nx + a; if (wet[j] && fill[j] < fill[i]) W += w[k] = (fill[i] - fill[j]) / far[i * 8 + k]; }
+        if (W) for (let k = 0; k < 8; k++) if (w[k]) Qs[i + DY[k] * nx + DX[k]] += left * w[k] / W;
+      }
     }
     const k = NUM.creep * years / s; even(h, (i, j) => mud[i] && mud[j] && loose[h[i] > h[j] ? i : j] > 1 ? k : 0); // mud creeps down the bed until it lies smooth
+  };
+  // add: cubic metres arriving at each cell. The more mud, the shorter the steps, for a mouth moves on as its mud fills the sea.
+  return (h, add, loose, wet, sea, years, mud = wet, rounds = 2, most = 16) => {
+    let all = 0; if (into) for (let i = 0; i < N; i++) if (wet[i]) all += add[i]; const n = Math.min(most, Math.max(1, Math.ceil(all / NUM.helping))), begin = h.slice();
+    if (n > 1) for (let i = 0; i < N; i++) add[i] /= n;
+    for (let k = 0; k < n; k++) { if (k) for (let i = 0; i < N; i++) { lying[i] = Math.max(0, loose[i] + h[i] - begin[i]); } once(h, add, k ? lying : loose, wet, sea, years / n, mud, rounds); }
   };
 }
 
@@ -116,17 +127,37 @@ function doors(g, h, gate) {
   return open;
 }
 
+// Rivers from beyond the edge. Real areas of this size with like warmth, rain and share of land are looked up, and one of them lends the
+// rivers that enter it (INTO: land share, C, mm, and per river km2, mm of runoff, C, m of relief). They come in over the
+// edges that face away from the sea. Held steady through time: a gap.
+export const mudOf = (km2, mm, T, relief) => NUM.load * Math.pow(km2 * mm / 1e6, .31) * Math.sqrt(km2) * relief / 1e3 * Math.max(2, T) * 1e9 / NUM.crust; // m3 of rock a year
+const noInflow = N => ({ Q: F64(N), A: F64(N), P: F64(N), list: [] });
+// Edges with the country's inside beyond them: the ground there falls towards us, so water comes in over them and none leaves.
+function landward(g, inland) {
+  const { nx, ny } = g, deep = Math.round(45e3 / g.dx), c = (v, n) => Math.min(n - 1 - deep, Math.max(deep, v)), out = F64(g.N);
+  for (let i = 0; i < g.N; i++) { const x = i % nx, y = i / nx | 0; if ((x === 0 || y === 0 || x === nx - 1 || y === ny - 1) && inland[i] > 0) out[i] = Math.max(0, inland[i] - inland[c(y, ny) * nx + c(x, nx)]); } return out; // how squarely the edge faces the fall
+}
+function comeIn(r, g, h, inner, like, into) {
+  const near = INTO.map(w => [((w[0] - like[0]) / .2) ** 2 + ((w[1] - like[1]) / 5) ** 2 + (Math.log((w[2] + 50) / (like[2] + 50)) / .4) ** 2, w]).sort((a, b) => a[0] - b[0]).slice(0, 50), rivers = r.pick(near)[1][3];
+  const side = []; for (let i = 0; i < g.N; i++) if (inner[i]) side.push(i); if (!side.length) return; const reach = 45e3;
+  const whole = side.reduce((a, i) => a + inner[i], 0);
+  rivers.forEach(([km2, mm, T, relief]) => { // likelier where the edge faces the fall of the land squarely; there the river has found the lowest ground
+    let u = r.u() * whole, a = side[0]; for (const j of side) if ((u -= inner[j]) <= 0) { a = j; break; } let i = -1; for (const j of side) if (!into.A[j] && Math.hypot(g.X[j] - g.X[a], g.Y[j] - g.Y[a]) < reach && (i < 0 || h[j] < h[i])) i = j; if (i < 0) return;
+    into.A[i] = km2 * 1e6; into.Q[i] = Math.max(1, mm) * 1e3 * km2; into.P[i] = mudOf(km2, Math.max(1, mm), T, relief); into.list.push(i); });
+}
+
 // A river leaving over a land edge still has to reach the sea. Its bed at the edge: raised by u a year, cut by the river's own law with
 // the fall spread evenly over the way that is left. Solved for the new height, so it stands at any length of step.
 const OUT = num('way from a land edge to the sea', SHEET.w, 'm', 'gap', 'as far again as the sheet is wide');
-function leave(h, u, K, Q, dt) { const f = z => z - h - u * dt + dt * K * Math.pow(Math.pow(Q, THETA) * z / OUT, N_EXP); let a = 0, b = Math.max(1, h + u * dt); if (f(0) >= 0) return -h; for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (f(m) > 0) b = m; else a = m; } return b - h; }
+function leave(h, u, K, Q, dt) { const f = z => z - h - u * dt + dt * K * Math.pow(Math.pow(Q, THETA) * z / OUT, N_EXP); let a = 0, b = Math.max(1, h + u * dt); if (h + u * dt <= 0) return u * dt; /* sunk under the sea */ for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (f(m) > 0) b = m; else a = m; } return b - h; }
 
 export function growLand(seed, place, setting, { log = () => {}, dx = CELL, steps = 800, every = 4, stop = steps } = {}) {
   const g = makeGrid(dx), { nx, ny, N } = g, T0 = Date.now(), S = setting(stream(seed, 'setting'), bumps(seed), place), L = layers(g, S), U = F64(N);
   const h = Float64Array.from({ length: N }, (_, i) => S.first(g.X[i], g.Y[i])), gate = new Uint8Array(N);
   for (let i = 0; i < N; i++) { const x = i % nx, y = i / nx | 0; if ((x === 0 || y === 0 || x === nx - 1 || y === ny - 1) && h[i] <= 0) gate[i] = 1; }
-  const open = doors(g, h, gate);
-  const lem = makeLem({ nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth }), spread = makeSea(g, gate);
+  const inner = landward(g, L.ground.inland), open = doors(g, h, gate), into = noInflow(N), edge = []; for (let i = 0; i < N; i++) if (inner[i]) open[i] = 0;
+  for (let i = 0; i < N; i++) { const x = i % nx, y = i / nx | 0; if (x === 0 || y === 0 || x === nx - 1 || y === ny - 1) edge.push(i); }
+  const lem = makeLem({ nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into }), spread = makeSea(g, gate, into);
   const W = F64(N), rise = F64(N), rock = F64(N), run = F64(N).fill(.5), before = F64(N), bent = F64(N), first = Float64Array.from(h), brought = F64(N);
   const rain = makeRain(CN, CDX), year = yearly(place.classes), bend = makeBend(S.Te), dt = S.years / steps, erode = NUM.K * (1 + G), last = F64(CN * CN), move = F64(CN * CN);
 
@@ -141,19 +172,25 @@ export function growLand(seed, place, setting, { log = () => {}, dx = CELL, step
       out[i] = Math.max(.001, runoff(p, E) / 1000);
     }
   }
+  { sky(h, g, L.ground, run); const P = rain(toCoarse(g, h), year, 1)[0]; let n = 0, T = 0, p = 0; for (let i = 0; i < N; i++) if (h[i] > 0) { n++; p += fromCoarse(P, g.X[i], g.Y[i]); for (let m = 0; m < 12; m++) T += (seaLevelTemp(place, L.ground.inland[i] / 1e3, m) - lapse(place, m) * h[i] / 1e3) / 12; }
+    if (!S.alone) comeIn(stream(seed, 'rivers from beyond'), g, h, inner, [n / N, T / n, p / n], into); }
   let broad = null;
   for (let t = 0; t < stop; t++) {
     const keep = t % every > 0;
+    // An edge that sinks under the sea lets it in, as the country beyond has sunk too; one that rises out of it is land again.
+    if (!keep) { let turned = false; for (const i of edge) { const under = h[i] <= 0 && !inner[i] ? 1 : 0; if (under !== gate[i]) { gate[i] = under; turned = true; } } if (turned) { open.set(doors(g, h, gate)); for (const i of edge) if (inner[i]) open[i] = 0; } }
     if (t % (steps / 8) === 0) sky(h, g, L.ground, run);
     if (!keep) for (let i = 0; i < N; i++) rock[i] = erode * L.kind(i).weak;
     rising(L.ground, (t + .5) * dt, U, g, broad); rising(L.ground, (t + .5) * dt, W, g, null, true);
-    for (let i = 0; i < N; i++) if (gate[i]) U[i] = 0; else if (open[i]) U[i] = leave(h[i], W[i], rock[i] / (1 + G), lem.Q[i], dt) / dt; // the way out rises with the country around it and is cut down by its river
+    for (let i = 0; i < N; i++) if (gate[i]) U[i] = W[i]; else if (open[i]) U[i] = leave(h[i], W[i], rock[i] / (1 + G), lem.Q[i], dt) / dt; // the way out rises with the country around it and is cut down by its river
     for (let i = 0; i < N; i++) { rise[i] = U[i] * dt + bent[i]; before[i] = h[i]; }
     lem.step(h, dt, { rise, rock, runoff: run, keep, open });
     L.settle(h, before, rise);
     for (let i = 0; i < N; i++) if (lem.wet[i]) brought[i] += lem.sedIn[i];
     if (t % every === every - 1) {
-      before.set(h); rise.fill(0); spread(h, brought, L.loose, lem.wet, 0, dt * every); L.settle(h, before, rise); brought.fill(0);
+      before.set(h); rise.fill(0); spread(h, brought, L.loose, lem.wet, 0, dt * every);
+      for (const i of edge) if (gate[i]) { const x = i % nx, y = i / nx | 0, j = Math.min(ny - 2, Math.max(1, y)) * nx + Math.min(nx - 2, Math.max(1, x)); h[i] = Math.min(.01, h[i] + h[j] - before[j]); } // the sea bed beyond fills as the bed just inside does
+      L.settle(h, before, rise); brought.fill(0);
       if (S.burst) S.burst(t * dt, dt * every, h, L.lava, g);
       const load = toCoarse(g, h.map((v, i) => weigh(v) - weigh(first[i]))), sunk = bend(load); // ground under water is partly held up by it
       for (let i = 0; i < CN * CN; i++) { move[i] = -(sunk[i] - last[i]) / every; last[i] = sunk[i]; }
@@ -162,7 +199,8 @@ export function growLand(seed, place, setting, { log = () => {}, dx = CELL, step
     }
   }
   log(`${S.name}: ${steps} steps in ${Date.now() - T0} ms`);
-  return { g, h, L, S, sky, lem, place, seed, erode, broad, back };
+  const sent = i => lem.sent(i, rise, dt);
+  return { g, h, L, S, sky, lem, place, seed, erode, broad, back, into, sent };
 }
 
 // The last act at a finer grain: valleys the coarse grid could not hold, then the ice-age sea falls and returns.
@@ -172,7 +210,12 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30 } = {}) {
   for (let i = 0; i < N; i++) { const [a, b, c, d, e] = look(g.X[i], g.Y[i], w.h, w.L.gone, w.L.loose, w.L.lava, wetf); h[i] = a; L.gone[i] = b; L.loose[i] = c; L.lava[i] = d; const x = i % nx, y = i / nx | 0; if (x === 0 || y === 0 || x === nx - 1 || y === ny - 1) { if (h[i] <= 0 && e > .5) gate[i] = 1; } }
   settleFaults(L.ground.rises || [], w.back, g); const open = doors(g, h, gate), now = F64(N); rising(L.ground, begin, now, g, w.broad); for (let i = 0; i < N; i++) if (open[i] || gate[i]) now[i] = 0;
   w.sky(h, g, L.ground, run);
-  const lem = makeLem({ nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth }), spread = makeSea(g, gate), brought = F64(N);
+  // every river that crosses into this smaller ground goes on in it, over the lowest edge cell near where it crossed
+  const into = noInflow(N), inIt = i => { const x = Math.floor((w.g.X[i] + g.margin) / dx), y = Math.floor((w.g.Y[i] + g.margin) / dx); return x >= 0 && y >= 0 && x < nx && y < ny ? y * nx + x : -1; };
+  for (let i = 0; i < w.g.N; i++) { const at = inIt(w.lem.down[i]); if (inIt(i) >= 0 || at < 0 || w.lem.wet[i] || w.lem.wet[w.lem.down[i]] || w.lem.A[i] < NUM.taken) continue;
+    const x = at % nx, y = at / nx | 0, r = Math.ceil(2 * w.g.dx / dx); let b = -1; for (let q = -r; q <= r; q++) for (let p = -r; p <= r; p++) { const a = x + p, c = y + q, j = c * nx + a; if (a < 0 || c < 0 || a >= nx || c >= ny || (a && c && a < nx - 1 && c < ny - 1) || gate[j]) continue; if (b < 0 || h[j] < h[b]) b = j; }
+    if (b < 0) continue; open[b] = 0; into.A[b] += w.lem.A[i]; into.Q[b] += w.lem.Q[i]; into.P[b] += w.sent(i); into.list.push(b); }
+  const lem = makeLem({ nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into }), spread = makeSea(g, gate, into), brought = F64(N);
   // the crust goes on answering here as it did in growth: the push fades under a heavy belt, and the ground bends under the change in load
   const bend = makeBend(S.Te), sag = () => Float64Array.from(bend(toCoarse(g, h.map(weigh)))), bent = F64(N); let was = sag(), since = 0, clock = begin, broad = w.broad;
   const answer = () => {
@@ -193,14 +236,14 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30 } = {}) {
   for (let k = SEA.length - 1; k; k--) act(1000, 1, SEA[k - 1]);
   w.sky(h, g, L.ground, run); lem.route(h, 0, run, open);
   log(`finished at ${dx} m in ${Date.now() - T0} ms`);
-  return { g, h, run, L, lem, S, place, open, gate, broad, worn };
+  return { g, h, run, L, lem, S, place, open, gate, broad, worn, into };
 }
 // A finished land takes a minute to grow and a moment to read back: these few layers are all of it.
 export const KEPT = ['h', 'run', 'open', 'gate', 'worn', 'gone', 'loose', 'lava'];
-export const keep = f => ({ ...Object.fromEntries(KEPT.map(k => [k, f[k] || f.L[k]])), memory: f.lem.memory });
+export const keep = f => ({ ...Object.fromEntries(KEPT.map(k => [k, f[k] || f.L[k]])), memory: f.lem.memory, into: f.into });
 export function revive(seed, place, setting, dx, kept) {
-  const g = makeGrid(dx, 30e3), S = setting(stream(seed, 'setting'), bumps(seed), place), L = layers(g, S, true), { h, run, open, gate, worn } = kept; for (const k of ['gone', 'loose', 'lava']) L[k].set(kept[k]);
-  const lem = makeLem({ nx: g.nx, ny: g.ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth }); lem.route(h, 0, run, open); lem.memory = kept.memory;
-  return { g, h, run, L, lem, S, place, open, gate, worn };
+  const g = makeGrid(dx, 30e3), S = setting(stream(seed, 'setting'), bumps(seed), place), L = layers(g, S, true), { h, run, open, gate, worn, into } = kept; for (const k of ['gone', 'loose', 'lava']) L[k].set(kept[k]);
+  const lem = makeLem({ nx: g.nx, ny: g.ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into }); lem.route(h, 0, run, open); lem.memory = kept.memory;
+  return { g, h, run, L, lem, S, place, open, gate, worn, into };
 }
 export { climb, THETA };

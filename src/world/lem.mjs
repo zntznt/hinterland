@@ -30,7 +30,8 @@ export function makeEven(nx, ny) {
   } };
 }
 
-export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).far, gate, bed }) {
+export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).far, gate, bed, inflow }) {
+  // inflow: rivers from beyond the grid, per cell: Q water, A land drained, P rock carried, m3 a year.
   // gate: cells at the edge where the ocean may enter. Low ground it cannot reach is a hollow, not sea.
   const N = nx * ny, s = dx * dx, wet = new Uint8Array(N), stack = new Int32Array(N);
   const F64 = () => new Float64Array(N);
@@ -85,6 +86,7 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
       down[i] = b; len[i] = l;
     }
     for (let i = 0; i < N; i++) { A[i] = s; Q[i] = s * (runoff ? runoff[i] : 1); }
+    if (inflow) for (let i = 0; i < N; i++) if (inflow.A[i]) { A[i] += inflow.A[i]; Q[i] += inflow.Q[i]; }
     for (let q = count - 1; q >= 0; q--) { const i = order[q]; if (down[i] !== i) { A[down[i]] += A[i]; Q[down[i]] += Q[i]; } }
   }
 
@@ -111,7 +113,7 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
     // keep: use the last step's rivers, which move far more slowly than heights do
     if (!keep) route(h, sea, runoff, open);
     else for (let q = 0; q < count; q++) { const i = order[q], b = down[i]; fill[i] = b === i ? (wet[i] ? sea : h[i]) : Math.max(h[i], fill[b] + 1e-6); }
-    for (let i = 0; i < N; i++) { P[i] = slid[i] / dt; slid[i] = 0; R[i] = 0; sedIn[i] = 0; }
+    for (let i = 0; i < N; i++) { P[i] = slid[i] / dt + (inflow ? inflow.P[i] : 0); slid[i] = 0; R[i] = 0; sedIn[i] = 0; }
     findLakes(h);
     let out = 0;
     for (let q = count - 1; q >= 0; q--) {
@@ -139,7 +141,9 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
     for (let q = 0; q < count; q++) { const i = order[q], b = down[i]; if (b === i || wet[i] || lake[i]) continue; const most = h[b] + STAND * len[i]; if (h[i] > most) { slid[b] += (h[i] - most) * s; h[i] = most; } }
     return out; // cubic metres that reached the sea or left the edge
   }
-  return { nx, ny, dx, N, step, route, wet, fill, Q, A, down, len, order, sedIn, get count() { return count; },
+  // rock a river takes out of cell i, m3 a year, over the step just done
+  const sent = (i, rise, dt) => lake[i] || wet[i] ? 0 : Math.max(0, P[i] + R[i] * X[i] + s * (rise[i] - X[i]) / dt);
+  return { nx, ny, dx, N, step, route, sent, wet, fill, Q, A, down, len, order, sedIn, get count() { return count; },
     // which rivers are about to leave their beds: without it a land read back would not route its water the same way
     get memory() { return { built, turn, Q: Q.slice(), A: A.slice() }; }, set memory(m) { built.set(m.built); Q.set(m.Q); A.set(m.A); turn = m.turn; } };
 }

@@ -1,0 +1,6 @@
+fleet-cc94c704da4b49ca
+7d9832790f141107acf36c28cae494aaaf8e62dd
+b77aed06e145ce742f639088bc43bd9b844be7a5edea4918388ecfb800f8d031
+Windows-11-10.0.26300-SP0
+node paired.mjs
+exit 0

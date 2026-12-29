@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {routeStorage} from '../../src/world/lake-water.mjs';
+const pool={nx:4,ny:1,dx:1,h:[0,2,3,0],depth:[3,1,0,0],down:[1,2,3,3]};
+const dry=[0,0,0,0],close=(x,y)=>assert.ok(Math.abs(x-y)<1e-10);
+const small=routeStorage(pool,dry,[1,0,0,0]);
+close(small.held[0],1);close(small.held[1],0);
+const mid=routeStorage(pool,small.held,[2,0,0,0]);
+close(mid.held[0],2.5);close(mid.held[1],.5);
+const flood=routeStorage(pool,mid.held,[5,0,0,0]);
+close(flood.retained,4);close(flood.exported,4);
+const evaporated=routeStorage(pool,flood.held,dry,3);
+close(evaporated.lost,4);close(evaporated.retained,0);
+const breach=routeStorage({...pool,depth:dry},flood.held,dry);
+close(breach.exported,4);
+assert.throws(()=>routeStorage({...pool,down:[1,0,3,3]},dry,dry));
+console.log('Filling, horizontal level, spill, loss, drainage and cycle rejection passed.');

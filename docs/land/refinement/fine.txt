@@ -1,0 +1,6 @@
+fleet-743de9a821884937
+ee2432d0f641dc17b5dcf048f6211b9835d1f36d
+9aa168ffb5df8f88cb5dffb8d4b32469ff78365bf12410f39a5ea0de311b7243
+Windows-11-10.0.26300-SP0
+node tools/world/lake-detail.mjs
+exit 0

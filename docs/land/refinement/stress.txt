@@ -1,0 +1,6 @@
+fleet-ff40273d59934bd2
+6336f92ee06459ec8584cb97cb97c8df7952c626
+35e71881b28c26874b90169b9b103bf27a02222e82f316aaf0f965b9c44020e6
+Windows-11-10.0.26300-SP0
+node tools/world/lake-refine.mjs 548 0 fleet-results --stress
+exit 0

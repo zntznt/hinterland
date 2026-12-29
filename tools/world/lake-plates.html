@@ -1,0 +1,750 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hinterlands field atlas: experimental lake plates</title>
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; background: #ddd5c3; color: #24231f; font: 16px/1.45 "Avenir Next", "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+  main { max-width: 1800px; margin: 0 auto; padding: 28px 24px 56px; }
+  figure { margin: 0 0 36px; }
+  canvas { display: block; width: 100%; height: auto; background: #f5f0e4; box-shadow: 0 1px 2px #0003, 0 12px 36px #4a3f2a2e; }
+  .scrub { display: flex; align-items: center; gap: 18px; margin: 0 0 16px; }
+  .scrub label { font: 600 20px "Iowan Old Style", Palatino, Georgia, serif; }
+  .scrub input { flex: 1; min-width: 120px; height: 28px; accent-color: #1f4f6b; }
+  .scrub output { min-width: 17em; font-variant-numeric: tabular-nums; }
+  :focus-visible { outline: 3px solid #1f4f6b; outline-offset: 3px; }
+  @media (max-width: 700px) { .scrub { flex-wrap: wrap; } .scrub input { flex-basis: 100%; order: 3; } }
+</style>
+</head>
+<body>
+<main>
+  <figure>
+    <div class="scrub">
+      <label for="time">Snapshot</label>
+      <input id="time" type="range" min="0" max="0" value="0" step="1" disabled>
+      <output id="when" for="time">Waiting for data</output>
+    </div>
+    <canvas id="history" width="1800" height="1150" role="img" aria-label="Lake history plate, waiting for data"></canvas>
+  </figure>
+  <figure>
+    <canvas id="fine" width="1800" height="1150" role="img" aria-label="Fine control plate, waiting for data"></canvas>
+  </figure>
+</main>
+
+<!-- Offline use: inline both objects in a second script just before the closing body tag and call render(historyData, detailData). -->
+<script>
+(() => {
+'use strict';
+
+/* ---------- constants ---------- */
+const W = 1800, H = 1150, L = 60, R = 1740;
+const MARGIN = 30000, SHEET_W = 483200, SHEET_H = 302000;
+const EPS = 0, SPILL_TOL = .003;       // m; data audit criteria: depth > EPS, spill levels within SPILL_TOL
+const PAPER = '#f5f0e4', INK = '#24231f', SOFT = '#5b564a', RULE = '#b8ad96';
+const BLUE = '#1f4f6b', ROUTE = '#0d2c42', RUST = '#9a4425', FILL = '#d29a4c', GROUND = '#d2c7ae';
+const SERIF = '"Iowan Old Style","Palatino Nova",Palatino,"Book Antiqua",Georgia,serif';
+const SANS = '"Avenir Next","Segoe UI","Helvetica Neue",Arial,sans-serif';
+
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* ---------- numbers ---------- */
+const fmt = (v, d) => {
+  const a = Math.abs(v);
+  d ??= a >= 100 || a === 0 ? 0 : a >= 1 ? 1 : 2;
+  return v.toLocaleString('en-US', { maximumFractionDigits: d }).replace(/^-0$/, '0').replace('-', '\u2212');
+};
+const signed = v => (v > 0 ? '+' : '') + fmt(v);
+const years = (y, ref = y) => {
+  const [k, u] = ref >= 1e6 ? [1e6, 'Myr'] : ref >= 1e4 ? [1e3, 'kyr'] : [1, 'yr'];
+  return `${fmt(y / k, k === 1 ? 0 : 2)} ${u}`;
+};
+const nice = x => {
+  const p = 10 ** Math.floor(Math.log10(x)), f = x / p;
+  return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * p;
+};
+const ticks = (a, b, n) => {
+  const out = [];
+  if (!(b > a)) return [a];
+  const s = nice((b - a) / n);
+  for (let k = Math.ceil(a / s - 1e-9); k * s <= b + s * 1e-6; k++) out.push(k * s);
+  return out;
+};
+const quantile = (values, p) => {
+  const a = Float64Array.from(values.filter(Number.isFinite)).sort();
+  return a.length ? a[Math.round((a.length - 1) * p)] : 0;
+};
+
+/* ---------- colour ---------- */
+const ramp = stops => {
+  const c = stops.map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
+  const lut = Array.from({ length: 256 }, (_, i) => {
+    const p = i / 255 * (c.length - 1), k = Math.min(c.length - 2, p | 0);
+    return c[k].map((v, j) => v + (c[k + 1][j] - v) * (p - k));
+  });
+  return t => lut[clamp(Math.round(t * 255), 0, 255) || 0];
+};
+const LAND = ramp(['#9da98a', '#bfbf98', '#d8cba0', '#cdb084', '#b2937a', '#b8aba0', '#eee9e0']);
+const STONE = ramp(['#cfcabd', '#dcd7cb', '#e9e5db']);
+const WATER = ramp(['#bfd6d8', '#83afbb', '#467f98', '#235672', '#12344e']);
+const DEPOSIT = ramp(['#f6e3a8', '#e6b45c', '#cc7a36', '#9a4425', '#5f2220', '#331215']);
+const OCEAN = [174, 190, 193], PALE_LAKE = [203, 217, 217];
+
+// log-like: linear near zero, logarithmic above `a` metres
+const logScale = max => {
+  const a = Math.min(1, max / 100) || 1, k = Math.log1p(max / a) || 1;
+  return { max, a, at: v => Math.log1p(Math.max(0, v) / a) / k };
+};
+const logTicks = (s, width) => {
+  const out = [{ p: 0, s: '0' }];
+  for (const v of [.01, .03, .1, .3, 1, 3, 10, 30, 100, 300, 1000, 3000]) {
+    const p = s.at(v);
+    if ((p - out.at(-1).p) * width >= 42 && (1 - p) * width >= 46) out.push({ p, s: fmt(v) });
+  }
+  return [...out, { p: 1, s: fmt(s.max) }];
+};
+
+/* ---------- type and small marks ---------- */
+function text(ctx, s, x, y, o = {}) {
+  const { size = 15, font = SANS, weight = 400, italic = false, color = INK, align = 'left', halo = 0, track = 0, rotate = 0 } = o;
+  ctx.save();
+  ctx.translate(x, y);
+  if (rotate) ctx.rotate(rotate);
+  ctx.font = `${italic ? 'italic ' : ''}${weight} ${size}px ${font}`;
+  ctx.letterSpacing = track + 'px';
+  ctx.textAlign = align;
+  ctx.textBaseline = 'alphabetic';
+  if (halo) {
+    ctx.strokeStyle = 'rgba(245,240,228,.92)';
+    ctx.lineWidth = halo;
+    ctx.lineJoin = 'round';
+    ctx.strokeText(s, 0, 0);
+  }
+  ctx.fillStyle = color;
+  ctx.fillText(s, 0, 0);
+  const w = ctx.measureText(s).width;
+  ctx.restore();
+  return w;
+}
+function paragraph(ctx, s, x, y, width, lh, o) {
+  ctx.save();
+  ctx.font = `400 ${o.size}px ${SANS}`;
+  const lines = [''];
+  for (const word of s.split(' ')) {
+    const next = (lines.at(-1) + ' ' + word).trim();
+    if (ctx.measureText(next).width > width) lines.push(word); else lines[lines.length - 1] = next;
+  }
+  ctx.restore();
+  lines.forEach((line, i) => text(ctx, line, x, y + i * lh, o));
+}
+function line(ctx, pts, color, width = 1, dash = []) {
+  ctx.save();
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineJoin = ctx.lineCap = 'round';
+  if (dash.length) ctx.lineCap = 'butt';
+  ctx.setLineDash(dash);
+  ctx.beginPath();
+  pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+  ctx.stroke();
+  ctx.restore();
+}
+function siteMark(ctx, x, y) {
+  for (const [r, w, c] of [[8, 6, PAPER], [8, 2.5, RUST]]) {
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.strokeStyle = c; ctx.lineWidth = w; ctx.stroke();
+  }
+  ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 7); ctx.fillStyle = RUST; ctx.fill();
+}
+function outletMark(ctx, x, y) {
+  ctx.beginPath(); ctx.moveTo(x - 9, y - 8); ctx.lineTo(x + 9, y - 8); ctx.lineTo(x, y + 8); ctx.closePath();
+  ctx.lineJoin = 'round'; ctx.strokeStyle = PAPER; ctx.lineWidth = 5; ctx.stroke();
+  ctx.fillStyle = INK; ctx.fill();
+}
+// key entry: `draw` paints a 28 px wide sample centred on (x+14, y-5)
+function key(ctx, x, y, label, draw) {
+  draw(x, y - 5);
+  return 38 + text(ctx, label, x + 38, y, { size: 14, color: SOFT });
+}
+const swatch = (ctx, color, border) => (x, y) => {
+  ctx.fillStyle = color; ctx.fillRect(x, y - 7, 28, 14);
+  if (border) { ctx.strokeStyle = border; ctx.lineWidth = 1; ctx.strokeRect(x + .5, y - 6.5, 27, 13); }
+};
+const stroke = (ctx, color, width, dash) => (x, y) => line(ctx, [[x, y], [x + 28, y]], color, width, dash);
+
+function legend(ctx, x, y, width, title, color, marks) {
+  text(ctx, title, x, y, { size: 14, weight: 600 });
+  for (let i = 0; i < width; i++) {
+    ctx.fillStyle = `rgb(${color(i / (width - 1)).map(Math.round)})`;
+    ctx.fillRect(x + i, y + 9, 1, 12);
+  }
+  for (const m of marks) {
+    const px = x + m.p * width;
+    line(ctx, [[px, y + 21], [px, y + 26]], INK, 1);
+    text(ctx, m.s, px, y + 40, { size: 13, color: SOFT, align: m.p < .05 ? 'left' : m.p > .95 ? 'right' : 'center' });
+  }
+}
+const linearMarks = (a, b, clipped) => {
+  const out = ticks(a, b, 4).map(v => ({ p: (v - a) / (b - a || 1), s: fmt(v, 1) }));
+  if (clipped) { while (out.length && out.at(-1).p > .82) out.pop(); out.push({ p: 1, s: '\u2265 ' + fmt(b) }); }
+  return out;
+};
+
+function plate(ctx, no, title, subtitle) {
+  ctx.canvas.width = W;   // clears pixels and resets all context state, so every redraw starts the same
+  ctx.fillStyle = PAPER; ctx.fillRect(0, 0, W, H);
+  text(ctx, `HINTERLANDS FIELD ATLAS   \u00b7   PLATE ${no}   \u00b7   EXPERIMENTAL`, L, 42, { size: 13, weight: 600, track: 2.2, color: RUST });
+  text(ctx, title, L - 2, 95, { size: 48, font: SERIF });
+  text(ctx, subtitle, L, 125, { size: 16, color: SOFT });
+  line(ctx, [[L, 141.5], [R, 141.5]], INK, 1.2);
+}
+function metric(ctx, x, label, value, note) {
+  text(ctx, label, x, 62, { size: 14, weight: 600 });
+  text(ctx, value, x, 98, { size: 29, font: SERIF });
+  text(ctx, note, x, 122, { size: 13, color: SOFT });
+}
+function footer(ctx, s) {
+  line(ctx, [[L, 1080.5], [R, 1080.5]], RULE, 1);
+  paragraph(ctx, s, L, 1102, R - L, 20, { size: 14, color: SOFT });
+}
+function heading(ctx, box, title, right) {
+  text(ctx, title, box.x, box.y - 14, { size: 25, font: SERIF });
+  text(ctx, right, box.x + box.w, box.y - 14, { size: 15, color: SOFT, align: 'right' });
+}
+
+/* ---------- raster sampling ----------
+   A view {c0,r0,cols,rows} is in cell-edge coordinates: the centre of cell c is c + 0.5. */
+function weights(origin, span, px, n, mode) {
+  const I = new Int32Array(px * 4), w = new Float32Array(px * 4);
+  for (let p = 0; p < px; p++) {
+    const u = origin + (p + .5) / px * span - .5;
+    const f = mode === 'cell' ? Math.round(u) : Math.floor(u), t = u - f;
+    const k = mode === 'cell' ? [0, 1, 0, 0]
+      : mode === 'cubic' ? [((2 - t) * t - 1) * t / 2, ((3 * t - 5) * t * t + 2) / 2, ((4 - 3 * t) * t + 1) * t / 2, (t - 1) * t * t / 2]
+      : [0, 1 - t, t, 0];
+    for (let j = 0; j < 4; j++) { I[p * 4 + j] = clamp(f + j - 1, 0, n - 1); w[p * 4 + j] = k[j]; }
+  }
+  return { I, w };
+}
+function resample(a, g, v, w, h, mode) {
+  const X = weights(v.c0, v.cols, w, g.nx, mode), Y = weights(v.r0, v.rows, h, g.ny, mode);
+  const rows = new Map(), out = new Float32Array(w * h);
+  const row = r => {
+    let b = rows.get(r);
+    if (!b) {
+      b = new Float32Array(w);
+      const o = r * g.nx;
+      for (let x = 0, q = 0; x < w; x++, q += 4)
+        b[x] = a[o + X.I[q]] * X.w[q] + a[o + X.I[q + 1]] * X.w[q + 1] + a[o + X.I[q + 2]] * X.w[q + 2] + a[o + X.I[q + 3]] * X.w[q + 3];
+      rows.set(r, b);
+    }
+    return b;
+  };
+  for (let y = 0; y < h; y++) for (let j = 0; j < 4; j++) {
+    const k = Y.w[y * 4 + j];
+    if (!k) continue;
+    const b = row(Y.I[y * 4 + j]), o = y * w;
+    for (let x = 0; x < w; x++) out[o + x] += b[x] * k;
+  }
+  return out;
+}
+// integer cells whose centres lie inside a view
+function* cells(g, v) {
+  const c1 = Math.min(g.nx, Math.ceil(v.c0 + v.cols - .5)), r1 = Math.min(g.ny, Math.ceil(v.r0 + v.rows - .5));
+  for (let r = Math.max(0, Math.ceil(v.r0 - .5)); r < r1; r++)
+    for (let c = Math.max(0, Math.ceil(v.c0 - .5)); c < c1; c++) yield r * g.nx + c;
+}
+// vertical scaling for hillshade only, so that steep ground in this view reads clearly
+function shadeFactor(h, g, v) {
+  const s = [];
+  for (const i of cells(g, v)) {
+    const c = i % g.nx;
+    if (c && c < g.nx - 1 && i >= g.nx && i < g.nx * (g.ny - 1))
+      s.push(Math.hypot(h[i + 1] - h[i - 1], h[i + g.nx] - h[i - g.nx]) / (2 * g.dx));
+  }
+  return .85 / (quantile(s, .9) || 1);
+}
+
+/* ---------- shaded map ---------- */
+function relief(ctx, box, v, g, o) {
+  const { w, h } = box, mode = o.crisp ? 'cell' : 'linear', n = g.nx * g.ny;
+  const lake = new Float32Array(n), sea = new Float32Array(n), water = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    if (o.wet[i]) sea[i] = 1;
+    else if (o.depth[i] > EPS) { lake[i] = 1; water[i] = o.depth[i]; }
+  }
+  const Z = resample(o.h, g, v, w, h, 'cubic');
+  const K = resample(lake, g, v, w, h, mode), S = resample(sea, g, v, w, h, mode), D = resample(water, g, v, w, h, mode);
+  const P = o.deposit && resample(o.deposit, g, v, w, h, mode);
+  const B = o.shore && resample(o.shore, g, v, w, h, mode);
+  const mpp = v.cols * g.dx / w, img = ctx.createImageData(w, h), px = img.data;
+  const crosses = (F, p, x, y, d) => (x >= d && F[p] > .5 !== F[p - d] > .5) || (y >= d && F[p] > .5 !== F[p - d * w] > .5);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const p = y * w + x;
+    const x0 = Math.max(0, x - 1), x1 = Math.min(w - 1, x + 1), y0 = Math.max(0, y - 1), y1 = Math.min(h - 1, y + 1);
+    const gx = (Z[y * w + x1] - Z[y * w + x0]) / ((x1 - x0) * mpp) * o.zf;
+    const gy = (Z[y1 * w + x] - Z[y0 * w + x]) / ((y1 - y0) * mpp) * o.zf;
+    let s = ((gx + gy) * .5 + .7071) / Math.sqrt(1 + gx * gx + gy * gy) - .7071;   // light from the north-west
+    let c;
+    if (S[p] > .5) { c = OCEAN; s *= .2; }
+    else if (K[p] > .5) { c = o.grey ? PALE_LAKE : WATER(D[p] / K[p] / o.dmax); s *= .35; }
+    else c = (o.grey ? STONE : LAND)((Z[p] - o.zmin) / (o.zmax - o.zmin || 1));
+    if (P && P[p] > o.scale.a * .05) { c = DEPOSIT(o.scale.at(P[p])); s *= .4; }
+    const k = s < 0 ? Math.min(.8, -s * 1.2) : Math.min(.7, s * 1.9), to = s < 0 ? [52, 48, 62] : [255, 251, 238];
+    let r = c[0] + (to[0] - c[0]) * k, gr = c[1] + (to[1] - c[1]) * k, b = c[2] + (to[2] - c[2]) * k;
+    if (crosses(K, p, x, y, 1)) { r = 31; gr = 79; b = 107; }
+    if (B && (crosses(B, p, x, y, 1) || crosses(B, p, x, y, 2))) { r = 36; gr = 35; b = 31; }
+    const q = p * 4;
+    px[q] = r; px[q + 1] = gr; px[q + 2] = b; px[q + 3] = 255;
+  }
+  ctx.putImageData(img, box.x, box.y);
+}
+const projector = (box, v, g) => i => [
+  box.x + (i % g.nx + .5 - v.c0) / v.cols * box.w,
+  box.y + (Math.floor(i / g.nx) + .5 - v.r0) / v.rows * box.h];
+function clipped(ctx, box, fn) {
+  ctx.save(); ctx.beginPath(); ctx.rect(box.x, box.y, box.w, box.h); ctx.clip(); fn(); ctx.restore();
+}
+
+function drainage(ctx, box, v, g, o) {
+  const at = projector(box, v, g), { Q, down, wet, depth, qmin, qmax } = o;
+  const big = { c0: v.c0 - 3, r0: v.r0 - 3, cols: v.cols + 6, rows: v.rows + 6 };
+  const pick = new Set(), fed = new Set();
+  const flows = i => down[i] >= 0 && down[i] !== i;
+  for (const i of cells(g, big))
+    if (Q[i] >= qmin && !wet[i] && flows(i) && !(o.landOnly && depth[i] > EPS)) { pick.add(i); fed.add(down[i]); }
+  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  clipped(ctx, box, () => {
+    ctx.lineCap = ctx.lineJoin = 'round';
+    for (const i of pick) {
+      const d = down[i], a = at(i), b = at(d), m = mid(a, b);
+      ctx.beginPath();
+      if (fed.has(i)) ctx.moveTo(...m); else { ctx.moveTo(...a); ctx.lineTo(...m); }
+      if (pick.has(d)) ctx.quadraticCurveTo(...b, ...mid(b, at(down[d]))); else ctx.lineTo(...b);
+      ctx.lineWidth = .7 + (o.width - .7) * clamp(Math.log(Q[i] / qmin) / (Math.log(qmax / qmin) || 1), 0, 1);
+      ctx.strokeStyle = depth[i] > EPS ? 'rgba(236,245,245,.5)' : 'rgba(31,79,107,.88)';
+      ctx.stroke();
+    }
+  });
+}
+function flowRange(Q, wet, g, v, p) {
+  const q = [];
+  for (const i of cells(g, v)) if (!wet[i] && Q[i] > 0) q.push(Q[i]);
+  return { qmin: quantile(q, p) || 1, qmax: quantile(q, 1) || 1 };
+}
+
+function mapFrame(ctx, box, v, g, { grid = true, west = true } = {}) {
+  const X = c => box.x + (c - v.c0) / v.cols * box.w, Y = r => box.y + (r - v.r0) / v.rows * box.h;
+  const sx = X(MARGIN / g.dx), sy = Y(MARGIN / g.dx), ex = X((MARGIN + SHEET_W) / g.dx), ey = Y((MARGIN + SHEET_H) / g.dx);
+  if (sx > box.x + 1 || sy > box.y + 1 || ex < box.x + box.w - 1 || ey < box.y + box.h - 1) clipped(ctx, box, () => {
+    ctx.beginPath(); ctx.rect(box.x, box.y, box.w, box.h); ctx.rect(sx, sy, ex - sx, ey - sy);
+    ctx.fillStyle = 'rgba(245,240,228,.45)'; ctx.fill('evenodd');
+    ctx.setLineDash([9, 5]); ctx.strokeStyle = INK; ctx.lineWidth = 1.3; ctx.strokeRect(sx, sy, ex - sx, ey - sy);
+    if (box.x + box.w - ex > 24) text(ctx, 'Sheet edge', ex + 17, box.y + box.h - 14, { size: 13, rotate: -Math.PI / 2, halo: 4 });
+  });
+  ctx.strokeStyle = INK; ctx.lineWidth = 1.3; ctx.strokeRect(box.x + .5, box.y + .5, box.w - 1, box.h - 1);
+  if (!grid) return;
+  const km = c => (c * g.dx - MARGIN) / 1000, cell = k => (k * 1000 + MARGIN) / g.dx;
+  const name = (k, pos, neg) => `${fmt(Math.abs(k))} km ${k < 0 ? neg : pos}`;
+  for (const k of ticks(km(v.c0), km(v.c0 + v.cols), 5)) {
+    const x = X(cell(k));
+    line(ctx, [[x, box.y + box.h], [x, box.y + box.h + 5]], INK);
+    if (x > box.x + 28 && x < box.x + box.w - 28) text(ctx, name(k, 'E', 'W'), x, box.y + box.h + 18, { size: 13, color: SOFT, align: 'center' });
+  }
+  if (west) for (const k of ticks(km(v.r0), km(v.r0 + v.rows), box.h / 130)) {
+    const y = Y(cell(k));
+    line(ctx, [[box.x - 5, y], [box.x, y]], INK);
+    if (y > box.y + 28 && y < box.y + box.h - 28) text(ctx, name(k, 'S', 'N'), box.x - 11, y, { size: 13, color: SOFT, align: 'center', rotate: -Math.PI / 2 });
+  }
+}
+function scaleBar(ctx, box, v, g, north) {
+  const kmPx = box.w / (v.cols * g.dx / 1000), len = nice(box.w * .2 / kmPx), w = len * kmPx, x = box.x + 24, y = box.y + box.h - 22;
+  ctx.fillStyle = 'rgba(245,240,228,.88)'; ctx.fillRect(x - 12, y - 28, w + 24 + (north ? 34 : 0), 40);
+  ctx.fillStyle = INK; ctx.fillRect(x, y - 3, w / 2, 6);
+  ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.strokeRect(x + .5, y - 2.5, w - 1, 5);
+  text(ctx, `${fmt(len, 1)} km`, x + w / 2, y - 10, { size: 14, weight: 600, align: 'center' });
+  if (north) {
+    const nx = x + w + 24;
+    text(ctx, 'N', nx, y - 13, { size: 14, font: SERIF, weight: 600, align: 'center' });
+    ctx.beginPath(); ctx.moveTo(nx, y - 11); ctx.lineTo(nx + 5, y + 5); ctx.lineTo(nx, y + 1); ctx.lineTo(nx - 5, y + 5); ctx.closePath(); ctx.fill();
+  }
+}
+
+/* ---------- lake geometry ---------- */
+function lakeAt(f, g, site) {
+  const mask = new Float32Array(g.nx * g.ny), found = [], level = f.h[site] + f.depth[site];
+  const inside = i => !f.wet[i] && f.depth[i] > EPS && Math.abs(f.h[i] + f.depth[i] - level) < SPILL_TOL;
+  const b = { c0: site % g.nx, c1: site % g.nx, r0: Math.floor(site / g.nx), r1: Math.floor(site / g.nx) };
+  if (inside(site)) { mask[site] = 1; found.push(site); }
+  for (let k = 0; k < found.length; k++) {
+    const c = found[k] % g.nx, r = Math.floor(found[k] / g.nx);
+    b.c0 = Math.min(b.c0, c); b.c1 = Math.max(b.c1, c); b.r0 = Math.min(b.r0, r); b.r1 = Math.max(b.r1, r);
+    for (let y = Math.max(0, r - 1); y <= Math.min(g.ny - 1, r + 1); y++)
+      for (let x = Math.max(0, c - 1); x <= Math.min(g.nx - 1, c + 1); x++) {
+        const i = y * g.nx + x;
+        if (!mask[i] && inside(i)) { mask[i] = 1; found.push(i); }
+      }
+  }
+  return { mask, level, box: b, area: found.length * g.dx * g.dx / 1e6 };
+}
+function routeFrom(f, site) {
+  const out = [site], seen = new Set(out);
+  for (let i = f.down[site]; i >= 0 && !seen.has(i); i = f.down[i]) { out.push(i); seen.add(i); if (f.wet[i]) break; }
+  return out;
+}
+// contiguous stretch of a mask through `k0` along a section
+function run(mask, index, k0, n) {
+  let a = k0, b = k0;
+  while (a > 0 && mask[index(a - 1)]) a--;
+  while (b < n - 1 && mask[index(b + 1)]) b++;
+  return [a, b];
+}
+
+/* ---------- Plate I ---------- */
+let hist;
+function prepareHistory(d) {
+  const g = { nx: d.nx, ny: d.ny, dx: d.dx }, site = d.site, frames = [...d.frames].sort((a, b) => a.t - b.t);
+  const first = frames[0], last = frames.at(-1), lakes = frames.map(f => lakeAt(f, g, site));
+  const A = lakes[0].box, Z = lakes.at(-1).box;
+  const c0 = Math.min(A.c0, Z.c0), c1 = Math.max(A.c1, Z.c1) + 1, r0 = Math.min(A.r0, Z.r0), r1 = Math.max(A.r1, Z.r1) + 1;
+  const aspect = 540 / 484;
+  const cols = Math.min(Math.max(34, c1 - c0 + 12, (r1 - r0 + 12) * aspect), g.nx, g.ny * aspect), rows = cols / aspect;
+  const view = { cols, rows, c0: clamp((c0 + c1 - cols) / 2, 0, g.nx - cols), r0: clamp((r0 + r1 - rows) / 2, 0, g.ny - rows) };
+
+  const z = [];
+  let dmax = 1, pmax = 0;
+  for (const i of cells(g, view)) for (const f of frames) {
+    if (!f.wet[i]) { dmax = Math.max(dmax, f.depth[i] || 0); if (f === first || f === last) z.push(f.h[i]); }
+    pmax = Math.max(pmax, f.placed[i] || 0);
+  }
+  // section follows the longer lake axis through the site: west-east or north-south
+  const sc = site % g.nx, sr = Math.floor(site / g.nx);
+  const we = k => sr * g.nx + k, ns = k => k * g.nx + sc;
+  const rw = run(lakes[0].mask, we, sc, g.nx), rn = run(lakes[0].mask, ns, sr, g.ny);
+  const east = rw[1] - rw[0] >= rn[1] - rn[0], index = east ? we : ns, r = east ? rw : rn, k0 = east ? sc : sr;
+  const inset = 26 / 540 * cols;   // 26 px in cells: room for the A and A\u2032 letters inside the map
+  const lo = Math.max(Math.ceil((east ? view.c0 : view.r0) - .5 + inset), r[0] - 5);
+  const hi = Math.min(Math.floor((east ? view.c0 + view.cols : view.r0 + view.rows) - .5 - inset), r[1] + 5);
+  let hmin = Infinity, hmax = -Infinity;
+  frames.forEach((f, n) => {
+    for (let k = lo; k <= hi; k++) { hmin = Math.min(hmin, f.h[index(k)]); hmax = Math.max(hmax, f.h[index(k)]); }
+    hmax = Math.max(hmax, lakes[n].level);
+  });
+  hist = {
+    d, g, site, frames, lakes, view, dmax, scale: logScale(pmax),
+    zmin: quantile(z, .02), zmax: quantile(z, .98), zf: shadeFactor(first.h, g, view),
+    flow: flowRange(first.Q, first.wet, g, view, .85),
+    section: { index, east, lo, hi, k0, n: east ? g.nx : g.ny, hmin, hmax }
+  };
+}
+
+function drawHistory(n) {
+  const { d, g, site, frames, lakes, view, section: S } = hist, ctx = $('history').getContext('2d');
+  const a = frames[0], f = frames[n], end = n === frames.length - 1, time = x => years(x.t * d.dt, d.dt);
+  const la = lakes[0], lf = lakes[n], stage = end ? 'End' : n === 0 ? 'Beginning' : `Snapshot ${n + 1} of ${frames.length}`;
+  plate(ctx, 'I', 'A lake basin through time',
+    `Seed ${d.seed}  \u00b7  ${fmt(g.dx)} m cells  \u00b7  one experimental interval of ${years(d.dt)}  \u00b7  ${frames.length} snapshots`);
+
+  metric(ctx, 720, 'Potential depth at site', `${fmt(a.depth[site], 0)} \u2192 ${fmt(f.depth[site], 0)} m`, 'if filled to spill');
+  metric(ctx, 930, 'Bed elevation at site', `${signed(f.h[site] - a.h[site])} m`, 'net change');
+  metric(ctx, 1110, 'Spill level', `${signed(lf.level - la.level)} m`, 'net change');
+  metric(ctx, 1260, 'Gross deposit at site', `${fmt(f.placed[site])} m`, 'cumulative');
+  metric(ctx, 1450, 'Potential lake area', `${fmt(la.area, 0)} \u2192 ${fmt(lf.area, 0)} km\u00b2`, 'if filled to spill');
+
+  const boxes = [L, 630, 1200].map(x => ({ x, y: 186, w: 540, h: 484 }));
+  const look = { zmin: hist.zmin, zmax: hist.zmax, zf: hist.zf, dmax: hist.dmax };
+  const drawMarks = (box, fr) => {
+    const at = projector(box, view, g);
+    clipped(ctx, box, () => {
+      if (fr) {
+        const route = routeFrom(fr, site), pts = route.map(at);
+        line(ctx, pts, 'rgba(245,240,228,.65)', 6.5);
+        line(ctx, pts, ROUTE, 3.2);
+        const outlet = route.find(i => !fr.wet[i] && fr.depth[i] <= EPS);
+        if (outlet !== undefined) outletMark(ctx, ...at(outlet));
+      }
+      const p = at(S.index(S.lo)), q = at(S.index(S.hi));
+      line(ctx, [p, q], 'rgba(245,240,228,.8)', 4);
+      line(ctx, [p, q], INK, 1.6, [7, 4]);
+      const letters = { size: 18, font: SERIF, weight: 600, align: 'center', halo: 5 };
+      text(ctx, 'A', S.east ? p[0] - 11 : p[0], S.east ? p[1] + 6 : p[1] - 7, letters);
+      text(ctx, 'A\u2032', S.east ? q[0] + 12 : q[0], S.east ? q[1] + 6 : q[1] + 19, letters);
+      siteMark(ctx, ...at(site));
+    });
+  };
+  [[a, 'Beginning', undefined], [f, stage, la.mask]].forEach(([fr, title, shore], k) => {
+    const box = boxes[k];
+    heading(ctx, box, title, time(fr));
+    relief(ctx, box, view, g, { ...look, ...fr, shore });
+    drainage(ctx, box, view, g, { ...fr, ...hist.flow, width: 4.5 });
+    mapFrame(ctx, box, view, g, { west: k === 0 });
+    drawMarks(box, fr);   // after the frame, so the margin veil does not fade the letters
+    scaleBar(ctx, box, view, g, k === 0);
+  });
+  heading(ctx, boxes[2], 'Cumulative gross deposit', `to ${time(f)}`);
+  relief(ctx, boxes[2], view, g, { ...look, ...f, grey: true, deposit: f.placed, scale: hist.scale, shore: la.mask });
+  mapFrame(ctx, boxes[2], view, g, { west: false });
+  drawMarks(boxes[2]);
+  scaleBar(ctx, boxes[2], view, g);
+
+  const ly = 716;
+  legend(ctx, L, ly, 250, 'Bed elevation, m', LAND, linearMarks(hist.zmin, hist.zmax));
+  key(ctx, L + 285, ly + 4, 'Drainage, width by flow', stroke(ctx, BLUE, 3));
+  key(ctx, L + 285, ly + 28, 'Outflow route from site', stroke(ctx, ROUTE, 4));
+  legend(ctx, 630, ly, 250, 'Potential depth to spill, m', WATER, linearMarks(0, hist.dmax));
+  key(ctx, 915, ly + 4, 'Beginning shoreline', stroke(ctx, INK, 2.5));
+  key(ctx, 915, ly + 28, 'Outlet: first dry cell', (x, y) => outletMark(ctx, x + 14, y));
+  legend(ctx, 1200, ly, 250, 'Gross deposit, m (log-like)', DEPOSIT, logTicks(hist.scale, 250));
+  key(ctx, 1485, ly + 4, 'Site', (x, y) => siteMark(ctx, x + 14, y));
+  key(ctx, 1485, ly + 30, 'Section line', stroke(ctx, INK, 1.8, [7, 4]));
+
+  drawSection(ctx, a, f, la, lf, stage, end);
+  drawTimeline(ctx, n, time);
+  footer(ctx, `Potential depth assumes each depression is filled to its spill level. It is not a simulated water volume. Gross deposit adds up all new sediment and ignores later erosion, so it can differ from net bed change. There is no climate feedback. Terrain is drawn smoothly between ${fmt(g.dx)} m cell centres and hillshade is exaggerated. Positions, in km from the north-west sheet corner, and shorelines are nominal to about one cell.`);
+  $('history').setAttribute('aria-label', `Experimental lake history, seed ${d.seed}. At ${time(f)}, potential depth at the site is ${fmt(f.depth[site], 0)} m, from ${fmt(a.depth[site], 0)} m at the beginning. Gross deposit at the site is ${fmt(f.placed[site])} m.`);
+  $('when').textContent = `${stage}, ${time(f)}`;
+}
+
+function drawSection(ctx, a, f, la, lf, stage, end) {
+  const { g, site, section: S } = hist, X0 = 116, X1 = 985, Y0 = 859, Y1 = 1040, SUB = 12;
+  const pad = (S.hmax - S.hmin) * .06 || 1, lo = S.hmin - pad, hi = S.hmax + pad;
+  const X = k => X0 + (k - S.lo) / (S.hi - S.lo || 1) * (X1 - X0), Y = z => Y1 - (z - lo) / (hi - lo) * (Y1 - Y0);
+  const exaggeration = ((Y1 - Y0) / (hi - lo)) / ((X1 - X0) / ((S.hi - S.lo || 1) * g.dx));
+  const w = text(ctx, `Section A\u2013A\u2032, ${S.east ? 'west to east' : 'north to south'}`, L, 800, { size: 25, font: SERIF });
+  text(ctx, `Elevation in m, vertical exaggeration \u00d7${fmt(exaggeration, exaggeration < 10 ? 1 : 0)}, dots at cell centres`, L + w + 18, 800, { size: 15, color: SOFT });
+
+  let x = L;
+  const now = end ? 'End' : 'Selected';
+  for (const [label, draw] of [
+    ['Beginning bed', stroke(ctx, RUST, 2, [6, 4])], [`${now} bed`, stroke(ctx, INK, 2.5)],
+    ['Beginning spill level', stroke(ctx, BLUE, 1.8, [6, 4])], [`${now} spill level`, stroke(ctx, BLUE, 2.5)],
+    ['Net rise', swatch(ctx, FILL)], ['Net lowering', swatch(ctx, '#e3c5b4', RUST)]
+  ]) x += key(ctx, x, 827, label, draw) + 24;
+
+  for (const z of ticks(lo, hi, 4)) {
+    line(ctx, [[X0, Y(z)], [X1, Y(z)]], '#ddd4c0', 1);
+    text(ctx, fmt(z, 0), X0 - 9, Y(z) + 5, { size: 13, color: SOFT, align: 'right' });
+  }
+  const samples = [];
+  for (let j = 0; j <= (S.hi - S.lo) * SUB; j++) {
+    const k = S.lo + j / SUB, i = Math.min(S.hi, Math.floor(k)), i2 = Math.min(S.hi, i + 1), t = k - i;
+    const bed = h => h[S.index(i)] * (1 - t) + h[S.index(i2)] * t;
+    samples.push({ k, x: X(k), a: bed(a.h), f: bed(f.h) });
+  }
+  // fill between two curves, only where the second lies above the first
+  const between = (from, to, color, keep = () => true) => {
+    ctx.beginPath();
+    for (let j = 1; j < samples.length; j++) {
+      const p = samples[j - 1], q = samples[j];
+      if (!keep(p) || !keep(q) || to(p) < from(p) || to(q) < from(q)) continue;
+      ctx.moveTo(p.x, Y(from(p))); ctx.lineTo(p.x, Y(to(p))); ctx.lineTo(q.x, Y(to(q))); ctx.lineTo(q.x, Y(from(q))); ctx.closePath();
+    }
+    ctx.fillStyle = color; ctx.fill();
+  };
+  const lakeSpan = lake => {
+    if (!lake.mask[site]) return () => false;
+    const [p, q] = run(lake.mask, S.index, S.k0, S.n);
+    return s => s.k > p - 1 && s.k < q + 1;
+  };
+  const inA = lakeSpan(la), inF = lakeSpan(lf);
+  between(() => lo, s => s.f, GROUND);
+  between(s => s.f, s => s.a, '#e3c5b4');
+  between(s => s.f, () => lf.level, 'rgba(110,160,178,.5)', inF);
+  between(s => s.a, s => s.f, FILL);
+
+  const spill = (lake, keep, bed, width, dash) => {
+    const s = samples.filter(q => keep(q) && q[bed] <= lake.level);
+    if (s.length) line(ctx, [[s[0].x, Y(lake.level)], [s.at(-1).x, Y(lake.level)]], BLUE, width, dash);
+    return s.length ? s.at(-1).x : null;
+  };
+  line(ctx, samples.map(s => [s.x, Y(s.a)]), RUST, 1.8, [6, 4]);
+  line(ctx, samples.map(s => [s.x, Y(s.f)]), INK, 2.4);
+  ctx.fillStyle = INK;
+  for (let k = S.lo; k <= S.hi; k++) { ctx.beginPath(); ctx.arc(X(k), Y(f.h[S.index(k)]), 2.8, 0, 7); ctx.fill(); }
+  const xa = spill(la, inA, 'a', 1.8, [6, 4]), xf = spill(lf, inF, 'f', 2.5);
+
+  // spill labels sit in the right gutter, kept apart when the levels are close
+  const tags = [];
+  if (xa !== null) tags.push({ x: xa, y: Y(la.level), s: `Beginning ${fmt(la.level, 0)} m` });
+  if (xf !== null && f !== a) tags.push({ x: xf, y: Y(lf.level), s: `${now} ${fmt(lf.level, 0)} m` });
+  tags.sort((p, q) => p.y - q.y).forEach(t => { t.ty = clamp(t.y, Y0 + 24, Y1 - 24); });
+  if (tags.length === 2 && tags[1].ty - tags[0].ty < 20) { const m = (tags[0].ty + tags[1].ty) / 2; tags[0].ty = m - 10; tags[1].ty = m + 10; }
+  if (tags.length) text(ctx, 'Spill level', X1 + 26, tags[0].ty - 15, { size: 13, weight: 600, color: BLUE });
+  for (const t of tags) {
+    line(ctx, [[t.x + 3, t.y], [X1 + 4, t.y], [X1 + 21, t.ty]], 'rgba(31,79,107,.5)', 1);
+    text(ctx, t.s, X1 + 26, t.ty + 5, { size: 14 });
+  }
+
+  const sx = X(S.k0);
+  if (lf.mask[site]) {
+    const top = Y(lf.level), bottom = Y(f.h[site]);
+    line(ctx, [[sx, top], [sx, bottom]], RUST, 2);
+    for (const y of [top, bottom]) line(ctx, [[sx - 6, y], [sx + 6, y]], RUST, 2);
+    text(ctx, `${fmt(f.depth[site], 0)} m`, sx, top - 6, { size: 16, weight: 600, align: 'center', halo: 5 });
+  }
+  text(ctx, 'Site', sx + 7, Y1 - 9, { size: 14, weight: 600, color: RUST, halo: 4 });
+  line(ctx, [[X0, Y1], [X1, Y1]], INK, 1.2);
+  text(ctx, 'A', X0, Y0 - 1, { size: 18, font: SERIF, weight: 600, align: 'center', halo: 5 });
+  text(ctx, 'A\u2032', X1, Y0 - 1, { size: 18, font: SERIF, weight: 600, align: 'center', halo: 5 });
+  const span = (S.hi - S.lo) * g.dx / 1000;
+  for (const km of ticks(0, span, 8)) {
+    const px = X0 + km / (span || 1) * (X1 - X0);
+    line(ctx, [[px, Y1], [px, Y1 + 5]], INK);
+    text(ctx, km ? fmt(km, 1) : '0 km', px, Y1 + 20, { size: 13, color: SOFT, align: 'center' });
+  }
+}
+
+function drawTimeline(ctx, n, time) {
+  const { d, site, frames } = hist, X0 = 1254, X1 = 1728, X = t => X0 + t * (X1 - X0);
+  text(ctx, 'History at the site', 1200, 800, { size: 25, font: SERIF });
+  text(ctx, `Marked: ${time(frames[n])}`, R, 800, { size: 15, color: SOFT, align: 'right' });
+  for (const [title, name, Y0, Y1, color] of [
+    ['Potential depth to spill, m', 'depth', 848, 926, BLUE], ['Cumulative gross deposit, m', 'placed', 966, 1040, RUST]
+  ]) {
+    const v = frames.map(f => f[name][site]), max = Math.max(...v) * 1.35 || 1, Y = z => Y1 - z / max * (Y1 - Y0);
+    text(ctx, title, 1200, Y0 - 17, { size: 14, weight: 600 });
+    for (const z of ticks(0, max, 2)) {
+      line(ctx, [[X0, Y(z)], [X1, Y(z)]], z ? '#ddd4c0' : INK, 1);
+      text(ctx, fmt(z), X0 - 9, Y(z) + 5, { size: 13, color: SOFT, align: 'right' });
+    }
+    line(ctx, [[X(frames[n].t), Y0], [X(frames[n].t), Y1]], INK, 1, [3, 3]);
+    line(ctx, frames.map((f, i) => [X(f.t), Y(v[i])]), color, 2.2);
+    frames.forEach((f, i) => {
+      ctx.beginPath(); ctx.arc(X(f.t), Y(v[i]), i === n ? 6 : frames.length > 40 ? 1.8 : 3.2, 0, 7);
+      ctx.fillStyle = color; ctx.fill();
+      if (i === n) { ctx.strokeStyle = PAPER; ctx.lineWidth = 2; ctx.stroke(); }
+    });
+    const label = i => {
+      const x = X(frames[i].t), align = x < X0 + 40 ? 'left' : x > X1 - 40 ? 'right' : 'center';
+      text(ctx, `${fmt(v[i])} m`, x, Y(v[i]) - 11, { size: 14, weight: 600, align, halo: 4 });
+    };
+    label(n);
+    if (v[0] > 0 && X(frames[n].t) - X(frames[0].t) > 110) label(0);
+  }
+  for (const y of ticks(0, d.dt, 4)) {
+    const x = X(y / d.dt);
+    line(ctx, [[x, 1040], [x, 1045]], INK);
+    text(ctx, years(y, d.dt), x, 1060, { size: 13, color: SOFT, align: x > X1 - 20 ? 'right' : 'center' });
+  }
+}
+
+/* ---------- Plate II ---------- */
+function drawFine(d) {
+  const ctx = $('fine').getContext('2d'), g = { nx: d.nx, ny: d.ny, dx: d.dx };
+  const sheet = { c0: MARGIN / g.dx, r0: MARGIN / g.dx, cols: SHEET_W / g.dx, rows: SHEET_H / g.dx };
+  const fields = [['Local deposit', d.stored], ['After 4 exchanges', d.mix4], ['After 100 exchanges', d.mix100]]
+    .map(([name, a]) => ({ name, a, peak: 0, sum: 0, cover: 0 }));
+  const z = [], deep = [];
+  let focus = -1, most = -1, ocean = false;
+  for (const i of cells(g, sheet)) {
+    for (const f of fields) { const v = f.a[i] || 0; f.peak = Math.max(f.peak, v); f.sum += v; if (v >= 1) f.cover++; }
+    const diff = Math.abs(d.stored[i] - d.mix100[i]);
+    if (diff > most) { most = diff; focus = i; }
+    if (d.wet[i]) ocean = true; else { z.push(d.h[i]); if (d.depth[i] > EPS) deep.push(d.depth[i]); }
+  }
+  // zoom window: 63 x 38 whole cells at 10 px each, kept inside the sheet
+  const COLS = 63, ROWS = 38, fc = focus % g.nx, fr = Math.floor(focus / g.nx);
+  const zoom = {
+    cols: COLS, rows: ROWS,
+    c0: clamp(fc - 31, Math.ceil(sheet.c0), Math.floor(sheet.c0 + sheet.cols) - COLS),
+    r0: clamp(fr - 19, Math.ceil(sheet.r0), Math.floor(sheet.r0 + sheet.rows) - ROWS)
+  };
+  const peakIn = a => { let m = 0; for (const i of cells(g, zoom)) m = Math.max(m, a[i] || 0); return m; };
+  const peaks = [peakIn(d.stored), peakIn(d.mix100)], scale = logScale(Math.max(...peaks));
+  const km = [(fc + .5) * g.dx - MARGIN, (fr + .5) * g.dx - MARGIN].map(v => fmt(v / 1000, 0));
+
+  plate(ctx, 'II', 'Local deposit and lake mixing',
+    `Seed ${d.seed}  \u00b7  ${fmt(g.dx)} m control grid  \u00b7  after one river step of ${years(d.dt)}`);
+  metric(ctx, 1110, 'Peak, local deposit', `${fmt(fields[0].peak)} m`, 'thickest cell in sheet');
+  metric(ctx, 1320, 'Peak, 100 exchanges', `${fmt(fields[2].peak)} m`, 'thickest cell in sheet');
+  metric(ctx, 1530, 'Largest cell difference', `${fmt(most)} m`, 'local against 100 exchanges');
+
+  /* full sheet */
+  const map = { x: L, y: 186, w: 1000, h: 625 };
+  const look = { zmin: quantile(z, .01), zmax: quantile(z, .99), dmax: quantile(deep, .99) || 1 };
+  heading(ctx, map, 'The full sheet', `${fmt(SHEET_W / 1000, 0)} \u00d7 ${fmt(SHEET_H / 1000, 0)} km`);
+  relief(ctx, map, sheet, g, { ...look, h: d.h, depth: d.depth, wet: d.wet, zf: shadeFactor(d.h, g, sheet) });
+  drainage(ctx, map, sheet, g, { ...d, ...flowRange(d.Q, d.wet, g, sheet, .97), width: 3.4 });
+  mapFrame(ctx, map, sheet, g);
+  scaleBar(ctx, map, sheet, g, true);
+  const sx = map.w / sheet.cols, rx = map.x + (zoom.c0 - sheet.c0) * sx, ry = map.y + (zoom.r0 - sheet.r0) * sx, rw = COLS * sx, rh = ROWS * sx;
+  for (const [c, w] of [[PAPER, 6], [RUST, 2.6]]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.strokeRect(rx, ry, rw, rh); }
+  const right = rx + rw + 110 < map.x + map.w;
+  text(ctx, 'Focus area', right ? rx + rw + 10 : rx - 10, ry + rh / 2 + 6, { size: 17, weight: 600, color: RUST, halo: 5, align: right ? 'left' : 'right' });
+
+  legend(ctx, L, 858, 270, 'Bed elevation, m', LAND, linearMarks(look.zmin, look.zmax));
+  legend(ctx, 390, 858, 270, 'Potential depth to spill, m', WATER, linearMarks(0, look.dmax, true));
+  key(ctx, 730, 858, 'Drainage, width by annual flow', stroke(ctx, BLUE, 3));
+  key(ctx, 730, 880, 'Focus area, enlarged at right', swatch(ctx, PAPER, RUST));
+  if (ocean) key(ctx, 730, 902, 'Ocean', swatch(ctx, `rgb(${OCEAN})`));
+
+  /* thickness table */
+  text(ctx, 'Deposit within the sheet', L, 942, { size: 25, font: SERIF });
+  text(ctx, 'Full domain adds the 30 km margin. Mixing conserves its total but can cross the sheet edge.', 1060, 942, { size: 14, color: SOFT, align: 'right' });
+  const cols = [330, 485, 655, 870, 1060], total = a => a.reduce((s, v) => s + (v || 0), 0);
+  ['Peak, m', 'At focus cell, m', 'Sheet volume, km\u00b3', 'Full-domain volume, km\u00b3', 'Area \u2265 1 m thick, km\u00b2'].forEach((s, i) =>
+    text(ctx, s, cols[i], 968, { size: 14, weight: 600, align: 'right', color: SOFT }));
+  line(ctx, [[L, 977.5], [1060, 977.5]], INK, 1);
+  const cell = g.dx * g.dx;
+  fields.forEach((f, r) => {
+    const y = 1000 + r * 29;
+    text(ctx, f.name, L, y, { size: 16 });
+    [fmt(f.peak), fmt(f.a[focus]), fmt(f.sum * cell / 1e9), fmt(total(f.a) * cell / 1e9), fmt(f.cover * cell / 1e6, 0)].forEach((s, i) =>
+      text(ctx, s, cols[i], y, { size: 17, align: 'right' }));
+    if (r < 2) line(ctx, [[L, y + 9.5], [1060, y + 9.5]], '#d8cfba', 1);
+  });
+
+  /* zoom pair, on the bed beneath the new deposit so neither treatment shapes the relief */
+  const base = Float32Array.from(d.h, (v, i) => v - d.stored[i]);
+  const bz = [];
+  for (const i of cells(g, zoom)) bz.push(base[i]);
+  const common = { h: base, depth: d.depth, wet: d.wet, grey: true, crisp: true, scale, zmin: quantile(bz, .02), zmax: quantile(bz, .98), zf: shadeFactor(base, g, zoom), dmax: 1 };
+  const flow = flowRange(d.Q, d.wet, g, zoom, .93);
+  [[186, 'Local deposit', d.stored, peaks[0]], [614, 'After 100 exchanges', d.mix100, peaks[1]]].forEach(([y, title, a, peak]) => {
+    const box = { x: 1110, y, w: COLS * 10, h: ROWS * 10 };
+    heading(ctx, box, title, `peak in view ${fmt(peak)} m`);
+    relief(ctx, box, zoom, g, { ...common, deposit: a });
+    drainage(ctx, box, zoom, g, { ...d, ...flow, width: 4, landOnly: true });
+    const [x, cy] = projector(box, zoom, g)(focus);
+    for (const [c, w] of [[PAPER, 5], [INK, 2]]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.strokeRect(x - 7, cy - 7, 14, 14); }
+    const flip = x + 100 > box.x + box.w;
+    text(ctx, `${fmt(a[focus])} m`, x + (flip ? -15 : 15), cy + (cy - box.y < 30 ? 20 : -9), { size: 18, weight: 600, halo: 6, align: flip ? 'right' : 'left' });
+    mapFrame(ctx, box, zoom, g, { grid: false });
+    scaleBar(ctx, box, zoom, g);
+  });
+  legend(ctx, 1110, 1022, 340, 'New deposit, m (shared log-like scale)', DEPOSIT, logTicks(scale, 340));
+  key(ctx, 1490, 1024, 'Lake edge before deposit', stroke(ctx, BLUE, 2));
+  key(ctx, 1490, 1050, `Focus cell, ${km[0]} km E, ${km[1]} km S`, (x, y) => { ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.strokeRect(x + 7, y - 7, 14, 14); });
+
+  footer(ctx, `Focus is the sheet cell where local deposit and the 100-exchange field differ most. Exchanges move sediment between neighbouring cells of the same lake. At this spacing, 100 cover roughly the distance that 4 cover on the coarser grid. Potential depth is measured before deposit and assumes filling to spill. Positions are nominal to about one cell and hillshade is exaggerated. This control is independent of Plate I: place, time and treatment are not matched.`);
+  $('fine').setAttribute('aria-label', `Experimental ${fmt(g.dx)} m control, seed ${d.seed}. Peak local deposit is ${fmt(fields[0].peak)} m, against ${fmt(fields[2].peak)} m after 100 exchanges. The largest single-cell difference is ${fmt(most)} m.`);
+}
+
+/* ---------- interface ---------- */
+function check(name, o, arrays) {
+  for (const k of arrays) if (o?.[k]?.length !== this.nx * this.ny)
+    throw new Error(`${name}.${k}: expected ${this.nx * this.ny} values, got ${o?.[k]?.length}`);
+}
+window.render = async (historyData, detailData) => {
+  await document.fonts.ready;
+  for (const [name, d] of [['historyData', historyData], ['detailData', detailData]])
+    if (!(d?.nx > 0 && d.ny > 0 && d.dx > 0 && d.dt > 0)) throw new Error(`${name}: nx, ny, dx and dt must be positive`);
+  if (!historyData.frames?.length) throw new Error('historyData.frames is empty');
+  if (!Number.isInteger(historyData.site) || historyData.site < 0 || historyData.site >= historyData.nx * historyData.ny)
+    throw new Error('historyData.site must be a cell index');
+  historyData.frames.forEach((f, i) => check.call(historyData, `frames[${i}]`, f, ['h', 'placed', 'depth', 'Q', 'down', 'wet']));
+  check.call(detailData, 'detailData', detailData, ['h', 'stored', 'mix4', 'mix100', 'depth', 'wet', 'Q', 'down']);
+
+  prepareHistory(historyData);
+  const slider = $('time'), last = hist.frames.length - 1;
+  slider.max = last; slider.value = last; slider.disabled = last === 0;
+  slider.oninput = () => {
+    drawHistory(+slider.value);
+    slider.setAttribute('aria-valuetext', $('when').textContent);
+  };
+  slider.oninput();
+  drawFine(detailData);
+};
+})();
+</script>
+</body>
+</html>

@@ -88,7 +88,105 @@ random slopes across flats and the choice of channel after deposition.
 Subdividing time also changes how often the model can reroute and how
 often it settles sediment. Neither run establishes the correct landscape.
 
-First repeat with random choices tied to the original time intervals.
-Then hold the drainage graph fixed within each interval while taking
-shorter erosion steps. Compare the same outlets and integrated volumes
-before interpreting erosion rates or fitting a consolidation law.
+## 311 · controlling river randomness
+
+The earlier half-step column used `routing: 'step'`. The new default for
+fine subdivisions is `interval`. The ordinary single-step schedule uses
+the same sequence as before. For each original interval, two half-steps
+can take either of two paths through the model.
+
+- `interval` recalculates the drainage graph and shore at each half-step
+  with the same per-cell draw in both halves. A cell can still leave a
+  channel if its bed has filled. The same draw need not lead to the
+  same neighbour when the slopes change.
+- `fixed` reuses the first half's downstream graph, discharge, marine
+  mask and open exits for the second half. It updates the fill heights
+  on that graph. This control also changes when a channel can switch.
+
+Both controls advance the fine river clock once per original interval.
+The final route and subsequent water pass therefore use the same draw
+indices as the reference. The separate marine sediment solver retains
+its adaptive routing schedule. Changing the number of original intervals
+(`polish`) also changes the clock. Use `substeps` to refine time.
+
+The accounting test also isolates erosion for a single cell draining
+to sea. With the chosen erodibility its exact height after 10,000 years
+is 42.154 m. At 16, 32, 64 and 128 steps the absolute errors were
+1.021, 0.522, 0.264 and 0.132 m. Export matched the eroded volume within
+0.00001 m³. That result covers one smooth case without channel changes.
+
+### Matched runs
+
+    node tools/world/sensitivity.mjs 311 base interval
+    node tools/world/sensitivity.mjs 311 step fixed
+
+Akihabara, Windows 11. All four runs used the same source snapshot,
+27,718.745 m³/s of incoming water, the same terminal cell (176204)
+and a dry western probe. Lake volume covers the whole visible sheet.
+The reach column is the largest downstream bed drop within 10 km on
+the southern probe's route.
+
+| Steps per interval | River rule | Last clock before water | Southern surface m | All lakes km³ | Reach drop m |
+|---:|---|---:|---:|---:|---:|
+| 1 | Original | 150 | 388.76 | 349.80 | 81.18 |
+| 2 | New draw each step | 299 | 373.35 | 280.40 | 19.00 |
+| 2 | Same draw | 150 | 374.88 | 287.65 | 18.24 |
+| 2 | Same graph and shore | 150 | 382.98 | 319.12 | 19.62 |
+
+Changing the draws recovers 1.53 m of a 15.41 m difference. Holding
+the network and shoreline between half-steps recovers another 8.11 m.
+The residual 5.77 m and the drop change still require explanation.
+These differences depend on the order of the controls. They do not
+apportion independent causes or establish which solution is correct.
+
+### Platform check
+
+The Windows reference differs from the earlier Mac reference by 45.06 m
+at the southern probe. Even the incoming river totals differ before the
+fine evolution. The original Mac settings supplied 27,691.929 m³/s.
+The discrepancy predates the fine river clock. The platform, runtime
+and source revision were not varied independently. Avoid claiming
+cross-platform seed reproducibility or attributing this to a particular
+math function without an identical-input coarse history trace.
+
+### Validation record
+
+Fleet jobs on Windows 11, all exited 0. The isolated snapshots contain
+the world modules and test scripts.
+
+| Job | Source revision in test snapshot | Test |
+|---|---|---|
+| fleet-8b72af7bc65e4434 | 857f404606e4 | accounting |
+| fleet-03720ed050c241d0 | 12568ee39bb6 | base and interval |
+| fleet-4a89472e20a24051 | 12568ee39bb6 | step and fixed |
+
+### Original terrain on the Mac
+
+The two new controls shared one locally saved coarse checkpoint from
+seed 311, past nz, Node 26.15.1. Both finished with river clock 150,
+the same 27,691.929 m³/s imported as in the pilot and the same western
+exit 310155. These are local runs under the shared slot. The first two
+rows reuse the earlier Mac measurements.
+
+| Steps | River rule | Southern surface m | Western surface m | Southern pass | Reach drop m |
+|---:|---|---:|---:|---:|---:|
+| 1 | Original | 433.81 | 433.57 | 355382 | 198.53 |
+| 2 | New draw each step | 418.86 | 418.86 | 325659 | 33.28 |
+| 2 | Same draw | 413.27 | 413.19 | 346383 | 34.98 |
+| 2 | Same graph and shore | 414.46 | 414.33 | 355382 | 34.91 |
+
+Here both controls move the southern surface farther from the original.
+The Windows improvement does not generalize. The large reach drop on
+the original route disappears under every subdivision tested.
+
+The strongest comparison is at **cell 355382**. It controls the southern
+pass in both the original and fixed runs. Its elevation drops 19.36 m
+while its loose sediment thickness drops from 257.35 to 237.44 m.
+Elevation minus loose thickness changes by only +0.55 m. This localizes
+the discrepancy to the sediment column at a common point. It does not
+identify which process changed the amount stored.
+
+Next measure incoming and outgoing sediment, lake trapping, erosion,
+slope failures and bed elevation there at each original interval. Split
+the early fine evolution and sea-level history separately. Keep the
+ordinary schedule until changes converge across those controls.

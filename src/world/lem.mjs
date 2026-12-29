@@ -60,8 +60,10 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
   };
 
   // Where water goes: fill hollows to their rim, then send each cell to its steepest neighbour.
-  function route(h, sea, runoff, open, domain) {
-    turn++;
+  function route(h, sea, runoff, open, domain, epoch = turn + 1) {
+    // A finer solver can revisit the same interval without redrawing
+    // flat drainage and channel switches. Save the last epoch for replay.
+    turn = epoch;
     done.fill(0); hn = 0; count = 0;
     if (gate) {
       wet.fill(0); let a = 0; for (let i = 0; i < N; i++) if (gate[i] && h[i] <= sea) { wet[i] = 1; stack[a++] = i; }
@@ -105,9 +107,9 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
 
   // One step of dt years. rise: metres of rock uplift in the step, per cell. rock: K per cell.
   const slid = new Float64Array(N);
-  function step(h, dt, { rise, rock, sea = 0, runoff, open, keep = false }) {
+  function step(h, dt, { rise, rock, sea = 0, runoff, open, keep = false, epoch }) {
     // keep: use the last step's rivers, which move far more slowly than heights do
-    if (!keep) route(h, sea, runoff, open);
+    if (!keep) route(h, sea, runoff, open, undefined, epoch);
     else for (let q = 0; q < count; q++) { const i = order[q], b = down[i]; fill[i] = b === i ? (wet[i] ? sea : h[i]) : Math.max(h[i], fill[b] + 1e-6); }
     for (let i = 0; i < N; i++) { P[i] = slid[i] / dt + (inflow ? inflow.P[i] : 0); slid[i] = 0; R[i] = 0; sedIn[i] = 0; }
     for (let i = 0; i < N; i++)

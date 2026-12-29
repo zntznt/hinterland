@@ -1,4 +1,4 @@
-import { makeLem, scatter } from "../../src/world/lem.mjs";
+import { makeLem, scatter, THETA } from "../../src/world/lem.mjs";
 // Fast integration checks for the boundary between the two landscape grids.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -48,6 +48,7 @@ assert.ok(f.h.every(Number.isFinite));
 // Extend the southern edge without moving any of the original samples.
 const split = finish(w, 8000, { polish: 3, southRows: 2, substeps: 2 });
 assert.equal(split.g.ny, f.g.ny + 2);
+assert.equal(split.lem.memory.turn, f.lem.memory.turn);
 assert.deepEqual(split.g.X.subarray(0, f.g.N), f.g.X);
 assert.deepEqual(split.g.Y.subarray(0, f.g.N), f.g.Y);
 assert.ok(Math.abs(split.elapsed - f.elapsed) < .01);
@@ -185,3 +186,52 @@ console.log('Marine export and stranded sediment passed.');
   assert.ok(spread.ledger.offshore > 0);
   assert.ok(Math.abs(spread.ledger.offshore + spread.ledger.bedChange - 1e6) < .01);
 }
+
+// Fine subdivisions share the original random intervals. Routing once per
+// subdivision remains available as the historical sensitivity control.
+{
+  const run = (routing, substeps) => finish(w, 8000, { polish: 3, substeps, routing });
+  const original = run('step', 1);
+  assert.deepEqual(f.h, original.h);
+  assert.deepEqual(f.lem.down, original.lem.down);
+  const turns = f.lem.memory.turn;
+  assert.equal(run('fixed', 2).lem.memory.turn, turns);
+  assert.equal(run('step', 2).lem.memory.turn, 2 * (turns - 1) + 1);
+  assert.throws(() => run('unknown', 1), RangeError);
+  const m = makeLem({nx: 8, ny: 8, dx: 100});
+  const flat = new Float64Array(64).fill(10);
+  flat[0] = 0;
+  m.route(flat, 0, null, null, null, 17);
+  const first = m.fill.slice(), path = m.down.slice();
+  m.route(flat, 0, null, null, null, 17);
+  assert.deepEqual(m.fill, first);
+  assert.deepEqual(m.down, path);
+  m.route(flat, 0);
+  assert.equal(m.memory.turn, 18);
+  assert.notDeepEqual(m.fill, first);
+}
+
+// A single eroding cell draining straight to the sea has no upstream load.
+// Choose K so that d(h/H)/d(t/T) = -(h/H)^n. Then h(T)=H*n^(-1/(n-1)).
+{
+  const dx = 1000, n = 2.3, G = 1, H = 80, years = 10000;
+  const exact = H * n ** (-1 / (n - 1));
+  let previous = Infinity;
+  for (const steps of [16, 32, 64, 128]) {
+    const m = makeLem({nx: 2, ny: 1, dx, n, G});
+    const h = Float64Array.of(0, H), rise = new Float64Array(2);
+    m.route(h, 0);
+    const K = (1 + G) * H / years / (m.Q[1] ** THETA * H / m.len[1]) ** n;
+    const rock = Float64Array.of(0, K);
+    let exported = 0;
+    for (let j = 0; j < steps; j++) {
+      exported += m.step(h, years / steps, {rise, rock, sea: 0, keep: true});
+    }
+    assert.ok(Math.abs(exported - (H - h[1]) * dx ** 2) < 1e-5);
+    const error = Math.abs(h[1] - exact);
+    assert.ok(error < previous * .55);
+    previous = error;
+  }
+  assert.ok(previous < .14);
+}
+console.log('Routing intervals, analytic incision and sediment export passed.');

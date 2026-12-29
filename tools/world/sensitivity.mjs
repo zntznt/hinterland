@@ -10,6 +10,11 @@ const probes = {548:[322515], 311:[448031,259148]}[seed];
 assert.ok(probes, 'Expected seed 548 or 311');
 const place = JSON.parse(fs.readFileSync(new URL('../../src/world/places.json', import.meta.url))).find(p=>p.key==='nz');
 const dx = 604, ref = makeGrid(dx, 30000);
+const requested = process.argv.slice(3);
+const variants = seed === 548 ? [{}, {southRows:25}, {southRows:50}] :
+  [{}, ...['step', 'interval', 'fixed'].map(routing => ({substeps:2, routing}))];
+const label = o => o.routing ?? (o.southRows ? String(o.southRows) : 'base');
+for (const name of requested) assert.ok(variants.some(o=>label(o)===name), 'Unknown variant ' + name);
 const w = growLand(seed, place, past);
 assert.ok(!w.S.burst, 'Cannot replay mutable volcanic event state');
 
@@ -19,7 +24,15 @@ function measure(f, options) {
   assert.deepEqual(X.subarray(0,ref.N), ref.X);
   assert.deepEqual(Y.subarray(0,ref.N), ref.Y);
   assert.ok(Math.abs(f.elapsed - w.S.years) < .01);
+  const clock = lem.memory.turn;
   const W = water(f);
+  const totalLake = {km2:0, km3:0};
+  for (let i=0; i<N; i++) {
+    if (W.lake[i] && X[i]>=0 && X[i]<SHEET.w && Y[i]>=0 && Y[i]<SHEET.h) {
+      totalLake.km2+=dx*dx/1e6;
+      totalLake.km3+=W.lake[i]*dx*dx/1e9;
+    }
+  }
   assert.equal(lem.count,N);
   const km = i => [X[i]/1000,Y[i]/1000];
   const external = Float64Array.from(into.Q);
@@ -29,7 +42,7 @@ function measure(f, options) {
   }
   const inlets = into.list.map(i=>({i,km:km(i),q:into.Q[i]/31557600,mud:into.P[i]})).sort((a,b)=>b.q-a.q);
   const total = inlets.reduce((v,a)=>v+a.q,0);
-  console.log(JSON.stringify({seed,options,total,largest:inlets.slice(0,3)}));
+  console.log(JSON.stringify({seed,options,clock,totalLake,total,largest:inlets.slice(0,3)}));
   for (const start of probes) {
     const surface = h[start]+W.lake[start], seen = new Uint8Array(N);
     const queue = W.lake[start] ? [start] : [];
@@ -84,6 +97,7 @@ function measure(f, options) {
       upstreamExternal:external[pass]/31557600,end,endKm:km(end),endHeight:h[end]}));
   }
 }
-for (const options of (seed===548 ? [{},{southRows:25},{southRows:50}] : [{},{substeps:2}])) {
+for (const options of variants) {
+  if (requested.length && !requested.includes(label(options))) continue;
   measure(finish(w,dx,options),options);
 }

@@ -350,11 +350,12 @@ export function externalSupply(w, inIt) {
 }
 
 // The last act at a finer grain: valleys the coarse grid could not hold, then the ice-age sea falls and returns.
-export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets = true, drainExposed = true, southRows = 0, substeps = 1 } = {}) {
+export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets = true, drainExposed = true, southRows = 0, substeps = 1, routing = 'interval' } = {}) {
   // Diagnostic runs must stay inside the coarse interpolation domain.
   if (!Number.isInteger(southRows) || southRows < 0 ||
       (southRows && 30e3 + (southRows + 1) * dx > w.g.margin - 2 * w.g.dx)) throw new RangeError('Invalid south extension');
   if (!Number.isInteger(substeps) || substeps < 1) throw new RangeError('Invalid fine subdivisions');
+  if (!['interval', 'step', 'fixed'].includes(routing)) throw new RangeError('Unknown routing schedule');
   const T0 = Date.now(), { S, place } = w, g = makeGrid(dx, 30e3, southRows), { nx, ny, N } = g, begin = w.elapsed, L = layers(g, S, false, begin), h = F64(N), run = F64(N), rock = F64(N), rise = F64(N), before = F64(N), look = columnReader(w, L), gate = new Uint8Array(N);
   const fineYears = S.years - begin - iceYears;
   if (!(fineYears > 0) || !Number.isInteger(polish) || polish <= 0) throw new RangeError('Reserve fine steps before the sea-level record');
@@ -399,13 +400,21 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets
   };
   const outlets = ring;
   let delivered = 0, eroded = 0;
+  // One random field per original fine interval, including each sea-level
+  // interval. 'step' reproduces the former draws. 'fixed' holds the graph
+  // and shore between subdivisions for a separate integration control.
+  let epoch = 0;
   let mud; const act = (years, steps, sea) => {
     const dt = years / steps;
     for (let t = 0; t < steps; t++) {
-      refreshShore(sea);
+      const first = t % substeps === 0;
+      if (first) epoch++;
+      const keep = routing === 'fixed' && !first;
+      if (!keep) refreshShore(sea);
       rising(L.ground, clock + dt / 2, now, g, broad);
       for (let i = 0; i < N; i++) { if (open[i] || gate[i]) now[i] = 0; rock[i] = w.erode * L.kind(i).weak; rise[i] = (now[i] + bent[i]) * dt; before[i] = h[i]; }
-      lem.step(h, dt, { rise, rock, runoff: run, sea, open });
+      lem.step(h, dt, { rise, rock, runoff: run, sea, open, keep,
+        epoch: routing === 'step' ? undefined : epoch });
       // The terminal has already moved with the crust. Cut relative to
       // current sea level and let settle charge the cut to the column.
       for (const i of outlets) {

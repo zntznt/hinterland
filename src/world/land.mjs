@@ -544,3 +544,9 @@ export function revive(seed, place, setting, dx, kept) {
   return { g, h, run, L, lem, S, place, open, gate, worn, into };
 }
 export { climb, THETA };
+
+// New regional lands only. Diagnostic replays still use finish with their
+// historical switches. The coarse parent and saved columns are unchanged.
+export const regionalCorrections = Object.freeze({
+  normalRim:true, movingSills:true, projectedWet:true, forwardOnly:true, marineLimit:'both'
+});

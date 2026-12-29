@@ -256,7 +256,7 @@ function edgeLow(h, ring, k, reach) {
   for (let d = -reach; d <= reach; d++) if (h[ring[(k + d + n) % n]] < z) return false;
   return true;
 }
-function doors(g, h, gate) {
+export function doors(g, h, gate) {
   const open = new Uint8Array(g.N), ring = perimeter(g), reach = Math.round(45e3 / g.dx);
   for (let k = 0; k < ring.length; k++) {
     const i = ring[k];
@@ -271,9 +271,19 @@ function doors(g, h, gate) {
 export const mudOf = (km2, mm, T, relief) => NUM.load * Math.pow(km2 * mm / 1e6, .31) * Math.sqrt(km2) * relief / 1e3 * Math.max(2, T) * 1e9 / NUM.crust; // m3 of rock a year
 const noInflow = N => ({ Q: F64(N), A: F64(N), P: F64(N), list: [] });
 // Edges with the country's inside beyond them: the ground there falls towards us, so water comes in over them and none leaves.
-function landward(g, inland) {
-  const { nx, ny } = g, deep = Math.round(45e3 / g.dx), c = (v, n) => Math.min(n - 1 - deep, Math.max(deep, v)), out = F64(g.N);
-  for (let i = 0; i < g.N; i++) { const x = i % nx, y = i / nx | 0; if ((x === 0 || y === 0 || x === nx - 1 || y === ny - 1) && inland[i] > 0) out[i] = Math.max(0, inland[i] - inland[c(y, ny) * nx + c(x, nx)]); } return out; // how squarely the edge faces the fall
+// The legacy clamp moves the sample sideways near corners. In the
+// experimental mode only move along the inward normal of the edge.
+// Actual corners touch two edges and retain the diagonal reference.
+export function landward(g, inland, normalRim = false) {
+  const {nx,ny}=g, deep=Math.round(45e3/g.dx), out=F64(g.N);
+  const inside=(v,n)=>normalRim && v>0 && v<n-1 ? v :
+    Math.min(n-1-deep,Math.max(deep,v));
+  for(const i of perimeter(g)){
+    if(inland[i]<=0)continue;
+    const j=inside(Math.floor(i/nx),ny)*nx+inside(i%nx,nx);
+    out[i]=Math.max(0,inland[i]-inland[j]);
+  }
+  return out;
 }
 // Runoff is rounded to whole mm in the donor table. A zero gives no evidence
 // for a perennial input. Do not invent discharge or reserve an inlet for it.
@@ -376,7 +386,7 @@ export function externalSupply(w, inIt) {
 }
 
 // The last act at a finer grain: valleys the coarse grid could not hold, then the ice-age sea falls and returns.
-export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets = true, drainExposed = true, southRows = 0, padding, substeps = 1, iceSubsteps = substeps, routing = 'interval', feedback = 'interval', movingSills = false, projectedWet = false, forwardOnly = false, nonlinear, inspect, beforeSolve, record, marineLimit = 'off' } = {}) {
+export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets = true, drainExposed = true, normalRim = false, southRows = 0, padding, substeps = 1, iceSubsteps = substeps, routing = 'interval', feedback = 'interval', movingSills = false, projectedWet = false, forwardOnly = false, nonlinear, inspect, beforeSolve, record, marineLimit = 'off' } = {}) {
   // Diagnostic runs must stay inside the coarse interpolation domain.
   if (!Number.isSafeInteger(southRows) || southRows < 0) throw new RangeError('Invalid south extension');
   if (![substeps, iceSubsteps].every(n => Number.isInteger(n) && n > 0)) throw new RangeError('Invalid fine subdivisions');
@@ -403,7 +413,7 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets
     if (b < 0) continue; open[b] = 0; if (!into.A[b]) into.list.push(b); into.A[b] += area; into.Q[b] += water; into.P[b] += mud; }
   // A falling sea exposes drainage paths beyond the cropped grid. Use
   // the same 45 km lows as land outlets, excluding incoming catchments.
-  const ring = perimeter(g), inner = landward(g, L.ground.inland), reach = Math.round(45e3 / dx);
+  const ring = perimeter(g), inner = landward(g, L.ground.inland, normalRim), reach = Math.round(45e3 / dx);
   if (drainExposed) for (const i of ring) if (inner[i]) open[i] = 0;
   let fallback = -1;
   const refreshShore = sea => {

@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Hinterlands: region and seed 548 outlet switch</title>
+<style>body{margin:0;background:#f4efe4}canvas{display:block;width:1800px;height:1150px}</style>
+<canvas id="overview" width="1800" height="1150" role="img" aria-label="Relief map of the whole playable Hinterlands region with rivers, sea and the seed 548 site"></canvas>
+<canvas id="detail" width="1800" height="1150" role="img" aria-label="Paired maps of the seed 548 site: catchment and route to exit in the control run and with the domain 30.2 km wider to the east"></canvas>
+<script>
+'use strict';
+const W = 1800, H = 1150, SHEET = [483200, 302000];
+const PAPER = '#f4efe4', INK = '#1f272c', SOFT = '#5b6264', RIVER = '#1f5b82', RUN = ['#c23a22', '#4c2272'];
+const SERIF = '"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif', SANS = '"Avenir Next","Helvetica Neue",Arial,sans-serif';
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const num = (v, d = 0) => v.toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d}).replace('-', '\u2212');
+const metres = v => num(v, Math.abs(v) < 100 ? 1 : 0) + ' m';
+const flow = q => q >= 1e8 ? num(q / 1e9, q < 1e10 ? 2 : 1) + ' km³/yr' : num(q / 1e6, 1) + ' M m³/yr';
+const place2 = (x, y) => `${num(Math.abs(x) / 1000)} km ${x < 0 ? 'W' : 'E'}, ${num(Math.abs(y) / 1000)} km ${y < 0 ? 'N' : 'S'}`;
+const quantile = (a, q) => { const s = Float64Array.from(a).sort(); return s.length ? s[Math.round((s.length - 1) * q)] : 0; };
+
+/* ---------- fields ---------- */
+function blur(a, nx, ny, sd) {
+  const r = Math.ceil(sd * 2.5), k = Array.from({length: 2 * r + 1}, (_, i) => Math.exp(-((i - r) ** 2) / (2 * sd * sd)));
+  const sum = k.reduce((p, q) => p + q), t = new Float32Array(a.length), o = new Float32Array(a.length);
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { let s = 0; for (let i = -r; i <= r; i++) s += k[i + r] * a[y * nx + clamp(x + i, 0, nx - 1)]; t[y * nx + x] = s / sum; }
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { let s = 0; for (let i = -r; i <= r; i++) s += k[i + r] * t[clamp(y + i, 0, ny - 1) * nx + x]; o[y * nx + x] = s / sum; }
+  return o;
+}
+// Interpolating cubic spline: exact at every cell centre, smooth between. Adds no invented detail.
+function sample(a, nx, ny, V, w, h) {
+  const c = Float64Array.from(a, v => Number.isFinite(v) ? v : 0), z = Math.sqrt(3) - 2;
+  const filter = (o, n, st) => {
+    let s = 0, p = 1;
+    for (let i = 0; i < n; i++) c[o + i * st] *= 6;
+    for (let i = 0; i < Math.min(n, 14); i++, p *= z) s += c[o + i * st] * p;
+    c[o] = s;
+    for (let i = 1; i < n; i++) c[o + i * st] += z * c[o + (i - 1) * st];
+    const e = o + (n - 1) * st;
+    c[e] = z / (z * z - 1) * (c[e] + z * c[e - st]);
+    for (let i = n - 2; i >= 0; i--) c[o + i * st] = z * (c[o + (i + 1) * st] - c[o + i * st]);
+  };
+  for (let y = 0; y < ny; y++) filter(y * nx, nx, 1);
+  for (let x = 0; x < nx; x++) filter(x, ny, nx);
+  const axis = (n, org, m) => {
+    const I = new Int32Array(m * 4), K = new Float64Array(m * 4);
+    for (let p = 0; p < m; p++) {
+      const u = clamp(org + (p + .5) / V.s - .5, -.5, n - .5), i = Math.floor(u), f = u - i, g = 1 - f;
+      K.set([g * g * g / 6, 2 / 3 - f * f * (2 - f) / 2, 2 / 3 - g * g * (2 - g) / 2, f * f * f / 6], p * 4);
+      for (let j = 0; j < 4; j++) { const q = i - 1 + j; I[p * 4 + j] = clamp(q < 0 ? -q : q > n - 1 ? 2 * (n - 1) - q : q, 0, n - 1); }
+    }
+    return [I, K];
+  };
+  const [xi, xk] = axis(nx, V.c, w), [yi, yk] = axis(ny, V.r, h), t = new Float32Array(ny * w), out = new Float32Array(w * h);
+  for (let y = 0; y < ny; y++) for (let x = 0; x < w; x++) { let s = 0; for (let j = x * 4; j < x * 4 + 4; j++) s += xk[j] * c[y * nx + xi[j]]; t[y * w + x] = s; }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (let j = y * 4; j < y * 4 + 4; j++) s += yk[j] * t[yi[j] * w + x]; out[y * w + x] = s; }
+  return out;
+}
+
+/* ---------- relief ---------- */
+const lut = stops => {
+  const o = new Float32Array(768);
+  for (let i = 0; i < 256; i++) {
+    const t = i / 255; let k = 1; while (k < stops.length - 1 && stops[k][0] < t) k++;
+    const [a, p] = stops[k - 1], [b, q] = stops[k], f = clamp((t - a) / (b - a), 0, 1);
+    for (let j = 0; j < 3; j++) o[i * 3 + j] = p[j] + (q[j] - p[j]) * f;
+  }
+  return o;
+};
+const LAND = lut([[0, [139, 158, 122]], [.18, [165, 176, 134]], [.36, [199, 195, 152]], [.54, [207, 184, 141]], [.7, [180, 151, 117]], [.85, [170, 157, 143]], [1, [243, 240, 233]]]);
+const SEA = lut([[0, [176, 204, 206]], [.3, [133, 174, 187]], [.65, [90, 137, 160]], [1, [55, 97, 126]]]);
+const tint = (z, S) => clamp(z / S.top, 0, 1) ** .65;
+
+function stats(F, z, dx) {
+  const {nx, ny, wet} = F, b = blur(z, nx, ny, 2.5), land = [], deep = [], slope = [], local = [];
+  for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) {
+    const i = y * nx + x;
+    if (wet[i]) { deep.push(-z[i]); continue; }
+    land.push(z[i]); local.push(Math.abs(z[i] - b[i]));
+    slope.push(Math.hypot(z[i + 1] - z[i - 1], z[i + nx] - z[i - nx]) / (2 * dx));
+  }
+  return {top: Math.max(quantile(land, .997), 1), deep: Math.max(quantile(deep, .97), 1), ex: .85 / (quantile(slope, .9) || 1), local: quantile(local, .9) || 1};
+}
+
+function relief(ctx, R, V, F, z, S, dx, focus) {
+  const {nx, ny} = F, {w, h} = R, land = Float32Array.from(F.wet, v => v ? 0 : 1);
+  const Z = sample(z, nx, ny, V, w, h), B = sample(blur(z, nx, ny, 2.5), nx, ny, V, w, h);
+  const M = sample(land, nx, ny, V, w, h), N = sample(blur(land, nx, ny, 1.7), nx, ny, V, w, h), C = sample(F.catchment, nx, ny, V, w, h);
+  const img = ctx.createImageData(w, h), D = img.data, g = S.ex * V.s / (2 * dx), s2 = Math.SQRT1_2;
+  const edge = (A, p, l, r, u, d) => (A[p] - .5) / Math.max(Math.hypot(A[r] - A[l], A[d] - A[u]) / 2, 1e-3); // signed distance, px
+  for (let y = 0, p = 0; y < h; y++) for (let x = 0; x < w; x++, p++) {
+    const o = p * 4, u = V.c + (x + .5) / V.s, v = V.r + (y + .5) / V.s;
+    D[o + 3] = 255;
+    if (u < 0 || v < 0 || u > nx || v > ny) { D[o] = 244; D[o + 1] = 239; D[o + 2] = 228; continue; }
+    const l = x ? p - 1 : p, r = x < w - 1 ? p + 1 : p, up = y ? p - w : p, dn = y < h - 1 ? p + w : p;
+    const gx = -(Z[r] - Z[l]) * g, gy = -(Z[dn] - Z[up]) * g, n = 1 / Math.sqrt(1 + gx * gx + gy * gy);
+    // four soft lights, strongest from the north-west; zero on level ground
+    const sh = s2 * n * (.58 * (-gx - gy) * s2 - .2 * gy - .16 * gx + .06 * (gx - gy) * s2 + 1) - s2;
+    const a = clamp(edge(M, p, l, r, up, dn) + .5, 0, 1);
+    const lk = Math.round(tint(Z[p], S) * 255) * 3, sk = Math.round(clamp(-Z[p] / S.deep, 0, 1) ** .6 * 255) * 3;
+    const tex = 1 + .085 * clamp((Z[p] - B[p]) / S.local, -1.3, 1.3), dark = clamp(-sh * 1.35, 0, .85), lite = clamp(sh * 1.7, 0, .42), near = .5 * clamp(N[p] * 1.7, 0, 1);
+    const c = [0, 0, 0];
+    for (let j = 0; j < 3; j++) {
+      let q = LAND[lk + j] * tex * (1 - dark * [.86, .8, .62][j]); q += ([255, 250, 234][j] - q) * lite;
+      let e = SEA[sk + j]; e += ([201, 220, 215][j] - e) * near; e *= 1 + clamp(sh, -.4, .2) * .3;
+      c[j] = e + (q - e) * a;
+    }
+    const coast = .62 * clamp(1.35 - Math.abs(edge(M, p, l, r, up, dn)), 0, 1);
+    for (let j = 0; j < 3; j++) c[j] += ([38, 66, 82][j] - c[j]) * coast;
+    const ce = edge(C, p, l, r, up, dn), inside = clamp(ce + .5, 0, 1);
+    if (focus) {
+      const grey = .3 * c[0] + .59 * c[1] + .11 * c[2];
+      for (let j = 0; j < 3; j++) {
+        const out = (c[j] * .62 + grey * .38) * .7 + [244, 239, 228][j] * .3, inn = c[j] * .74 + [244, 178, 58][j] * .26;
+        c[j] = out + (inn - out) * inside;
+      }
+    }
+    const line = (focus ? .95 : .85) * clamp((focus ? 1.7 : 1.35) - Math.abs(ce), 0, 1);
+    for (let j = 0; j < 3; j++) D[o + j] = c[j] + ([122, 74, 8][j] - c[j]) * line;
+  }
+  ctx.putImageData(img, R.x, R.y);
+}
+
+/* ---------- vector layers ---------- */
+const project = (R, V) => (c, r) => [R.x + (c - V.c) * V.s, R.y + (r - V.r) * V.s];
+const centre = (F, P) => i => P(i % F.nx + .5, Math.floor(i / F.nx) + .5);
+const riverWidth = (q, K) => .75 + 4.4 * clamp(Math.log(q / K.min) / Math.log(K.max / K.min), 0, 1) ** 1.5;
+const riverScale = F => { const q = F.Q.filter((v, i) => !F.wet[i] && v > 0); return {min: quantile(q, .86) || 1, max: Math.max(quantile(q, 1), 2 * (quantile(q, .86) || 1))}; };
+
+function rivers(ctx, F, xy, K) {
+  const {Q, down, wet} = F, fed = new Uint8Array(Q.length), on = i => !wet[i] && Q[i] >= K.min;
+  const cells = Array.from(Q.keys()).filter(on).sort((a, b) => Q[a] - Q[b]);
+  for (const i of cells) fed[down[i]] = 1;
+  ctx.strokeStyle = RIVER; ctx.lineCap = ctx.lineJoin = 'round';
+  for (const a of cells) {
+    const b = down[a]; if (b === a) continue;
+    const A = xy(a), Bp = xy(b), m = [(A[0] + Bp[0]) / 2, (A[1] + Bp[1]) / 2];
+    ctx.lineWidth = riverWidth(Q[a], K); ctx.beginPath();
+    if (!fed[a]) { ctx.moveTo(...A); ctx.lineTo(...m); }
+    if (!wet[b]) {
+      ctx.moveTo(...m); const c = down[b];
+      if (c === b) ctx.lineTo(...Bp); else { const E = xy(c); ctx.quadraticCurveTo(...Bp, (Bp[0] + E[0]) / 2, (Bp[1] + E[1]) / 2); }
+    }
+    ctx.stroke();
+  }
+}
+function route(ctx, pts, color, width, dash = []) {
+  const trace = () => {
+    ctx.beginPath(); ctx.moveTo(...pts[0]);
+    for (let i = 1; i < pts.length - 1; i++) ctx.quadraticCurveTo(...pts[i], (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2);
+    ctx.lineTo(...pts[pts.length - 1]); ctx.stroke();
+  };
+  ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.strokeStyle = PAPER; ctx.lineWidth = width + 3.4; if (!dash.length) trace();
+  ctx.setLineDash(dash); ctx.strokeStyle = color; ctx.lineWidth = width; trace(); ctx.setLineDash([]);
+}
+function arrows(ctx, pts, color) {
+  let run = 45;
+  for (let i = 2; i < pts.length - 3; i++) {
+    run += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    if (run < 95) continue; run = 0;
+    ctx.save(); ctx.translate(...pts[i]); ctx.rotate(Math.atan2(pts[i + 2][1] - pts[i - 2][1], pts[i + 2][0] - pts[i - 2][0]));
+    ctx.beginPath(); ctx.moveTo(9, 0); ctx.lineTo(-6, -7); ctx.lineTo(-3, 0); ctx.lineTo(-6, 7); ctx.closePath();
+    ctx.fillStyle = color; ctx.strokeStyle = PAPER; ctx.lineWidth = 3; ctx.stroke(); ctx.fill(); ctx.restore();
+  }
+}
+function siteMark(ctx, [x, y]) {
+  for (const [r, c] of [[11, PAPER], [9, INK], [6, PAPER], [3.2, INK]]) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = c; ctx.fill(); }
+}
+function exitMark(ctx, [x, y], color) {
+  for (const [r, c] of [[12, PAPER], [9, color]]) { ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath(); ctx.fillStyle = c; ctx.fill(); }
+}
+function line(ctx, a, b, color, width, dash = []) { ctx.setLineDash(dash); ctx.lineCap = 'butt'; ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke(); ctx.setLineDash([]); }
+
+/* ---------- type and label placement ---------- */
+function text(ctx, s, x, y, font, color = INK, align = 'left', halo = 0) {
+  ctx.font = font; ctx.textAlign = align; ctx.textBaseline = 'alphabetic';
+  if (halo) { ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(244,239,228,.88)'; ctx.lineWidth = halo; ctx.strokeText(s, x, y); }
+  ctx.fillStyle = color; ctx.fillText(s, x, y);
+}
+function wrap(ctx, s, x, y, w, lh, font, color) {
+  ctx.font = font; let l = '';
+  for (const word of s.split(' ')) { if (l && ctx.measureText(l + ' ' + word).width > w) { text(ctx, l, x, y, font, color); y += lh; l = word; } else l = l ? l + ' ' + word : word; }
+  text(ctx, l, x, y, font, color); return y + lh;
+}
+// Labeler: bounds, boxes already taken, and points [x, y, weight] worth keeping visible.
+function labeler(R) {
+  const L = {boxes: [], keep: []};
+  L.pick = (w, h, cands) => {
+    let best, low = Infinity;
+    for (const [x, y, base = 0] of cands) {
+      let c = base;
+      if (x < R.x + 8 || y < R.y + 8 || x + w > R.x + R.w - 8 || y + h > R.y + R.h - 8) c += 1e7;
+      for (const b of L.boxes) if (x < b.x + b.w + 6 && x + w + 6 > b.x && y < b.y + b.h + 6 && y + h + 6 > b.y) c += 1e6;
+      for (const [px, py, k] of L.keep) if (px > x - 7 && px < x + w + 7 && py > y - 7 && py < y + h + 7) c += k;
+      if (c < low) { low = c; best = {x, y, w, h}; }
+    }
+    L.boxes.push(best); best.cost = low; return best;
+  };
+  L.near = ([ax, ay], w, h, gap = 16) => {
+    const out = [];
+    for (const d of [0, 14, 32, 60, 100, 150, 210, 280]) for (let k = 0; k < 16; k++) {
+      const c = Math.cos(k * Math.PI / 8), s = Math.sin(k * Math.PI / 8);
+      const reach = gap + d + Math.min(Math.abs(c) > .01 ? w / 2 / Math.abs(c) : 1e9, Math.abs(s) > .01 ? h / 2 / Math.abs(s) : 1e9);
+      out.push([ax + c * reach - w / 2, ay + s * reach - h / 2, d * .25 + (k % 8 ? 1 : 0)]);
+    }
+    return L.pick(w, h, out);
+  };
+  L.corner = (w, h) => {
+    const x = [R.x + 18, R.x + R.w / 2 - w / 2, R.x + R.w - 18 - w], y = [R.y + 18, R.y + R.h - 18 - h];
+    return L.pick(w, h, y.flatMap((v, j) => x.map((u, i) => [u, v, i % 2 * 6 + j * 2])));
+  };
+  return L;
+}
+function tagSize(ctx, rows) { let w = 0, h = 14; for (const [s, f, lh] of rows) { ctx.font = f; w = Math.max(w, ctx.measureText(s).width); h += lh; } return [Math.ceil(w) + 24, h]; }
+function tag(ctx, L, rows, anchor, accent, gap = 16) {
+  const [w, h] = tagSize(ctx, rows), b = anchor ? L.near(anchor, w, h, gap) : L.corner(w, h);
+  if (anchor) {
+    const e = [clamp(anchor[0], b.x, b.x + w), clamp(anchor[1], b.y, b.y + h)], d = Math.hypot(e[0] - anchor[0], e[1] - anchor[1]);
+    if (d > gap + 6) { const s = [anchor[0] + (e[0] - anchor[0]) * 11 / d, anchor[1] + (e[1] - anchor[1]) * 11 / d]; line(ctx, s, e, PAPER, 4); line(ctx, s, e, INK, 1.3); }
+  }
+  ctx.fillStyle = 'rgba(244,239,228,.95)'; ctx.fillRect(b.x, b.y, w, h);
+  ctx.strokeStyle = accent || 'rgba(31,39,44,.55)'; ctx.lineWidth = accent ? 1.6 : 1; ctx.strokeRect(b.x + .5, b.y + .5, w - 1, h - 1);
+  let y = b.y + 5; for (const [s, f, lh, c] of rows) { y += lh; text(ctx, s, b.x + 12, y - 3, f, c); }
+  return b;
+}
+function scaleBar(ctx, x, y, km, pxKm) {
+  const w = km * pxKm;
+  ctx.fillStyle = INK; ctx.fillRect(x, y, w, 7); ctx.fillStyle = PAPER; ctx.fillRect(x + w / 4, y + 1.5, w / 4, 4); ctx.fillRect(x + w * .75, y + 1.5, w / 4 - 1.5, 4);
+  text(ctx, '0', x, y - 7, `500 13px ${SANS}`, INK, 'center'); text(ctx, String(km / 2), x + w / 2, y - 7, `500 13px ${SANS}`, INK, 'center'); text(ctx, `${km} km`, x + w, y - 7, `500 13px ${SANS}`, INK, 'center');
+}
+function elevationKey(ctx, x, y, w, S) {
+  text(ctx, 'Elevation, m', x, y - 8, `500 13px ${SANS}`);
+  for (let i = 0; i < w; i++) { const k = Math.round(tint(i / (w - 1) * S.top, S) * 255) * 3; ctx.fillStyle = `rgb(${[0, 1, 2].map(j => Math.round(LAND[k + j]))})`; ctx.fillRect(x + i, y, 1, 12); }
+  const raw = S.top / 3, mag = 10 ** Math.floor(Math.log10(raw)), step = [5, 2, 1].map(m => m * mag).find(v => v <= raw);
+  for (let v = 0; v <= S.top; v += step) { const px = x + v / S.top * (w - 1); line(ctx, [px, y + 12], [px, y + 17], INK, 1); text(ctx, num(v, step < 1 ? 1 : 0), px, y + 31, `400 12.5px ${SANS}`, INK, 'center'); }
+}
+
+/* ---------- map 1: the region ---------- */
+function overview(ctx, F, dx) {
+  const R = {x: 0, y: 0, w: W, h: H}, s = 10.1 / 3020 * dx, sw = SHEET[0] / dx * s, sh = SHEET[1] / dx * s;
+  const sx = (W - sw) / 2, sy = 40, V = {s, c: -F.x0 / dx - sx / s, r: -F.y0 / dx - sy / s};
+  const P = project(R, V), xy = centre(F, P), S = stats(F, F.h, dx), K = riverScale(F), {nx, ny} = F;
+  relief(ctx, R, V, F, F.h, S, dx, false);
+  rivers(ctx, F, xy, K);
+  ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.rect(sx, sy, sw, sh); ctx.fillStyle = 'rgba(244,239,228,.66)'; ctx.fill('evenodd');
+  ctx.fillStyle = PAPER; ctx.fillRect(0, sy + sh + 16, W, H);
+  ctx.strokeStyle = INK; ctx.lineWidth = 1.4; ctx.strokeRect(sx, sy, sw, sh);
+  const small = `500 12.5px ${SANS}`;
+  for (let km = 0; km * 1000 <= SHEET[0]; km += 50) { const x = sx + km * 1000 / dx * s; line(ctx, [x, sy], [x, sy - 6], INK, 1.2); if (km % 100 === 0) text(ctx, km ? String(km) : '0 km', x, sy - 12, small, INK, 'center', 3); }
+  for (let km = 0; km * 1000 <= SHEET[1]; km += 50) { const y = sy + km * 1000 / dx * s; line(ctx, [sx, y], [sx - 6, y], INK, 1.2); if (km % 100 === 0) text(ctx, km ? String(km) : '0 km', sx - 12, y + 4.5, small, INK, 'right', 3); }
+
+  const L = labeler({x: sx, y: sy, w: sw, h: sh}), inSheet = (i, m = 1) => { const [x, y] = xy(i); return x > sx + m * s && x < sx + sw - m * s && y > sy + m * s && y < sy + sh - m * s; };
+  const cells = Array.from(F.h.keys());
+  for (const i of cells) if (!F.wet[i] && F.Q[i] >= K.min) L.keep.push([...xy(i), .4 + 3 * clamp(Math.log(F.Q[i] / K.min) / Math.log(K.max / K.min), 0, 1)]);
+  // summits: highest cells, at least 26 cells apart
+  const tops = [];
+  for (const i of cells.filter(i => !F.wet[i] && inSheet(i, 0)).sort((a, b) => F.h[b] - F.h[a])) {
+    if (tops.length === 4) break;
+    if (tops.every(t => Math.hypot(t % nx - i % nx, Math.floor(t / nx) - Math.floor(i / nx)) >= 26)) tops.push(i);
+  }
+  const mouth = cells.filter(i => !F.wet[i] && F.wet[F.down[i]] && inSheet(i, 0)).sort((a, b) => F.Q[b] - F.Q[a])[0];
+  const site = xy(F.site);
+  for (const p of [site, ...tops.map(xy), ...(mouth === undefined ? [] : [xy(mouth)])]) L.boxes.push({x: p[0] - 10, y: p[1] - 10, w: 20, h: 20});
+  siteMark(ctx, site);
+  const area = F.catchment.reduce((a, b) => a + b, 0) * dx * dx / 1e6, X = F.x0 + (F.site % nx + .5) * dx, Y = F.y0 + (Math.floor(F.site / nx) + .5) * dx;
+  tag(ctx, L, [['Seed 548 lake bed', `600 19px ${SERIF}`, 23], [place2(X, Y) + ' of the north-west corner',`400 14px ${SANS}`, 19], [`Outlined: ${num(area)} km² upstream`, `400 14px ${SANS}`, 19]], site);
+  // sea name goes at the wet point farthest from land and from the sheet edge
+  const dist = new Float32Array(nx * ny);
+  for (const i of cells) dist[i] = F.wet[i] && inSheet(i) ? 1e6 : 0;
+  for (let y = 1; y < ny; y++) for (let x = 1; x < nx - 1; x++) { const i = y * nx + x; dist[i] = Math.min(dist[i], dist[i - 1] + 1, dist[i - nx] + 1, dist[i - nx - 1] + 1.41, dist[i - nx + 1] + 1.41); }
+  for (let y = ny - 2; y >= 0; y--) for (let x = nx - 2; x > 0; x--) { const i = y * nx + x; dist[i] = Math.min(dist[i], dist[i + 1] + 1, dist[i + nx] + 1, dist[i + nx + 1] + 1.41, dist[i + nx - 1] + 1.41); }
+  const mid = cells.reduce((a, b) => dist[b] > dist[a] ? b : a, 0);
+  if (dist[mid] >= 4) {
+    const size = clamp(dist[mid] * s * .5, 22, 46), f = `italic 400 ${size}px ${SERIF}`, [x, y] = xy(mid); ctx.font = f;
+    const w = ctx.measureText('Sea').width, b = L.pick(w, size, [[x - w / 2, y - size / 2], [x - w / 2, y + size, 5], [x - w / 2, y - size * 2, 5]]);
+    if (b.cost < 1e6) text(ctx, 'Sea', b.x, b.y + size * .78, f, '#20485f');
+  }
+  const note = (p, rows, gap) => {
+    const [w, h] = tagSize(ctx, rows), b = L.near(p, w - 20, h - 10, gap); if (b.cost >= 1e6) return;
+    const left = b.x + b.w / 2 < p[0] - 12, x = left ? b.x + b.w : b.x; let y = b.y;
+    for (const [t, f, lh] of rows) { y += lh; text(ctx, t, x, y - 3, f, INK, left ? 'right' : 'left', 4); }
+  };
+  if (mouth !== undefined) {
+    const [x, y] = xy(mouth); ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fillStyle = PAPER; ctx.fill(); ctx.strokeStyle = RIVER; ctx.lineWidth = 2.4; ctx.stroke();
+    note([x, y], [['Largest mouth on sheet', `600 14px ${SANS}`, 18], [flow(F.Q[mouth]), `400 14px ${SANS}`, 18]], 9);
+  }
+  tops.forEach((i, k) => {
+    const [x, y] = xy(i); ctx.beginPath(); ctx.moveTo(x, y - 7); ctx.lineTo(x + 7, y + 5); ctx.lineTo(x - 7, y + 5); ctx.closePath(); ctx.strokeStyle = PAPER; ctx.lineWidth = 3; ctx.stroke(); ctx.fillStyle = INK; ctx.fill();
+    note([x, y], [[(k ? '' : 'Highest cell, ') + metres(F.h[i]), `600 14px ${SANS}`, 18]], 8);
+  });
+
+  text(ctx, 'The Hinterlands', sx, 1108, `500 36px ${SERIF}`);
+  text(ctx, `Playable sheet, ${num(SHEET[0] / 1000)} × ${num(SHEET[1] / 1000)} km. Seed 548, control run, after the first interval.`, sx, 1132, `400 13.5px ${SANS}`, SOFT);
+  elevationKey(ctx, 690, 1096, 230, S);
+  text(ctx, 'River flow, km³/yr', 985, 1088, `500 13px ${SANS}`);
+  [K.min, Math.sqrt(K.min * K.max), K.max].forEach((q, i) => { const x = 985 + i * 78; ctx.lineCap = 'round'; ctx.strokeStyle = RIVER; ctx.lineWidth = riverWidth(q, K); ctx.beginPath(); ctx.moveTo(x + 2, 1103); ctx.lineTo(x + 52, 1103); ctx.stroke(); text(ctx, String(+(q / 1e9).toPrecision(2)), x + 27, 1127, `400 12.5px ${SANS}`, INK, 'center'); });
+  const px = s / dx * 1000; scaleBar(ctx, sx + sw - 60 - 100 * px, 1100, 100, px);
+  text(ctx, `Cells ${num(dx / 1000, 2)} km. Shading exaggerated ×${num(+S.ex.toPrecision(2))}.`, sx + sw - 60 - 100 * px, 1131, `400 12.5px ${SANS}`, SOFT);
+  line(ctx, [sx + sw - 8, 1124], [sx + sw - 8, 1098], INK, 1.6); ctx.beginPath(); ctx.moveTo(sx + sw - 8, 1088); ctx.lineTo(sx + sw - 3, 1101); ctx.lineTo(sx + sw - 13, 1101); ctx.closePath(); ctx.fillStyle = INK; ctx.fill();
+  text(ctx, 'N', sx + sw - 8, 1140, `600 13px ${SANS}`, INK, 'center');
+  return L.boxes;
+}
+
+/* ---------- map 2: the outlet switch ---------- */
+function detail(ctx, frames, dx) {
+  const names = ['Control', '+30.2 km east'], side = 400, gap = 6, w = W - side, h = (H - gap) / 2, wide = Math.max(...frames.map(f => f.nx));
+  const S = stats(frames[0], frames[0].initial, dx), K = riverScale(frames[0]);
+  let c0 = 1e9, r0 = 1e9, r1 = -1e9;
+  const facts = frames.map(F => {
+    const cr = i => [i % F.nx, Math.floor(i / F.nx)], show = i => { const [c, r] = cr(i); c0 = Math.min(c0, c); r0 = Math.min(r0, r); r1 = Math.max(r1, r); };
+    F.path.forEach(show); F.catchment.forEach((v, i) => v && show(i));
+    const cum = [0]; for (let k = 1; k < F.path.length; k++) { const a = cr(F.path[k - 1]), b = cr(F.path[k]); cum.push(cum[k - 1] + Math.hypot(a[0] - b[0], a[1] - b[1]) * dx / 1000); }
+    const exit = F.path[F.path.length - 1], [c, r] = cr(exit);
+    return {cr, cum, exit, len: cum[cum.length - 1], area: F.catchment.reduce((a, b) => a + b, 0) * dx * dx / 1e6, x: F.x0 + (c + .5) * dx, y: F.y0 + (r + .5) * dx,
+      kind: F.wet[exit] ? 'Sea' : c === 0 || r === 0 || c === F.nx - 1 || r === F.ny - 1 ? 'Model edge' : 'Inland end'};
+  });
+  // both panels share one extent, so shapes and lengths compare directly
+  c0 -= 4; r0 -= 3.2; r1 += 4;
+  const c1 = wide + 1.5, s = Math.min(w / (c1 - c0), h / (r1 - r0)), V = {s, c: c1 - w / s, r: r0};
+  const key = (n, i) => facts[n].cr(frames[n].path[i]).join();
+  let shared = 0; while (shared + 1 < Math.min(frames[0].path.length, frames[1].path.length) && key(0, shared + 1) === key(1, shared + 1)) shared++;
+
+  ctx.fillStyle = PAPER; ctx.fillRect(0, 0, W, H);
+  const boxes = frames.map((F, n) => {
+    const R = {x: side, y: n * (h + gap), w, h}, P = project(R, V), xy = centre(F, P), G = frames[1 - n], f = facts[n], color = RUN[n];
+    relief(ctx, R, V, F, F.initial, S, dx, true);
+    ctx.save(); ctx.beginPath(); ctx.rect(R.x, R.y, R.w, R.h); ctx.clip();
+    const [ax, ay] = P(0, 0), [bx, by] = P(F.nx, F.ny);
+    ctx.save(); ctx.beginPath(); ctx.rect(ax, ay, bx - ax, by - ay); ctx.clip(); rivers(ctx, F, xy, K); ctx.restore();
+    ctx.strokeStyle = 'rgba(31,39,44,.75)'; ctx.lineWidth = 1.2; ctx.strokeRect(ax, ay, bx - ax, by - ay);
+    const a = P(-F.x0 / dx, -F.y0 / dx), b = P((SHEET[0] - F.x0) / dx, (SHEET[1] - F.y0) / dx);
+    ctx.setLineDash([9, 5]); ctx.strokeStyle = INK; ctx.lineWidth = 1.4; ctx.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]); ctx.setLineDash([]);
+
+    const pts = F.path.map(xy), ghost = G.path.map(centre(G, P)), site = xy(F.site), exit = xy(f.exit), L = labeler(R);
+    route(ctx, ghost, RUN[1 - n], 2.8, [1, 7]);
+    route(ctx, pts, color, 4); arrows(ctx, pts, color);
+    pts.forEach(p => L.keep.push([...p, 60])); ghost.forEach(p => L.keep.push([...p, 14]));
+    F.catchment.forEach((v, i) => v && L.keep.push([...xy(i), 1.5]));
+    for (const p of shared ? [site, exit, pts[shared]] : [site, exit]) L.boxes.push({x: p[0] - 12, y: p[1] - 12, w: 24, h: 24});
+    exitMark(ctx, exit, color); siteMark(ctx, site);
+    const head = `600 16px ${SANS}`, body = `400 14px ${SANS}`;
+    tag(ctx, L, [[names[n], `600 25px ${SERIF}`, 30, color], [`Domain ${num(F.nx * dx / 1000, 1)} km wide`, body, 19]]);
+    tag(ctx, L, [['Exit: ' + f.kind.toLowerCase(), head, 21, color], [`${num(f.len)} km from the site`, body, 19]], exit, color);
+    tag(ctx, L, [['Site', head, 21], [`Starting elevation ${metres(F.initial[F.site])}`, body, 19]], site);
+    if (shared > 0) {
+      const p = pts[shared]; ctx.beginPath(); ctx.arc(...p, 5, 0, 7); ctx.fillStyle = PAPER; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.stroke();
+      if (n) tag(ctx, L, [[`Routes part ${num(f.cum[shared])} km below the site`, body, 19]], p);
+    }
+    const px = s / dx * 1000, km = 50 * px > 110 ? 50 : 100, sb = L.corner(km * px + 74, 48);
+    ctx.fillStyle = 'rgba(244,239,228,.95)'; ctx.fillRect(sb.x, sb.y, sb.w, sb.h); scaleBar(ctx, sb.x + 24, sb.y + 28, km, px);
+    if (F.nx > frames[0].nx) {
+      const e = P(frames[0].nx, 0)[0], x2 = P(F.nx, 0)[0], label = 'Added 30.2 km', f2 = `600 13px ${SANS}`; ctx.font = f2;
+      line(ctx, [e, Math.max(ay, R.y)], [e, Math.min(by, R.y + R.h)], PAPER, 3.5); line(ctx, [e, Math.max(ay, R.y)], [e, Math.min(by, R.y + R.h)], RUN[1], 1.6);
+      const lw = Math.ceil(ctx.measureText(label).width), q = L.pick(lw + 14, 40, Array.from({length: 22}, (_, k) => [clamp((e + x2) / 2 - lw / 2 - 7, R.x + 9, R.x + R.w - lw - 23), R.y + 30 + k * 23, k * .1]));
+      ctx.fillStyle = 'rgba(244,239,228,.95)'; ctx.fillRect(q.x, q.y, q.w, 22); text(ctx, label, q.x + 7, q.y + 16, f2, RUN[1]);
+      line(ctx, [e + 2, q.y + 32], [x2 - 1, q.y + 32], PAPER, 5); line(ctx, [e + 2, q.y + 32], [x2 - 1, q.y + 32], RUN[1], 2);
+      for (const t of [e + 1, x2 - 1]) line(ctx, [t, q.y + 26], [t, q.y + 38], RUN[1], 2);
+    }
+    ctx.restore(); return L.boxes;
+  });
+
+  const x = 40, cw = 320, x2 = x + 164, body = `400 14px ${SANS}`;
+  text(ctx, 'Seed 548:', x, 70, `500 38px ${SERIF}`); text(ctx, 'the outlet switch', x, 112, `500 38px ${SERIF}`);
+  let y = wrap(ctx, 'With 30.2 km more model domain to the east, water from the same site leaves by a different exit.', x, 146, cw, 22, `400 16px ${SANS}`, INK) + 14;
+  names.forEach((t, n) => { const u = n ? x2 : x; line(ctx, [u, y], [u + 148, y], RUN[n], 4); text(ctx, t, u, y + 23, `600 15px ${SANS}`, RUN[n]); });
+  y += 48;
+  const rows = [['Route from site to exit', (F, f) => num(f.len) + ' km'], ['Exit', (F, f) => f.kind], ['Exit, from the sheet\u2019s north-west corner', (F, f) => place2(f.x, f.y)], ['Catchment above the site', (F, f) => num(f.area) + ' km²'], ['Flow at the site', F => flow(F.Q[F.site])],
+    ['Lake bed at the start', F => metres(F.initial[F.site])], ['Lake bed after the interval', F => metres(F.h[F.site])], ['Initial escape elevation', F => metres(F.fill[F.site])]];
+  rows.forEach(([t, get], k) => {
+    line(ctx, [x, y - 1], [x + cw, y - 1], 'rgba(31,39,44,.22)', 1); text(ctx, t, x, y + 17, `400 13px ${SANS}`, SOFT);
+    frames.forEach((F, n) => text(ctx, get(F, facts[n]), n ? x2 : x, y + 39, `600 ${k === 2 ? 14 : 18}px ${SANS}`)); y += 52;
+  });
+  y += 20;
+  const item = (label, draw) => { draw(y); text(ctx, label, x + 56, y + 5, body); y += 27; };
+  item('Catchment above the site', v => { ctx.fillStyle = 'rgba(244,178,58,.45)'; ctx.fillRect(x, v - 8, 40, 16); ctx.strokeStyle = 'rgb(122,74,8)'; ctx.lineWidth = 2; ctx.strokeRect(x, v - 8, 40, 16); });
+  item('Route in this run', v => RUN.forEach((c, n) => line(ctx, [x + n * 21, v], [x + 19 + n * 21, v], c, 4)));
+  item('Route in the other run', v => { ctx.lineCap = 'round'; RUN.forEach((c, n) => { ctx.fillStyle = c; for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.arc(x + 3 + n * 21 + k * 7, v, 1.6, 0, 7); ctx.fill(); } }); });
+  item('River, wider with more flow', v => { line(ctx, [x, v], [x + 19, v], RIVER, 1.2); line(ctx, [x + 19, v], [x + 40, v], RIVER, 3.6); });
+  item('Edge of the playable sheet', v => line(ctx, [x, v], [x + 40, v], INK, 1.4, [9, 5]));
+  y += 22; elevationKey(ctx, x, y, cw - 12, S); y += 58;
+  wrap(ctx, `Relief shows the starting surface. Rivers, catchments and routes follow the first interval. North is up. Cells ${num(dx / 1000, 2)} km, interpolated. Shading exaggerated ×${num(+S.ex.toPrecision(2))}.`, x, y, cw, 17, `400 12.5px ${SANS}`, SOFT);
+  return boxes;
+}
+
+window.render = data => {
+  const {dx, frames} = data;
+  if (!(dx > 0) || frames?.length !== 2) throw new Error('render needs dx and two frames: control, east');
+  for (const F of frames) for (const k of ['h', 'river', 'Q', 'wet', 'down', 'catchment', 'initial', 'fill'])
+    if (F[k]?.length !== F.nx * F.ny) throw new Error(`${k} must hold ${F.nx * F.ny} cells`);
+  const ctx = id => document.getElementById(id).getContext('2d');
+  // returned boxes let a caller check that no two labels collide
+  return {overview: overview(ctx('overview'), frames[0], dx), detail: detail(ctx('detail'), frames, dx)};
+};
+</script>
+</html>

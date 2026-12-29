@@ -40,7 +40,7 @@ export function lakeDeposit(load, discharge, area, room, speed = NUM.lakeFall) {
   return Math.min(room, load * fraction);
 }
 
-export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).far, gate, bed, inflow, movingSills = false }) {
+export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).far, gate, bed, inflow, movingSills = false, projectedWet = false, forwardOnly = false, initial }) {
   // inflow: rivers from beyond the grid, per cell: Q water, A land drained, P rock carried, m3 a year.
   // gate: cells at the edge where the ocean may enter. Low ground it cannot reach is a hollow, not sea.
   const N = nx * ny, s = dx * dx, wet = new Uint8Array(N), stack = new Int32Array(N);
@@ -103,16 +103,18 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
   }
 
   // A submerged cell can intercept only the sediment routed through it.
+  if (projectedWet && !movingSills) throw new RangeError('Projected wetness needs moving sills');
   const projected = movingSills ? F64() : null;
   const lake = new Uint8Array(N), spill = F64(), deposit = F64();
 
   // One step of dt years. rise: metres of rock uplift in the step, per cell. rock: K per cell.
   const slid = new Float64Array(N);
+  const potential = forwardOnly ? F64() : null;
+  let sweeps = 0;
   function step(h, dt, { rise, rock, sea = 0, runoff, open, keep = false, epoch }) {
     // keep: use the last step's rivers, which move far more slowly than heights do
     if (!keep) route(h, sea, runoff, open, undefined, epoch);
     else for (let q = 0; q < count; q++) { const i = order[q], b = down[i]; fill[i] = b === i ? (wet[i] ? sea : h[i]) : Math.max(h[i], fill[b] + 1e-6); }
-    for (let i = 0; i < N; i++) { P[i] = slid[i] / dt + (inflow ? inflow.P[i] : 0); slid[i] = 0; R[i] = 0; sedIn[i] = 0; }
     for (let i = 0; i < N; i++)
       lake[i] = !wet[i] && down[i] !== i && fill[i] > h[i] + 1e-3;
     // Project the spill along the current path after vertical ground
@@ -121,30 +123,60 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
     if (projected) for (let q = 0; q < count; q++) {
       const i = order[q], b = down[i], z = h[i] + rise[i];
       projected[i] = wet[i] ? sea : b === i ? z : Math.max(z, projected[b]);
+      // A basin filled to its rim last step can gain room immediately.
+      // Test the projected bed without the artificial flat-routing gradient.
+      if (projectedWet && !wet[i] && b !== i && projected[i] - z > 1e-9) lake[i] = 1;
     }
-    let out = 0;
-    for (let q = count - 1; q >= 0; q--) {
-      const i = order[q], b = down[i], u = rise[i] / dt;
-      if (b === i) { D[i] = -1; X[i] = 0; sedIn[i] = P[i] * dt; out += P[i] * dt; continue; }
-      let q0, q1;
-      if (lake[i]) {
-        const room = Math.max(0, (projected ?? fill)[i] - h[i] - rise[i]) * s;
-        const kept = lakeDeposit(P[i] * dt, Q[i], s, room);
-        deposit[i] = kept / s;
-        spill[i] = q0 = P[i] - kept / dt;
-        D[i] = -2; a0[i] = rise[i]; q1 = F[i] = 0;
-      } else {
-        const Qm = Math.pow(Q[i], THETA), hb = Math.max(h[b], fill[b]), S = Math.max((h[i] - hb) / len[i], 1e-7);
-        let ke = rock[i] * Math.pow(Math.max(Qm * S, 1e-3), n - 1);
-        if (steep[i] > 0) ke = Math.sqrt(ke * steep[i]); steep[i] = ke;
-        const g = G / A[i], base = lake[b] || down[b] === b ? fill[b] : h[b];
-        F[i] = ke * Qm / len[i]; D[i] = 1 / dt + F[i] - g * (R[i] - s / dt);
-        a0[i] = u - F[i] * (h[i] - base) + g * (P[i] + s * u);
-        q0 = P[i] + s * u + (R[i] - s / dt) * a0[i] / D[i]; q1 = lake[b] ? 0 : (R[i] - s / dt) * F[i] / D[i];
+    // With a fixed graph an implicit step can reverse a slope. The linear
+    // erosion term would then manufacture deposit and send negative load
+    // downstream. Solve again with incision disabled on those links.
+    // Hold slope memory and pending slide input fixed across iterations.
+    let out;
+    sweeps = 0;
+    for (;;) {
+      for (let i = 0; i < N; i++) { P[i] = slid[i] / dt + (inflow ? inflow.P[i] : 0); R[i] = 0; sedIn[i] = 0; }
+      out = 0;
+      for (let q = count - 1; q >= 0; q--) {
+        const i = order[q], b = down[i], u = rise[i] / dt;
+        if (b === i) { D[i] = -1; X[i] = 0; sedIn[i] = P[i] * dt; out += P[i] * dt; continue; }
+        let q0, q1;
+        if (lake[i]) {
+          const room = Math.max(0, (projected ?? fill)[i] - h[i] - rise[i]) * s;
+          const kept = lakeDeposit(P[i] * dt, Q[i], s, room);
+          deposit[i] = kept / s;
+          spill[i] = q0 = P[i] - kept / dt;
+          D[i] = -2; a0[i] = rise[i]; q1 = F[i] = 0;
+        } else {
+          if (!sweeps) {
+            const Qm = Math.pow(Q[i], THETA), hb = Math.max(h[b], fill[b]), S = Math.max((h[i] - hb) / len[i], 1e-7);
+            let ke = rock[i] * Math.pow(Math.max(Qm * S, 1e-3), n - 1);
+            if (steep[i] > 0) ke = Math.sqrt(ke * steep[i]); steep[i] = ke;
+            F[i] = ke * Qm / len[i];
+            if (potential) potential[i] = F[i];
+          }
+          const g = G / A[i], base = lake[b] || down[b] === b ? fill[b] : h[b];
+          D[i] = 1 / dt + F[i] - g * (R[i] - s / dt);
+          a0[i] = u - F[i] * (h[i] - base) + g * (P[i] + s * u);
+          q0 = P[i] + s * u + (R[i] - s / dt) * a0[i] / D[i]; q1 = lake[b] ? 0 : (R[i] - s / dt) * F[i] / D[i];
+        }
+        P[b] += q0; R[b] += q1;
       }
-      P[b] += q0; R[b] += q1;
+      for (let q = 0; q < count; q++) { const i = order[q], b = down[i]; if (b !== i) X[i] = D[i] === -2 ? a0[i] : (a0[i] + F[i] * (D[b] < 0 ? 0 : X[b])) / D[i]; }
+      sweeps++;
+      if (!potential) break;
+      let changed = false;
+      for (let q = 0; q < count; q++) {
+        const i = order[q], b = down[i];
+        if (b === i || lake[i] || potential[i] === 0) continue;
+        const base = D[b] < 0 ? fill[b] : h[b] + X[b];
+        const drop = (h[i] + X[i]) - base;
+        if (F[i] && drop < 0) { F[i] = 0; changed = true; }
+        else if (!F[i] && drop > 1e-9) { F[i] = potential[i]; changed = true; }
+      }
+      if (!changed) break;
+      if (sweeps >= 64) throw new Error('Flow-direction solve failed to settle');
     }
-    for (let q = 0; q < count; q++) { const i = order[q], b = down[i]; if (b !== i) X[i] = D[i] === -2 ? a0[i] : (a0[i] + F[i] * (D[b] < 0 ? 0 : X[b])) / D[i]; }
+    slid.fill(0);
     for (let q = 0; q < count; q++) { const i = order[q]; if (down[i] === i) h[i] += rise[i]; else { h[i] += X[i]; built[i] = Math.max(0, built[i] + X[i] - rise[i]); } }
     for (let i = 0; i < N; i++) if (lake[i]) h[i] += deposit[i];
     // slopes too steep to stand come down; the river below carries the fall away from the next step on
@@ -164,7 +196,16 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
     const stored = down[i] === i ? 0 : s * (lake[i] ? deposit[i] : X[i] - rise[i]);
     return { incoming, outgoing: incoming - stored, stored, nextSlide: slid[i] };
   };
-  return { nx, ny, dx, N, step, route, sent, balance, wet, reached: done, lake, fill, Q, A, down, len, order, sedIn, get count() { return count; },
+  // Fork at a routing boundary. A replay must route its first step.
+  // Forcing and geometry are shared read-only. The evolving arrays are private.
+  if (initial) {
+    steep.set(initial.steep); slid.set(initial.slid); built.set(initial.built);
+    Q.set(initial.Q); A.set(initial.A); turn = initial.turn;
+  }
+  const fork = ({bounded = forwardOnly, rewet = projectedWet} = {}) => makeLem({
+    nx, ny, dx, n, G, far, gate, bed, inflow, movingSills, forwardOnly:bounded, projectedWet:rewet,
+    initial:{steep, slid, built, Q, A, turn}});
+  return { nx, ny, dx, N, step, route, sent, balance, fork, get sweeps() { return sweeps; }, wet, reached: done, lake, fill, Q, A, down, len, order, sedIn, get count() { return count; },
     // which rivers are about to leave their beds: without it a land read back would not route its water the same way
     get memory() { return { built, turn, Q: Q.slice(), A: A.slice() }; }, set memory(m) { built.set(m.built); Q.set(m.Q); A.set(m.A); turn = m.turn; } };
 }

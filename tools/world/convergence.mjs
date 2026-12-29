@@ -8,6 +8,10 @@ import { water } from '../../src/world/water.mjs';
 
 const place = JSON.parse(fs.readFileSync(new URL('../../src/world/places.json', import.meta.url))).find(p=>p.key==='nz');
 const movingSills = !process.argv.includes('--legacy-sills');
+// Keep the coarse handoff common to all comparisons.
+const forwardOnly = process.argv.includes('--forward-only');
+const projectedWet = process.argv.includes('--rewet');
+assert.ok(!projectedWet || movingSills, 'Projected wetness needs moving sills');
 const w = growLand(311,place,past);
 assert.ok(!w.S.burst);
 const dx=604, area=dx*dx/1e6;
@@ -54,11 +58,11 @@ function observe(f,substeps) {
       changedTerminalKm2:moved*area,
       spillShiftKm:Math.hypot(X[pass]-X[old.pass],Y[pass]-Y[old.pass])/1000
     } : null;
-    console.log(JSON.stringify({movingSills,substeps,start,surface,pass,km:km(pass),end:terminals[start],
+    console.log(JSON.stringify({movingSills,forwardOnly,projectedWet,substeps,start,surface,pass,km:km(pass),end:terminals[start],
       flow:W.flow[pass],basinKm2:cells*area,lakeKm2:wet*area,volume,fixedVolume,total,comparison}));
     previous.set(start,{basin,mask,cells,wet,pass,terminals,reference:old?.reference??basin});
   }
 }
 for(const substeps of [1,2,4]) {
-  observe(finish(w,dx,{routing:'fixed',feedback:'interval',movingSills,substeps,iceSubsteps:1}),substeps);
+  observe(finish(w,dx,{routing:'fixed',feedback:'interval',movingSills,forwardOnly,projectedWet,substeps,iceSubsteps:1}),substeps);
 }

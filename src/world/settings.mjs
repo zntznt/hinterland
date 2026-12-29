@@ -2,7 +2,7 @@
 // the ground, and what the surface looked like when the story begins. It never says what the land looks like now.
 // Numbers marked gap are stand-ins until research/45-crust-numbers.md has them.
 import { SHEET } from './land.mjs';
-import { ROCK, num } from './numbers.mjs';
+import { ROCK, NUM, num } from './numbers.mjs';
 import { stream } from './rng.mjs';
 import { strata, field, sag, floor, DEEPEST } from './beds.mjs';
 
@@ -107,11 +107,16 @@ export function arc(r, n) {
 //   an old belt, long worn down > a rift that failed > the tearing open of the sea > what is going on today.
 // Swells and sags of the plate decide where the old rocks are bared and where they lie under flat beds.
 const H = {
+  // How high a belt can stand is set by the push that holds it up: about 1 km of broad height for each TN/m (Dielforder and Hampel 2021).
+  pushMeet: spread('push behind colliding crusts', 2.29, 0.50, 'TN/m', 'Dielforder and Hampel 2021: 2.6, give or take 1.4, worked out from friction and depth of the fault, not from heights'), pushArc: spread('push left to hold up the land behind a deep-sea trench', 1.84, 0.42, 'TN/m', 'the same, table 2, 14 coasts; worked out from their relief, so partly from their heights'),
+  swell: num('width of the mantle\'s swells', 1e6, 'm', 'measured', 'Hoggard and others 2016, 2,120 places at sea: about 1,000 km'), heave: num('height of the mantle\'s swells, standard deviation', 650 * (1 - NUM.water / NUM.mantle), 'm', 'derived', 'Hoggard and others 2017: 650 to 710 m at sea, where water weighs the floor down; on land the same push gives this'),
+  seaOld: num('sea level 80 million years ago', 170, 'm', 'measured', 'Muller and others 2008: 170 m, range 85 to 270; New Jersey alone gives 75 to 110'), oldStands: num('how much higher an old folded belt floats', (39.7 - 38.8) * 1e3 * (1 - NUM.crust / NUM.mantle), 'm', 'derived', '22: its crust is 39.7 km thick against 38.8'),
   broad: one('rise of the ground between belts, in a pulse', 30e-6, 60e-6, 'm/yr', 'Roberts and others 2012, Colorado Plateau; Westaway 2002 gives hundreds of metres since the middle Pliocene elsewhere'), pulse: one('length of a pulse', 5e6, 30e6, 'yr', 'Roberts and others 2012: 30, 20 and 5 million years'),
   oldCrust: num('share of land on old still crust', .49, '', 'measured', '22: shield and platform; little uplift there, Bridgland and Westaway 2008'),
   oldAge: spread('years since the old belt formed', 380e6, .35, 'yr', '30 belts'), oldWide: one('width of the old belt', 160e3, 400e3, 'm', '3 belts, cut to the sheet'),
   riftLong: one('length of one stretch of a rift', 120e3, 260e3, 'm', '4 rifts'), riftWide: one('width of a rift', 30e3, 52e3, 'm', '3 rifts'), fault: spread('length of a normal fault', 38e3, .85, 'm', '619 faults'), faultGap: spread('space between normal faults', 25e3, .78, 'm', 'East Africa, Basin and Range'), slip: spread('slip of a normal fault', .17e-3, .88, 'm/yr', '174 faults'),
 };
+num('of shores with something colliding, share where crusts meet and not sea floor', .4, '', 'derived', '22: active collision 4% of continental crust, arcs 6%');
 num('drop of a fault for its length', .03, 'm', 'measured', '45: .03 L^.92, 4,035 faults, R2 .85'); num('years a rift is active', 32e6, 'yr', 'drawn', '45: one case'); num('share of shores with nothing colliding', .66, '', 'gap', 'about 105,000 km of quiet shore against 55,000 km of active; general knowledge');
 num('faults outside rifts as closely set as inside them, half of them following the old grain', 0, '', 'gap', '45 has no count for plains'); num('turn of one event against the last; share of slip that lifts', 0, '', 'gap', 'chosen until sourced');
 
@@ -157,7 +162,7 @@ export function past(r, n) {
     const at = q => { const c = cuts[Math.max(0, Math.min(cuts.length - 1, q))]; return c[1] + (v - c[0]) * c[2]; }, e = k < cuts.length - 1 ? smooth(cuts[k + 1][0] - 14e3, cuts[k + 1][0], v) : 0;
     return a - (at(k) * (1 - e) + at(k + 1) * e) + rough(n, x, y, 10e3, 6e4);
   };
-  const high = M.edgeHigh(r);
+  M.edgeHigh(r); // ponytail: old draw kept, so the rest of the land stays the same
   rift(oldA + .35 * r.normal(), r.between(-.1, .55) * wide, years * .02, Math.min(years * .8, 32e6), 'a failed rift'); // rifts follow old belts
   // Crust under strain breaks into blocks: faults of measured length and spacing, each dropping or lifting as much as its length allows,
   // most of them along the old grain. Pulled apart, one side mostly drops; pushed, one side mostly climbs.
@@ -174,16 +179,19 @@ export function past(r, n) {
   };
   // The ground between the belts rises too, in pulses, broadest waves strongest; the oldest crust hardly moves.
   const still = Array.from({ length: 14 }, () => r.u() < H.oldCrust), firm = (x, y) => { const X = x + 3e4 * n(x, y, 8e4), Y = y + 3e4 * n(x + 5e5, y, 8e4); let s = 0, a = 0; seeds.forEach(([p, q], k) => { const w = Math.exp(-((X - p) ** 2 + (Y - q) ** 2) / 5e9); s += w; a += still[k] ? w : 0; }); return s ? a / s * (1 - inOld(x, y)) : 0; };
+  // The mantle below holds the land up here and lets it down there, in swells about 1,000 km across that come and go: over time as
+  // much sinks as rises, so there is low country to flood and to fill with mud. Old crust rides it like any other.
+  const heave = () => { const o = own.u() * 1e8, raw = (x, y) => n(x + o, y + o / 3, H.swell / 2) + .5 * n(x + o / 2, y + o, H.swell / 4), a = Array.from({ length: 4000 }, () => raw(own.between(0, 4e9), own.between(0, 4e9))), sd = Math.sqrt(a.reduce((p, q) => p + q * q, 0) / 4000); return (x, y) => H.heave * raw(x, y) / sd; };
+  const heave0 = heave(), seaFell = Math.min(years, 80e6); let stood = heave0; eps.push({ wide: true, from: years - seaFell, to: years, U: () => H.seaOld / 80e6 }); // the sea draws back from the land
   for (let t = 0; t < years;) {
-    const L = H.pulse(r), rate = H.broad(r), o = r.u() * 1e8, wave = (x, y) => { let s = 0, m = 0; for (let l = 1e6; l > 1e5; l /= 2) { s += l * n(x + o, y + o / 3 + l, l); m += l; } return Math.max(0, .5 + s / m); };
-    eps.push({ from: t, to: Math.min(years, t + L), U: (x, y) => rate * wave(x, y) * (1 - firm(x, y)) * smooth(-2e4, 2e4, inland(x, y)) });
+    const L = H.pulse(r); H.broad(r); r.u(); const from = stood, to = stood = heave(); eps.push({ wide: true, from: t, to: Math.min(years, t + L), U: (x, y) => (to(x, y) - from(x, y)) / L });
     breaks(t, Math.min(years, t + L), firm); t += L;
   }
   // 5. today
-  const act = r.u(), last = Math.min(years * .6, 25e6), begin = years - last; let vents = null, tag, volcanic = () => 0;
+  const draw = r.u(), act = draw < .66 ? 0 : draw < .66 + .34 * 4 / 10 ? .5 : .9, last = Math.min(years * .6, 25e6), begin = years - last; let vents = null, tag, volcanic = () => 0;
   if (act < .4) { tag = 'quiet shore'; if (r.u() < .6) rift(turn(), r.between(-.1, .5) * wide, years - Math.min(last, 12e6), years, 'young faulted hills'); }
   else if (act < .7) { // crusts colliding, inland of the shore, following the old grain where it can
-    tag = 'collision'; const B = belt(r, n, r.u() < .5 ? oldA + .3 * r.normal() : turn(), r.between(.05, .5) * wide), W = r.between(65e3, 200e3), U = M.lift(r), end = r.between(-2e5, 1.5e5), dir = r.u() < .5 ? 1 : -1;
+    tag = 'collision'; const B = belt(r, n, r.u() < .5 ? oldA + .3 * r.normal() : turn(), r.between(.05, .5) * wide), W = r.between(65e3, 200e3), U = M.lift(r), most = 1e3 * H.pushMeet(own), end = r.between(-2e5, 1.5e5), dir = r.u() < .5 ? 1 : -1;
     for (let a = -W / 2; a < W / 2; a += Math.max(5e3, M.gap(r))) for (let v = -5e5; v < 5e5;) { const L = M.thrust(r); r.logn(1, M.liftWithin); v += L * .95; } // ponytail: the old draws are still made, so the rest of the land stays the same
     const share = v => smooth(-6e4, 9e4, (v - end) * dir); // a belt ends somewhere
     // Thrusts take turns. Each slips as far as its length allows, then it is spent and the push moves to new ones. How long a turn
@@ -193,19 +201,20 @@ export function past(r, n) {
     for (let t = begin; t < years;) {
       const F = [turnOf()], mean = () => { let s = 0, c = 0; for (let a = -W / 2; a < W / 2; a += 6e3) for (let v = -4e5; v < 4e5; v += 2e4) { for (const f of F) s += stack(f, a, v); c++; } return s / c; };
       let lifts = mean(); while (lifts / U < years / 200) { F.push(turnOf()); lifts = mean(); } // technical: turns shorter than the weather is redone go together
-      const T = lifts / U; eps.push({ held: true, from: t, to: Math.min(years, t + T), U: (x, y) => { const [a, v] = B(x, y), q = share(v); if (!q || Math.abs(a) > W) return 0; let s = 0; for (const f of F) s += stack(f, a, v); return q * s / T; } }); t += T;
+      const T = lifts / U; eps.push({ held: most, from: t, to: Math.min(years, t + T), U: (x, y) => { const [a, v] = B(x, y), q = share(v); if (!q || Math.abs(a) > W) return 0; let s = 0; for (const f of F) s += stack(f, a, v); return q * s / T; } }); t += T;
     }
   } else { // sea floor going down under the shore
-    tag = 'volcanic coast'; const U = M.arcLift(r) * 2, line = r.between(90e3, 190e3), ridge = r.between(15e3, 45e3), gap = M.vents(r), band = M.band(r);
-    eps.push({ held: true, from: begin, to: years, U: (x, y) => { const u = inland(x, y), w = x * -ss + y * cs, a = .9 + 1.1 * n(w, 1e5, 9e4), b = .9 + 1.1 * n(w, 7e5, 1.1e5); return U * (Math.max(0, a) * Math.exp(-(((u - ridge) / 17e3) ** 2)) + Math.max(0, b) * Math.exp(-(((u - line) / 42e3) ** 2)) - .25 * Math.exp(-(((u - (ridge + line) / 2) / 25e3) ** 2))); } });
+    tag = 'volcanic coast'; const U = M.arcLift(r) * 2, most = 1e3 * H.pushArc(own), line = r.between(90e3, 190e3), ridge = r.between(15e3, 45e3), gap = M.vents(r), band = M.band(r);
+    eps.push({ held: most, from: begin, to: years, U: (x, y) => { const u = inland(x, y), w = x * -ss + y * cs, a = .9 + 1.1 * n(w, 1e5, 9e4), b = .9 + 1.1 * n(w, 7e5, 1.1e5); return U * (Math.max(0, a) * Math.exp(-(((u - ridge) / 17e3) ** 2)) + Math.max(0, b) * Math.exp(-(((u - line) / 42e3) ** 2)) - .25 * Math.exp(-(((u - (ridge + line) / 2) / 25e3) ** 2))); } });
     volcanic = (x, y) => Math.abs(inland(x, y) - line) < band / 2 ? 1 : 0;
     vents = { rate: 1.5e6 * gap / 1e6, place: () => { for (let q = 0; q < 60; q++) { const x = r.between(-7e4, wide + 7e4), y = r.between(-7e4, SHEET.h + 7e4); if (Math.abs(inland(x, y) - line) < band / 2) return [x, y]; } } };
   }
   names.unshift(tag);
   const S = { name: names.join(', '), key: 'past', Te: r.between(18e3, 55e3), years, inland,
-    first: (x, y) => { const u = inland(x, y); return u < 0 ? sea(u) : Math.max(12, high * (.35 + .3 * smooth(0, 2.5e5, u)) + 260 * inOld(x, y)) * smooth(-2e3, 2.5e4, u) + 12 + 25 * n(x, y, 2e4) * smooth(0, 3e4, u) + 6 * n(x, y, 5e3); },
+    // Flat beds were laid at sea level or just under it, so the land begins there, on whatever swell the mantle then held up.
+    first: (x, y) => { const u = inland(x, y); return heave0(x, y) + (u < 0 ? sea(u) : H.oldStands * inOld(x, y) * smooth(-2e3, 2.5e4, u) + 12 + 25 * n(x, y, 2e4) * smooth(0, 3e4, u) + 6 * n(x, y, 5e3)); },
     on: (g, still, since = 0) => { // still: the ground has finished moving; since: nothing that ended before is needed
-      const N = g.N, f = () => new Float64Array(N), lidT = f(), fo = f(), old = f(), top = f(), inl = f(), base = [], rises = eps.map((e, k) => ({ k, held: e.held, faults: e.faults, from: e.from, to: e.to, U: e.to < since ? null : f() }));
+      const N = g.N, f = () => new Float64Array(N), lidT = f(), fo = f(), old = f(), top = f(), inl = f(), base = [], rises = eps.map((e, k) => ({ k, wide: e.wide, held: e.held, faults: e.faults, from: e.from, to: e.to, U: e.to < since ? null : f() }));
       for (let i = 0; i < N; i++) { const x = g.X[i], y = g.Y[i]; lidT[i] = lid(x, y); fo[i] = fold(x, y); old[i] = inOld(x, y); top[i] = oldBody(x, y); inl[i] = inland(x, y); base[i] = bases[block(x, y)](x, y); if (!still) eps.forEach((e, k) => { if (rises[k].U) rises[k].U[i] = e.U(x, y); }); }
       const book = () => ({ cover: cover.list, fold: foldBeds.list, lid: lidT, fo, old, top, base, firm: Float32Array.from({ length: N }, (_, i) => firm(g.X[i], g.Y[i])), volcanic: Uint8Array.from({ length: N }, (_, i) => volcanic(g.X[i], g.Y[i])) }); // what lies where, for the search for ores
       return { rises: rises.filter(e => e.U), inland: inl, book, rock: (i, d) => d < lidT[i] ? cover(d) || ROCK.shale : d > top[i] ? ROCK.granite : old[i] > .1 && fo[i] + d < 8800 ? foldBeds(Math.max(0, fo[i] + d)) || base[i] : base[i] };

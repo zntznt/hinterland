@@ -5,7 +5,7 @@ import { makeLem, makeEven, scatter, climb, THETA } from './lem.mjs';
 import { makeFft, waves } from './fft.mjs';
 import { makeRain, yearly, thirst, seaLevelTemp, lapse, runoff } from './climate.mjs';
 import { stream, bumps } from './rng.mjs';
-import { NUM, ROCK, SEA } from './numbers.mjs';
+import { NUM, ROCK, SEA, num } from './numbers.mjs';
 
 export const SHEET = { w: 483.2e3, h: 302e3 };      // the size of the map, fixed by the owner
 const MARGIN = 78e3, CELL = 1500;                   // technical: ground grown beyond the sheet; size of a cell
@@ -95,15 +95,15 @@ function layers(g, S, still, since) { // what has been laid down and taken away,
 const weigh = v => v > 0 ? v : v * (1 - NUM.water / NUM.crust); // ground under water is partly held up by it
 // How fast each point rises at this moment: the sum of everything then going on.
 // A belt pushed up grows heavy: its rise fades as the weight of its broad height nears the force that pushes it.
-const room = z => { const v = Math.max(0, z); return Math.max(0, 1 - NUM.crust * 9.81 * v * (NUM.crustDeep + v / 2 * NUM.mantle / (NUM.mantle - NUM.crust)) / 2 / NUM.push); };
+const room = (z, most) => Math.max(0, 1 - Math.max(0, z) / most);
 function spreadOver(a, wide) { // mean over a square of that width
   const r = Math.max(1, Math.round(wide / CDX / 2)); for (const [p, q] of [[1, CN], [CN, 1]]) { const o = Float64Array.from(a); for (let y = 0; y < CN; y++) for (let x = 0; x < CN; x++) { let s = 0; for (let d = -r; d <= r; d++) s += o[y * q + ((x + d + CN) % CN) * p]; a[y * q + x * p] = s / (2 * r + 1); } }
   return a;
 }
 const wider = (g, h) => spreadOver(toCoarse(g, h.map(v => Math.max(0, v))), NUM.crustDeep); // forces even out over about the depth of the crust
-function rising(ground, t, out, g, broad) {
+function rising(ground, t, out, g, broad, wide) { // wide: only what moves the neighbouring country too
   if (!ground.rises) { out.set(ground.rise); return; }
-  out.fill(0); for (const e of ground.rises) if (t >= e.from && t <= e.to) for (let i = 0; i < out.length; i++) if (e.U[i]) out[i] += e.held && broad ? e.U[i] * room(fromCoarse(broad, g.X[i], g.Y[i])) : e.U[i];
+  out.fill(0); for (const e of ground.rises) if (t >= e.from && t <= e.to && (!wide || e.wide)) for (let i = 0; i < out.length; i++) if (e.U[i]) out[i] += e.held && broad ? e.U[i] * room(fromCoarse(broad, g.X[i], g.Y[i]), e.held) : e.U[i];
 }
 // Slip on a fault moves rock, it makes none: where a block drops, the crust is lighter and floats back up, its neighbours with it.
 // Over wide country the drops and climbs even out; how wide is up to the stiffness of the plate.
@@ -116,13 +116,18 @@ function doors(g, h, gate) {
   return open;
 }
 
+// A river leaving over a land edge still has to reach the sea. Its bed at the edge: raised by u a year, cut by the river's own law with
+// the fall spread evenly over the way that is left. Solved for the new height, so it stands at any length of step.
+const OUT = num('way from a land edge to the sea', SHEET.w, 'm', 'gap', 'as far again as the sheet is wide');
+function leave(h, u, K, Q, dt) { const f = z => z - h - u * dt + dt * K * Math.pow(Math.pow(Q, THETA) * z / OUT, N_EXP); let a = 0, b = Math.max(1, h + u * dt); if (f(0) >= 0) return -h; for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (f(m) > 0) b = m; else a = m; } return b - h; }
+
 export function growLand(seed, place, setting, { log = () => {}, dx = CELL, steps = 800, every = 4, stop = steps } = {}) {
   const g = makeGrid(dx), { nx, ny, N } = g, T0 = Date.now(), S = setting(stream(seed, 'setting'), bumps(seed), place), L = layers(g, S), U = F64(N);
   const h = Float64Array.from({ length: N }, (_, i) => S.first(g.X[i], g.Y[i])), gate = new Uint8Array(N);
   for (let i = 0; i < N; i++) { const x = i % nx, y = i / nx | 0; if ((x === 0 || y === 0 || x === nx - 1 || y === ny - 1) && h[i] <= 0) gate[i] = 1; }
   const open = doors(g, h, gate);
   const lem = makeLem({ nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth }), spread = makeSea(g, gate);
-  const rise = F64(N), rock = F64(N), run = F64(N).fill(.5), before = F64(N), bent = F64(N), first = Float64Array.from(h), brought = F64(N);
+  const W = F64(N), rise = F64(N), rock = F64(N), run = F64(N).fill(.5), before = F64(N), bent = F64(N), first = Float64Array.from(h), brought = F64(N);
   const rain = makeRain(CN, CDX), year = yearly(place.classes), bend = makeBend(S.Te), dt = S.years / steps, erode = NUM.K * (1 + G), last = F64(CN * CN), move = F64(CN * CN);
 
   const back = float(L.ground.rises || [], g, bend); settleFaults(L.ground.rises || [], back, g);
@@ -141,7 +146,8 @@ export function growLand(seed, place, setting, { log = () => {}, dx = CELL, step
     const keep = t % every > 0;
     if (t % (steps / 8) === 0) sky(h, g, L.ground, run);
     if (!keep) for (let i = 0; i < N; i++) rock[i] = erode * L.kind(i).weak;
-    rising(L.ground, (t + .5) * dt, U, g, broad); for (let i = 0; i < N; i++) if (open[i] || gate[i]) U[i] = 0; // the way out stays where it is
+    rising(L.ground, (t + .5) * dt, U, g, broad); rising(L.ground, (t + .5) * dt, W, g, null, true);
+    for (let i = 0; i < N; i++) if (gate[i]) U[i] = 0; else if (open[i]) U[i] = leave(h[i], W[i], rock[i] / (1 + G), lem.Q[i], dt) / dt; // the way out rises with the country around it and is cut down by its river
     for (let i = 0; i < N; i++) { rise[i] = U[i] * dt + bent[i]; before[i] = h[i]; }
     lem.step(h, dt, { rise, rock, runoff: run, keep, open });
     L.settle(h, before, rise);

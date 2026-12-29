@@ -10,7 +10,6 @@ export const NUM = {
   crust: num('density of crust', 2750, 'kg/m3', 'measured', '22: R11'),
   mantle: num('density of mantle', 3300, 'kg/m3', 'measured', '22: R11'),
   poisson: num("Poisson's ratio of the crust", .25, '', 'measured', '22: R14'),
-  push: num('most force one plate can push another with, across a metre of belt', 3.5e12, 'N/m', 'measured', 'Tibet, the highest plateau there is: Schmalholz and others 2014, 3.5e12; Ghosh and others 2006, 3e12'),
   crustDeep: num('thickness of ordinary crust at sea level', 35e3, 'm', 'measured', 'textbook value; to be checked against 22'),
   water: num('density of water', 1000, 'kg/m3', 'measured', '22: R11'),
   carry: num('distance mud travels under the sea before it settles', 200e3, 'm', 'measured', 'Shobe and others 2022, fitted to 130 million years of sea bed in the Orange Basin off southern Africa; read off the chart on their CSDMS poster, all three sections near 200 km'),

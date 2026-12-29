@@ -1,4 +1,4 @@
-import {bottomsetShare} from '../src/world/bottomsets.mjs';
+import {bottomsetShare} from './bottomsets.mjs';
 // Transverse sections approximated by equal D8 distance to a pool exit.
 // Compute distance in water, with no transfers across a dry divide.
 // The width belongs to the whole connected waterbody at that distance.

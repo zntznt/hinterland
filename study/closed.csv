@@ -1,0 +1,9 @@
+seed,flat_mm,flat_m,mode,region,coarse_screen,open_at604,closed_over30_at604,deepest,direct604,direct604_closed_over30
+548,0,983,accepted,frame,434,99,190,394.8497,1457,811
+548,0,113,accepted,crop,5,0,3,65.902695,3,2
+548,0,7352,trial,frame,192,93,18,135.08365,696,182
+548,0,1571,trial,crop,3,0,0,11.332565,0,0
+311,0,873,accepted,frame,397,97,114,158.03827,864,345
+311,0,5,accepted,crop,3,0,0,23.995117,0,0
+311,3,394,trial,frame,247,84,5,114.903946,607,138
+311,0,10,trial,crop,0,0,0,0.0,0,0

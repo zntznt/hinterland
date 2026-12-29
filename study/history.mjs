@@ -12,7 +12,7 @@ for(const rev of ['773a729^','773a729','mixed']){
  const {makeLem}=await import(rev==='mixed'?'../src/world/lem.mjs':'./raw/'+rev+'/lem.mjs');
  const zeros=()=>new Float64Array(35),h=zeros().fill(20),P=zeros();
  h.set([-1,10,5,4,3,2,1],14);P[16]=5*100**2;
- const l=makeLem({nx:7,ny:5,dx:100,inflow:{A:zeros(),Q:zeros(),P},lakeFloor:{}});
+ const l=makeLem({nx:7,ny:5,dx:100,inflow:{A:zeros(),Q:zeros(),P},lakeFloor:'sections'});
  l.step(h,1,{rise:zeros(),rock:zeros()});
  const floor=Array.from(h.slice(16,21));
  results.push({rev,floor});

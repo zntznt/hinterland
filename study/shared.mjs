@@ -1,7 +1,7 @@
-import {sections} from './sections.mjs';
-import {growLand,SHEET} from '../src/world/land.mjs';
-import {raster} from '../src/world/raster.mjs';
-import {past} from '../src/world/settings.mjs';
+import {sections} from './raw/trials/study/sections.mjs';
+import {growLand,SHEET} from './raw/trials/src/world/land.mjs';
+import {raster} from './raw/trials/src/world/raster.mjs';
+import {past} from './raw/trials/src/world/settings.mjs';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 const place=JSON.parse(fs.readFileSync('src/world/places.json')).find(p=>p.key==='nz');

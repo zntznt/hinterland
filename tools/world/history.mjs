@@ -15,6 +15,12 @@ assert.ok(Math.abs(f.elapsed - w.S.years) < .001);
 assert.equal(f.lem.count, f.g.N);
 for (const a of [f.h, f.worn, f.L.gone, f.L.loose, f.into.P]) assert.ok(a.every(Number.isFinite));
 assert.ok(f.into.P.every(x => x >= 0));
+assert.equal(new Set(f.into.list).size, f.into.list.length);
+// Even if every upstream cell drained into the fine grid, it could only
+// contribute its own area once plus any catchment beyond the coarse edge.
+const sum = a => a.reduce((s, x) => s + x, 0);
+const available = w.g.N * w.g.dx ** 2 + sum(w.into.A);
+assert.ok(sum(f.into.A) <= available, 'duplicated upstream drainage area');
 const copy = revive(seed, place, past, 604, structuredClone(keep(f)));
 const W = water(f), replay = water(copy);
 assert.deepEqual(replay.flow, W.flow);

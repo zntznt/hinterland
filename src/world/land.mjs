@@ -216,6 +216,25 @@ export function growLand(seed, place, setting, { log = () => {}, dx = CELL, step
   return { g, h, L, S, sky, lem, place, seed, erode, broad, back, into, sent, elapsed: stop * dt };
 }
 
+// The coarse drainage graph can cross a winding stretch of the boundary
+// repeatedly. Trace contributions already represented inside the fine grid.
+// Outside, keep new tributaries and local erosion. Cap
+// returning sediment at each outgoing load. This is an estimate through sinks.
+export function externalSupply(w, inIt) {
+  const { count, order, down, A, Q } = w.lem;
+  const area = new Float64Array(A.length), water = new Float64Array(A.length), mud = new Float64Array(A.length);
+  for (let q = count - 1; q >= 0; q--) {
+    const i = order[q], b = down[i];
+    if (b === i || inIt(b) >= 0) continue;
+    if (inIt(i) >= 0) {
+      area[b] += A[i]; water[b] += Q[i]; mud[b] += w.sent(i);
+    } else if (area[i]) {
+      area[b] += area[i]; water[b] += water[i]; mud[b] += Math.min(mud[i], w.sent(i));
+    }
+  }
+  return i => ({ area: Math.max(0, A[i] - area[i]), water: Math.max(0, Q[i] - water[i]), mud: Math.max(0, w.sent(i) - mud[i]) });
+}
+
 // The last act at a finer grain: valleys the coarse grid could not hold, then the ice-age sea falls and returns.
 export function finish(w, dx = 604, { log = () => {}, polish = 30 } = {}) {
   const T0 = Date.now(), { S, place } = w, g = makeGrid(dx, 30e3), { nx, ny, N } = g, begin = w.elapsed, L = layers(g, S, false, begin), h = F64(N), run = F64(N), rock = F64(N), rise = F64(N), before = F64(N), look = reader(w.g), gate = new Uint8Array(N);
@@ -227,9 +246,11 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30 } = {}) {
   w.sky(h, g, L.ground, run);
   // every river that crosses into this smaller ground goes on in it, over the lowest edge cell near where it crossed
   const into = noInflow(N), inIt = i => { const x = Math.floor((w.g.X[i] + g.margin) / dx), y = Math.floor((w.g.Y[i] + g.margin) / dx); return x >= 0 && y >= 0 && x < nx && y < ny ? y * nx + x : -1; };
-  for (let i = 0; i < w.g.N; i++) { const at = inIt(w.lem.down[i]); if (inIt(i) >= 0 || at < 0 || w.lem.wet[i] || w.lem.wet[w.lem.down[i]] || w.lem.A[i] < NUM.taken) continue;
+  const supply = externalSupply(w, inIt);
+  for (let i = 0; i < w.g.N; i++) { const at = inIt(w.lem.down[i]); if (inIt(i) >= 0 || at < 0 || w.lem.wet[i] || w.lem.wet[w.lem.down[i]]) continue;
+    const { area, water, mud } = supply(i); if (area < NUM.taken) continue;
     const x = at % nx, y = at / nx | 0, r = Math.ceil(2 * w.g.dx / dx); let b = -1; for (let q = -r; q <= r; q++) for (let p = -r; p <= r; p++) { const a = x + p, c = y + q, j = c * nx + a; if (a < 0 || c < 0 || a >= nx || c >= ny || (a && c && a < nx - 1 && c < ny - 1) || gate[j]) continue; if (b < 0 || h[j] < h[b]) b = j; }
-    if (b < 0) continue; open[b] = 0; into.A[b] += w.lem.A[i]; into.Q[b] += w.lem.Q[i]; into.P[b] += w.sent(i); into.list.push(b); }
+    if (b < 0) continue; open[b] = 0; if (!into.A[b]) into.list.push(b); into.A[b] += area; into.Q[b] += water; into.P[b] += mud; }
   const lem = makeLem({ nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into }), spread = makeSea(g, gate, into), brought = F64(N);
   // the crust goes on answering here as it did in growth: the push fades under a heavy belt, and the ground bends under the change in load
   const bend = makeBend(S.Te), sag = () => Float64Array.from(bend(toCoarse(g, h.map(weigh)))), bent = F64(N); let was = sag(), since = 0, clock = begin, broad = w.broad;

@@ -122,7 +122,7 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
       let q0, q1;
       if (lake[i]) { // standing water keeps the mud that arrives; a full lake sends the rest out with its river
         const l = lakes[lake[i] - 1]; l.got += P[i] * dt; D[i] = -2; a0[i] = u * dt; q0 = q1 = F[i] = 0;
-        if (i === l.out) { q0 = Math.max(0, l.got - l.room) / dt; l.got = Math.min(l.got, l.room); }
+        if (i === l.out) { l.spill = q0 = Math.max(0, l.got - l.room) / dt; l.got = Math.min(l.got, l.room); }
       } else {
         const Qm = Math.pow(Q[i], THETA), hb = Math.max(h[b], fill[b]), S = Math.max((h[i] - hb) / len[i], 1e-7);
         let ke = rock[i] * Math.pow(Math.max(Qm * S, 1e-3), n - 1);
@@ -142,7 +142,14 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
     return out; // cubic metres that reached the sea or left the edge
   }
   // rock a river takes out of cell i, m3 a year, over the step just done
-  const sent = (i, rise, dt) => lake[i] || wet[i] ? 0 : Math.max(0, P[i] + R[i] * X[i] + s * (rise[i] - X[i]) / dt);
+  const sent = (i, rise, dt) => {
+    if (wet[i]) return 0;
+    if (lake[i]) {
+      const l = lakes[lake[i] - 1];
+      return l.out === i ? l.spill : 0;
+    }
+    return Math.max(0, P[i] + R[i] * X[i] + s * (rise[i] - X[i]) / dt);
+  };
   return { nx, ny, dx, N, step, route, sent, wet, fill, Q, A, down, len, order, sedIn, get count() { return count; },
     // which rivers are about to leave their beds: without it a land read back would not route its water the same way
     get memory() { return { built, turn, Q: Q.slice(), A: A.slice() }; }, set memory(m) { built.set(m.built); Q.set(m.Q); A.set(m.A); turn = m.turn; } };

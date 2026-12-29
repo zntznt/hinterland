@@ -1,7 +1,8 @@
+import { makeLem } from "../../src/world/lem.mjs";
 // Fast integration checks for the boundary between the two landscape grids.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { growLand, finish, riverSupply } from '../../src/world/land.mjs';
+import { growLand, finish, riverSupply, externalSupply } from '../../src/world/land.mjs';
 import { graniteDepth } from '../../src/world/ores.mjs';
 import { ROCK } from '../../src/world/numbers.mjs';
 
@@ -45,3 +46,26 @@ for (const [start, duration] of spans) {
 assert.equal(end, w.S.years);
 assert.ok(f.h.every(Number.isFinite));
 console.log('Dry donors, granite depth, coarse and fine history passed.');
+
+// 0 enters the sheet at 1. The river exits to 2, picks up a tributary
+// from 3 and returns through 4. Only the new supply belongs at 4.
+const graph = {
+  lem: { count: 6, order: [5, 4, 3, 2, 1, 0], down: [1, 2, 4, 4, 5, 5],
+    A: [90, 100, 101, 7, 109, 110], Q: [45, 50, 51, 4, 56, 57] },
+  sent: i => [80, 90, 70, 7, 78, 0][i]
+};
+const supply = externalSupply(graph, i => i === 1 || i === 5 ? 0 : -1);
+assert.deepEqual(supply(0), {area: 90, water: 45, mud: 80});
+assert.deepEqual(supply(4), {area: 9, water: 6, mud: 8});
+console.log('Returning river excluded without losing its new tributary.');
+
+// A one-metre lake over 10,000 square metres holds the first 10,000 cubic metres.
+function overflow(load) {
+  const zeros = () => new Float64Array(25), h = zeros().fill(10), rise = zeros(), P = zeros();
+  h[10] = -1; h[11] = 3; h[12] = 2; P[12] = load;
+  const l = makeLem({ nx: 5, ny: 5, dx: 100, inflow: { A: zeros(), Q: zeros(), P } });
+  l.step(h, 1, { rise, rock: zeros() });
+  return l.sent(12, rise, 1);
+}
+assert.equal(overflow(1000), 0);
+assert.ok(Math.abs(overflow(15000) - 5000) < .1);

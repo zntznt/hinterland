@@ -1,8 +1,8 @@
-import { makeLem } from "../../src/world/lem.mjs";
+import { makeLem, scatter } from "../../src/world/lem.mjs";
 // Fast integration checks for the boundary between the two landscape grids.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { growLand, finish, riverSupply, externalSupply } from '../../src/world/land.mjs';
+import { makeSea, growLand, finish, riverSupply, externalSupply } from '../../src/world/land.mjs';
 import { graniteDepth } from '../../src/world/ores.mjs';
 import { ROCK } from '../../src/world/numbers.mjs';
 
@@ -69,3 +69,105 @@ function overflow(load) {
 }
 assert.equal(overflow(1000), 0);
 assert.ok(Math.abs(overflow(15000) - 5000) < .1);
+
+// An ocean-facing ramp becomes exposed during low sea stands. Previously its
+// marine edge turned into a wall as soon as the water receded.
+const shore = () => ({
+  years: 4e6, Te: 30000, alone: true, first: x => x / 2000,
+  on: g => ({ rise: new Float64Array(g.N), inland: g.X, rock: () => ROCK.granite })
+});
+const ramp = growLand(1, place, shore, { dx: 12000, steps: 40, every: 2 });
+const coast = finish(ramp, 8000, { polish: 3 });
+assert.ok(coast.gate.some(Boolean));
+for (let i = 0; i < coast.g.N; i++) {
+  if (coast.gate[i] && !coast.into.A[i]) {
+    if (coast.h[i] <= 0) assert.equal(coast.open[i], 0);
+    if (coast.open[i] || coast.h[i] <= 0) assert.equal(coast.lem.down[i], i);
+    assert.equal(coast.lem.wet[i], +(coast.h[i] <= 0));
+  }
+  if (coast.into.A[i]) assert.equal(coast.open[i], 0);
+}
+const fixed = finish(ramp, 8000, { polish: 3, inciseOutlets: false });
+assert.equal(fixed.outletM3.eroded, 0);
+assert.ok(coast.outletM3.eroded > 0);
+assert.ok(coast.outletM3.delivered >= 0);
+// The outlet at low water can be submerged again by the last step.
+assert.ok(coast.h.some((z, i) => coast.gate[i] && z < fixed.h[i]));
+assert.equal(coast.lem.count, coast.g.N);
+const closed = finish(ramp, 8000, { polish: 3, drainExposed: false });
+assert.ok(coast.h.some((z, i) => coast.gate[i] && z !== closed.h[i]));
+console.log('Shore drainage and outlet incision passed.');
+
+// A fall in sea level must not dam the only exit. Nor should a low
+// outlet silently drain a separate inland depression through its rim.
+const gate = new Uint8Array(35), open = new Uint8Array(35);
+const heights = new Float64Array(35).fill(60);
+const mouth = 14, pit = 19;
+gate[mouth] = open[mouth] = 1;
+heights.set([-40, -30, -20, 10, 20, -10, 30], mouth);
+const basin = makeLem({ nx: 7, ny: 5, dx: 604, gate });
+for (const sea of [0, -51.43, 0]) {
+  basin.route(heights, sea, null, open);
+  assert.equal(basin.count, heights.length);
+  assert.equal(basin.wet[mouth], +(sea === 0));
+  assert.equal(basin.wet[pit], 0);
+  assert.ok(Math.abs(basin.fill[pit] - 20) < .001);
+  if (sea < 0) {
+    assert.equal(basin.down[mouth + 1], mouth);
+    assert.equal(basin.fill[mouth + 1], -30);
+  }
+}
+
+// Marine routing separates actual export from a wet cell with no
+// downhill wet neighbour. Count each load once across relaxation rounds.
+const shelf = { nx: 5, ny: 5, N: 25, dx: 1000, far: scatter(5, 5, 1000).far };
+for (const isolated of [false, true]) {
+  const rim = new Uint8Array(25), wet = new Uint8Array(25).fill(+!isolated);
+  const h = Float64Array.from(wet, (_, i) => -100 + i % 5);
+  rim[10] = wet[12] = 1;
+  const load = new Float64Array(25), loose = new Float64Array(25);
+  load[12] = 1e6;
+  const spread = makeSea(shelf, rim);
+  spread(h, load, loose, wet, 0, 1000, wet, 3);
+  const { supplied, offshore, stranded, bedChange } = spread.ledger;
+  assert.equal(supplied, 1e6);
+  assert.ok(Math.abs(supplied - offshore - stranded - bedChange) < .01);
+  assert.ok(isolated ? stranded > 0 && offshore === 0 : offshore > 0 && stranded === 0);
+}
+console.log('Marine export and stranded sediment passed.');
+
+// A submerged inlet on an inland-facing rim is a direct boundary loss.
+// The adjacent load travels over loose bed before crossing the same rim.
+{
+  const rim = new Uint8Array(25), wet = new Uint8Array(25).fill(1);
+  const h = Float64Array.from(wet, (_, i) => -10 + i % 5);
+  const load = new Float64Array(25), loose = new Float64Array(25).fill(20);
+  rim[10] = 1;
+  load[10] = 4e11;
+  load[12] = 2e11;
+  const spread = makeSea(shelf, rim, { A: new Float64Array(25) }, rim);
+  spread(h, load, loose, wet, 0, 1000);
+  const { supplied, offshore, stranded, bedChange, direct, inlandFacing, inlandDirect } = spread.ledger;
+  assert.equal(supplied, 6e11);
+  assert.ok(Math.abs(direct - 4e11) < .01);
+  assert.equal(direct, inlandDirect);
+  assert.equal(offshore, inlandFacing);
+  assert.ok(offshore > direct);
+  assert.ok(Math.abs(supplied - offshore - stranded - bedChange) < .1);
+}
+
+// A formerly marine outlet has dried. A submerged sill still connects
+// the basin to the other outlet. The route cannot use the dry shortcut.
+{
+  const rim = new Uint8Array(25), wet = new Uint8Array(25);
+  const h = new Float64Array(25).fill(20), load = new Float64Array(25);
+  rim[7] = rim[10] = 1;
+  wet[10] = wet[11] = wet[12] = 1;
+  h[7] = -15; h[10] = -20; h[11] = -1; h[12] = -8;
+  load[12] = 1e6;
+  const spread = makeSea(shelf, rim);
+  spread(h, load, new Float64Array(25), wet, 0, 1000);
+  assert.equal(spread.ledger.stranded, 0);
+  assert.ok(spread.ledger.offshore > 0);
+  assert.ok(Math.abs(spread.ledger.offshore + spread.ledger.bedChange - 1e6) < .01);
+}

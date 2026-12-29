@@ -50,19 +50,19 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
   };
 
   // Where water goes: fill hollows to their rim, then send each cell to its steepest neighbour.
-  function route(h, sea, runoff, open) {
+  function route(h, sea, runoff, open, domain) {
     turn++;
     done.fill(0); hn = 0; count = 0;
     if (gate) {
       wet.fill(0); let a = 0; for (let i = 0; i < N; i++) if (gate[i] && h[i] <= sea) { wet[i] = 1; stack[a++] = i; }
       while (a) { const i = stack[--a], x = i % nx, y = (i / nx) | 0; for (let k = 0; k < 8; k++) { const c = x + DX[k], e = y + DY[k]; if (c < 0 || e < 0 || c >= nx || e >= ny) continue; const j = e * nx + c; if (!wet[j] && h[j] <= sea) { wet[j] = 1; stack[a++] = j; } } }
     } else for (let i = 0; i < N; i++) wet[i] = h[i] <= sea ? 1 : 0;
-    for (let i = 0; i < N; i++) if (wet[i] || (open && open[i])) { fill[i] = wet[i] ? sea : h[i]; par[i] = i; done[i] = 1; push(i); }
+    for (let i = 0; i < N; i++) if ((!domain || domain[i]) && (wet[i] || (open && open[i]))) { fill[i] = wet[i] ? sea : h[i]; par[i] = i; done[i] = 1; push(i); }
     while (hn) {
       const i = pop(), x = i % nx, y = (i / nx) | 0; order[count++] = i;
       for (let k = 0; k < 8; k++) {
         const a = x + DX[k], b = y + DY[k]; if (a < 0 || b < 0 || a >= nx || b >= ny) continue;
-        const j = b * nx + a; if (done[j]) continue;
+        const j = b * nx + a; if (done[j] || (domain && !domain[j])) continue;
         done[j] = 1; fill[j] = Math.max(h[j], fill[i] - 1e-6 * Math.log(1 - luck(j))); // on dead level ground water has no reason to run straight
         par[j] = i; push(j);
       }
@@ -73,7 +73,7 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
         let S = -1;
         for (let k = 0; k < 8; k++) {
           const c = x + DX[k], e = y + DY[k]; if (c < 0 || e < 0 || c >= nx || e >= ny) continue;
-          const j = e * nx + c, L = far[i * 8 + k], v = (fill[i] - fill[j]) / L;
+          const j = e * nx + c; if (domain && !domain[j]) continue; const L = far[i * 8 + k], v = (fill[i] - fill[j]) / L;
           if (v > S) { S = v; b = j; l = L; }
         }
         if (bed && built[i] > bed(Q[i], A[i])) { // it leaves: any lower neighbour, the steeper the likelier
@@ -150,7 +150,7 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
     }
     return Math.max(0, P[i] + R[i] * X[i] + s * (rise[i] - X[i]) / dt);
   };
-  return { nx, ny, dx, N, step, route, sent, wet, fill, Q, A, down, len, order, sedIn, get count() { return count; },
+  return { nx, ny, dx, N, step, route, sent, wet, reached: done, fill, Q, A, down, len, order, sedIn, get count() { return count; },
     // which rivers are about to leave their beds: without it a land read back would not route its water the same way
     get memory() { return { built, turn, Q: Q.slice(), A: A.slice() }; }, set memory(m) { built.set(m.built); Q.set(m.Q); A.set(m.A); turn = m.turn; } };
 }

@@ -9,7 +9,9 @@ import { ores } from '../../src/world/ores.mjs';
 
 const seed = 311, place = JSON.parse(fs.readFileSync(new URL('../../src/world/places.json', import.meta.url))).find(p => p.key === 'nz');
 const w = growLand(seed, place, past, { log: console.log });
-const f = finish(w, 604, { log: console.log });
+const inciseOutlets = !process.argv.includes('--fixed-outlets');
+const drainExposed = !process.argv.includes('--closed-shore');
+const f = finish(w, 604, { log: console.log, inciseOutlets, drainExposed });
 assert.ok(Math.abs(w.elapsed / w.S.years - .95) < 1e-10);
 assert.ok(Math.abs(f.elapsed - w.S.years) < .001);
 assert.equal(f.lem.count, f.g.N);
@@ -27,12 +29,25 @@ assert.deepEqual(replay.flow, W.flow);
 const deposits = ores(f, W, soils(f, W), seed).list;
 for (const d of deposits) if (d.type === 'tin' || d.type === 'tungsten') assert.ok(d.deep <= 1000);
 const { g, L, lem } = f;
-let land = 0, thick = 0, climbing = 0;
+let nonmarine = 0, lakes = 0, exposedLow = 0, thick = 0, climbing = 0;
 for (let i = 0; i < g.N; i++) {
   if (g.X[i] < 0 || g.Y[i] < 0 || g.X[i] >= SHEET.w || g.Y[i] >= SHEET.h || lem.wet[i]) continue;
-  land++;
+  nonmarine++;
+  if (W.lake[i] > 0) lakes++;
+  else if (f.h[i] < 100) exposedLow++;
   if (L.loose[i] > 1000) thick++;
   if (!W.lake[i] && W.flow[i] >= .5 && f.h[lem.down[i]] - f.h[i] > 30) climbing++;
 }
-console.log({seed, years: f.elapsed, land, thick, climbing, deposits: deposits.length,
+const exposed = nonmarine - lakes;
+console.log({seed, years: f.elapsed, inciseOutlets, drainExposed, outletM3: f.outletM3, nonmarine, exposed, lakes,
+  lakeKm2: lakes * g.dx ** 2 / 1e6, exposedLow, thick, climbing, deposits: deposits.length,
   inflow: f.into.P.reduce((s,x)=>s+x,0), largest: f.into.P.reduce((a,b)=>Math.max(a,b),0)});
+const { supplied, offshore, stranded, bedChange } = f.marineM3;
+const residual = supplied - offshore - stranded - bedChange;
+console.log({marineM3: f.marineM3, residual});
+assert.ok(Math.abs(residual) < 1e-7 * Math.max(1, supplied), 'marine sediment imbalance');
+assert.ok(stranded < 1e-10 * Math.max(1, supplied), 'marine load stranded inside grid');
+const coarse = w.marineM3;
+console.log({coarseMarineM3: coarse});
+assert.ok(coarse.stranded < 1e-10 * Math.max(1, coarse.supplied));
+assert.ok(Math.abs(coarse.supplied - coarse.offshore - coarse.stranded - coarse.bedChange) < 1e-7 * Math.max(1, coarse.supplied));

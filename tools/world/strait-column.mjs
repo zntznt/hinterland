@@ -26,6 +26,21 @@ export function capture({seed,east,initial,solve,dt,input,inspect}){
       throw stop;
     },nonlinear:'newton',forwardOnly:true,movingSills:true,projectedWet:true});
   }catch(e){if(e!==stop)throw e}
+  if(process.argv.includes('--sources')){
+    // Save the vertical offsets and lava contacts. All inherited
+    // sediment is unresolved until tracked transport starts.
+    const columns=Array.from(L.gone,(gone,i)=>{
+      const a=L.columns[i]??[],runs=[];
+      for(let k=a.length-1;k>0;k-=3){
+        const key=a[k-1]==='lava'?'lava':'inherited';
+        if(runs.at(-1)?.[0]===key)runs.at(-1)[1]+=a[k];
+        else runs.push([key,a[k]]);
+      }
+      return [gone,runs,L.at(i,0).key,L.at(i,10).key];
+    });
+    console.log(JSON.stringify({seed,east,clock,dx:g.dx,columns}));
+    return;
+  }
   const {sill,year,nx}=opening;
   function column(i){
     const layers=[];

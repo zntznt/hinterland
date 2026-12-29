@@ -29,18 +29,22 @@ const initial={lem:makeLem({nx,ny,dx,keys,far,bed,inflow:{A,P,Q},gate,outletStag
   movingSills:true,forwardOnly:true,projectedWet:true}),h:Float64Array.from(input.h),placed:new Float64Array(N),moved:0,net:0,pending:0,residual:0,exported:0,earth:0};
 const supply=P.reduce((a,b)=>a+b,0);
 const area=dx**2;
-function solve(state,span,passes){
+function solve(state,span,passes,tracer){
+  let beforeSlides;
   const lem=state.lem.fork(),h=state.h.slice(),placed=state.placed.slice();
   const rise=input.rise.map(v=>v*span),base=h.map((z,i)=>z+rise[i]);
   const stage=new Float64Array(N),stored=new Float64Array(N);
-  lem.step(h,dt*span,{rise,rock,runoff,open,epoch:1,nonlinear:'newton'});
+  lem.step(h,dt*span,{rise,rock,runoff,open,epoch:1,nonlinear:'newton',
+    beforeSlides:tracer?()=>{beforeSlides=h.slice();}:undefined});
+  tracer?.route(lem,rise,dt*span);
   assert.equal(lem.count,N);
   for(const i of lem.order){
     const b=lem.down[i];
     stage[i]=b===i?(lem.wet[i]?0:Math.max(base[i],outletStage?.[i]??-Infinity)):Math.max(base[i],stage[b]);
     if(lem.lake[i])stored[i]=lem.balance(i,rise,dt*span).stored/area;
   }
-  const {load,moved,net}=passes?spreadLake(lem,base,stage,stored,h,passes):{load:stored,moved:0,net:0,pending:0,residual:0,exported:0,earth:0};
+  const {load,moved,net}=passes?spreadLake(lem,base,stage,stored,h,passes,tracer?.mixing):{load:stored,moved:0,net:0,pending:0,residual:0,exported:0,earth:0};
+  tracer?.finish(lem,load,beforeSlides,h);
   for(let i=0;i<N;i++)placed[i]+=load[i];
   let pending=0,out=0,earth=0;
   for(let i=0;i<N;i++){
@@ -128,7 +132,10 @@ function run(passes,count,tolerance,reference,guard=false){
   console.log(JSON.stringify(result));
   return state;
 }
-if(process.argv.includes("--column")){
+if(process.argv.includes('--provenance')){
+  const {traceBasin}=await import('./provenance-replay.mjs');
+  traceBasin({seed,east,initial,solve,dt,input,inspect,g,S});
+}else if(process.argv.includes("--column")){
   const {capture}=await import("./strait-column.mjs");
   capture({seed,east,initial,solve,dt,input,inspect});
 }else if(events){

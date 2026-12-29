@@ -306,7 +306,7 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny
   const fork = ({bounded = forwardOnly, rewet = projectedWet} = {}) => makeLem({
     nx, ny, dx, n, G, keys, far, gate, bed, inflow, outletStage, movingSills, forwardOnly:bounded, projectedWet:rewet,
     initial:{steep, slid, built, Q, A, turn}});
-  return { nx, ny, dx, N, step, route, sent, balance, fork, get stats() { return stats; }, get sweeps() { return sweeps; }, wet, reached: done, lake, fill, Q, A, down, len, order, sedIn, get count() { return count; },
+  return { nx, ny, dx, N, step, route, sent, balance, fork, get G() { return G; }, get stats() { return stats; }, get sweeps() { return sweeps; }, wet, reached: done, lake, fill, Q, A, down, len, order, sedIn, get count() { return count; },
     // which rivers are about to leave their beds: without it a land read back would not route its water the same way
     get memory() { return { built, turn, Q: Q.slice(), A: A.slice() }; }, set memory(m) { built.set(m.built); Q.set(m.Q); A.set(m.A); turn = m.turn; } };
 }

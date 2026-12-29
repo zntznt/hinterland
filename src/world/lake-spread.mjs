@@ -2,7 +2,7 @@
 // thickness in metres. A pass proposes half the load to eight neighbours
 // (diagonal weight 1/2). Unavailable faces reflect. Receivers accept only
 // what fits and rejected proposals stay at their source.
-export function spreadLake(lem,base,stage,stored,h,passes=4){
+export function spreadLake(lem,base,stage,stored,h,passes=4,mixing){
   if(!Number.isInteger(passes)||passes<0)throw new RangeError('Invalid mixing passes');
   const {nx,ny,N,lake}=lem,load=stored.slice(),incoming=new Float64Array(N);
   const active=[];
@@ -21,6 +21,7 @@ export function spreadLake(lem,base,stage,stored,h,passes=4){
   }
   const flux=new Float64Array(links.length/3);
   for(let n=0;n<passes;n++){
+    mixing?.begin(active,load);
     for(const i of active)incoming[i]=0;
     for(let k=0;k<links.length;k+=3){
       const i=links[k],j=links[k+1],v=(load[i]-load[j])*links[k+2];
@@ -29,6 +30,7 @@ export function spreadLake(lem,base,stage,stored,h,passes=4){
     for(const i of active)incoming[i]=incoming[i]?Math.min(1,Math.max(0,stage[i]-base[i]-load[i])/incoming[i]):0;
     for(let k=0;k<links.length;k+=3){
       const i=links[k],j=links[k+1],v=flux[k/3],accepted=v*incoming[v>0?j:i];
+      if(accepted)mixing?.transfer(i,j,accepted);
       load[i]-=accepted;load[j]+=accepted;
     }
   }

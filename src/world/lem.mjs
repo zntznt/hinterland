@@ -149,7 +149,7 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny
   if (projectedWet && !movingSills) throw new RangeError('Projected wetness needs moving sills');
   const projected = movingSills ? F64() : null;
   const pool = lakeFloor?.shared ? lakePools(nx,ny,s,lakeFloor.storage) : null;
-  const mix = pool ?? (lakeFloor ? bottomsets(nx, ny, s, lakeFloor.place) : null);
+  const mix = pool ?? (lakeFloor ? bottomsets(nx, ny, s, lakeFloor.sections?.(nx,ny,down) ?? lakeFloor.place) : null);
   const stage = mix ? projected ?? F64() : null;
   const lake = new Uint8Array(N), spill = F64(), deposit = F64();
 

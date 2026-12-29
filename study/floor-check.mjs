@@ -57,3 +57,6 @@ for(const load of [0,1,100,1e6]){
 P[16]=1000;
 const reduced=run({shared:true,storage:true});
 assert(reduced[4]>0&&reduced[4]<mixed[4]);
+import {sections} from './sections.mjs';
+const transverse=run({sections});
+assert(transverse.every((x,i)=>Math.abs(x-mixed[i])<1e-10));

@@ -1,15 +1,17 @@
+import {sections} from './sections.mjs';
 import {growLand,SHEET} from '../src/world/land.mjs';
 import {raster} from '../src/world/raster.mjs';
 import {past} from '../src/world/settings.mjs';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 const place=JSON.parse(fs.readFileSync('src/world/places.json')).find(p=>p.key==='nz');
+const cross=process.argv.includes('--sections');
 const storage=process.argv.includes("--storage");
 for(const seed of [548,311]){
- const p='study/raw/lake-'+seed+(storage?'-storage':'-shared');
+ const p='study/raw/lake-'+seed+(cross?'-sections':storage?'-storage':'-shared');
  if(fs.existsSync(p+'.h'))continue;
  let worst=0;
- const {g,h,L}=growLand(seed,place,past,{log:console.log,lakeFloor:{shared:true,storage},inspect(t,{lem,rise,dt}){
+ const {g,h,L}=growLand(seed,place,past,{log:console.log,lakeFloor:cross?{sections}:{shared:true,storage},inspect(t,{lem,rise,dt}){
    if(!t)return;
    let amount=0,total=0;
    for(let i=0;i<lem.N;i++) if(lem.lake[i]){

@@ -1,6 +1,6 @@
 // Running water on rising rock. Units: metres, years, cubic metres a year.
 //
-//   dh/dt = U - K (Q^theta S)^n + G (sediment arriving) / area
+//   dh/dt = U - K (Q^theta S)^n + G (sediment leaving) / area
 //
 // Q is discharge (runoff summed over the land upstream), S the slope, U the rise of the rock.
 // The two-sweep solver follows Hergarten 2020: erosion and deposition are linear in height once
@@ -63,7 +63,7 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
   function route(h, sea, runoff, open, domain, epoch = turn + 1) {
     // A finer solver can revisit the same interval without redrawing
     // flat drainage and channel switches. Save the last epoch for replay.
-    turn = epoch;
+    mustRoute = false; turn = epoch;
     done.fill(0); hn = 0; count = 0;
     if (gate) {
       wet.fill(0); let a = 0; for (let i = 0; i < N; i++) if (gate[i] && h[i] <= sea) { wet[i] = 1; stack[a++] = i; }
@@ -111,7 +111,25 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
   const slid = new Float64Array(N);
   const potential = forwardOnly ? F64() : null;
   let sweeps = 0;
-  function step(h, dt, { rise, rock, sea = 0, runoff, open, keep = false, epoch, coefficient }) {
+  let trial, scale, errors, stats, mustRoute = false;
+  function step(h, dt, { rise, rock, sea = 0, runoff, open, keep = false, epoch, coefficient, nonlinear, maxIterations = 96 }) {
+    stats = undefined;
+    if (nonlinear) {
+      if (!['newton','picard'].includes(nonlinear) || coefficient || !(n >= 1) ||
+          !Number.isInteger(maxIterations) || maxIterations < 1) throw new Error('Invalid nonlinear solve');
+      trial ??= F64(); scale ??= F64(); errors ??= F64();
+      errors.fill(0);
+    }
+    if (keep && mustRoute) throw new Error('Reroute after rejected nonlinear step');
+    // Routing can reset channel history. Restore it on numerical rejection.
+    const saved = nonlinear && !keep ? {turn, built:built.slice(), Q:Q.slice(), A:A.slice()} : null;
+    function reject(message) {
+      if (saved) {
+        turn = saved.turn; built.set(saved.built); Q.set(saved.Q); A.set(saved.A);
+        mustRoute = true;
+      }
+      throw new Error(message);
+    }
     // keep: use the last step's rivers, which move far more slowly than heights do
     if (!keep) route(h, sea, runoff, open, undefined, epoch);
     else for (let q = 0; q < count; q++) { const i = order[q], b = down[i]; fill[i] = b === i ? (wet[i] ? sea : h[i]) : Math.max(h[i], fill[b] + 1e-6); }
@@ -147,7 +165,20 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
           spill[i] = q0 = P[i] - kept / dt;
           D[i] = -2; a0[i] = rise[i]; q1 = F[i] = 0;
         } else {
-          if (!sweeps) {
+          // Linearize C*d^n on the positive part of the end drop.
+          let offset = 0;
+          if (nonlinear) {
+            if (!sweeps) {
+              scale[i] = rock[i] * Math.pow(Math.pow(Q[i], THETA) / len[i], n);
+              trial[i] = Math.max(0, h[i] - (lake[b] || down[b] === b ? fill[b] : h[b]));
+            }
+            const d = trial[i];
+            F[i] = d > 0 ? scale[i] * Math.pow(d,n-1) : 0;
+            if (nonlinear === 'newton') {
+              offset = (n-1)*F[i]*d;
+              F[i] *= n;
+            }
+          } else if (!sweeps) {
             const Qm = Math.pow(Q[i], THETA), hb = Math.max(h[b], fill[b]), S = Math.max((h[i] - hb) / len[i], 1e-7);
             let ke = rock[i] * Math.pow(Math.max(Qm * S, 1e-3), n - 1);
             // Diagnostic overrides run once per active reach, outside retries.
@@ -160,12 +191,36 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
           const g = G / A[i], base = lake[b] || down[b] === b ? fill[b] : h[b];
           D[i] = 1 / dt + F[i] - g * (R[i] - s / dt);
           a0[i] = u - F[i] * (h[i] - base) + g * (P[i] + s * u);
+          if (nonlinear) a0[i] += offset;
           q0 = P[i] + s * u + (R[i] - s / dt) * a0[i] / D[i]; q1 = lake[b] ? 0 : (R[i] - s / dt) * F[i] / D[i];
         }
         P[b] += q0; R[b] += q1;
       }
       for (let q = 0; q < count; q++) { const i = order[q], b = down[i]; if (b !== i) X[i] = D[i] === -2 ? a0[i] : (a0[i] + F[i] * (D[b] < 0 ? 0 : X[b])) / D[i]; }
       sweeps++;
+      if (nonlinear) {
+        let residual = 0, worst = -1, minLoad = 0;
+        for (let q = 0; q < count; q++) {
+          const i = order[q], b = down[i];
+          if (b === i || lake[i]) continue;
+          const drop = Math.max(0, (h[i] - (D[b] < 0 ? fill[b] : h[b])) + (X[i] - (D[b] < 0 ? 0 : X[b])));
+          const erosion = dt*scale[i]*Math.pow(drop,n);
+          const outgoing = (P[i]+R[i]*X[i])*dt - s*(X[i]-rise[i]);
+          const settled = G*outgoing/A[i];
+          const err = errors[i] = Math.abs(X[i]-rise[i]+erosion-settled);
+          const normalized = err/Math.max(1, Math.abs(X[i]-rise[i]), erosion, Math.abs(settled));
+          if (!Number.isFinite(normalized)) reject('Nonfinite incision at '+i);
+          if (normalized > residual) { worst = i; residual = normalized; }
+          minLoad = Math.min(minLoad, outgoing);
+          // Damp Picard and limit Newton jumps when a reach switches on.
+          trial[i] = nonlinear === 'picard' ? .55*trial[i]+.45*drop :
+            drop > 2*trial[i]+1 ? .5*(trial[i]+drop) : drop;
+        }
+        stats = {iterations:sweeps,residual,worst,minLoad,errors};
+        if (residual < 1e-10 && minLoad >= -1e-5) break;
+        if (sweeps >= maxIterations) reject(nonlinear+' failed at '+worst+' residual '+residual+' load '+minLoad);
+        continue;
+      }
       if (!potential) break;
       let changed = false;
       for (let q = 0; q < count; q++) {
@@ -179,6 +234,7 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
       if (!changed) break;
       if (sweeps >= 64) throw new Error('Flow-direction solve failed to settle');
     }
+    mustRoute = false;
     slid.fill(0);
     for (let q = 0; q < count; q++) { const i = order[q]; if (down[i] === i) h[i] += rise[i]; else { h[i] += X[i]; built[i] = Math.max(0, built[i] + X[i] - rise[i]); } }
     for (let i = 0; i < N; i++) if (lake[i]) h[i] += deposit[i];
@@ -208,7 +264,7 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
   const fork = ({bounded = forwardOnly, rewet = projectedWet} = {}) => makeLem({
     nx, ny, dx, n, G, far, gate, bed, inflow, movingSills, forwardOnly:bounded, projectedWet:rewet,
     initial:{steep, slid, built, Q, A, turn}});
-  return { nx, ny, dx, N, step, route, sent, balance, fork, get sweeps() { return sweeps; }, wet, reached: done, lake, fill, Q, A, down, len, order, sedIn, get count() { return count; },
+  return { nx, ny, dx, N, step, route, sent, balance, fork, get stats() { return stats; }, get sweeps() { return sweeps; }, wet, reached: done, lake, fill, Q, A, down, len, order, sedIn, get count() { return count; },
     // which rivers are about to leave their beds: without it a land read back would not route its water the same way
     get memory() { return { built, turn, Q: Q.slice(), A: A.slice() }; }, set memory(m) { built.set(m.built); Q.set(m.Q); A.set(m.A); turn = m.turn; } };
 }

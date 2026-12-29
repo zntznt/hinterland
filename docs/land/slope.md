@@ -94,3 +94,5 @@ The analytical fixtures passed on the Mac and on Windows 11 x64.
 Fleet job `fleet-4dc96375812f4c12` also passed the existing transport
 fixtures on Windows, isolated revision `e4937c98c90c`, snapshot SHA256
 `ad0abb2770846c15e50e9d18a9233fef14abf904e87e6e30ed7fdb6e38fcff8f`.
+
+The [nonlinear study](nonlinear.md) compares the two iterative solvers.

@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- The policy blocks every network request, so the page cannot make external calls. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Incision atlas: seed 311, epoch 5</title>
+<style>
+:root{color-scheme:light;--surface:#fff;--page:#f9f9f9;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--accent:#1b64be;--col:320px}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+header,main{padding:0 24px}
+header{padding-top:20px}
+h1{font-size:22px;margin:0 0 4px;text-wrap:balance}
+h2{font-size:16px;margin:0}
+p{margin:4px 0;max-width:78ch;color:var(--ink2)}
+#bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;padding:12px 24px;margin-top:12px;background:var(--surface);border-block:1px solid var(--grid)}
+@media(min-width:900px) and (min-height:600px){#bar{position:sticky;top:0;z-index:5}}
+#bar label,#bar .group{display:grid;gap:2px;font-size:12px;color:var(--ink2)}
+#bar .group>div{display:flex;gap:4px}
+button,select,input[type=number]{font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--axis);border-radius:4px;padding:5px 9px;min-height:32px}
+select{max-width:230px}
+input[type=number]{width:76px}
+/* The picker is reset after each load, so its own "No file chosen" text would be wrong. Only its button shows. */
+#files{width:124px;color:transparent;font:inherit;font-size:14px}
+#files::file-selector-button{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--axis);border-radius:4px;padding:5px 9px;min-height:32px;cursor:pointer}
+button{cursor:pointer}
+button:hover{border-color:var(--ink2)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#issues{margin:12px 24px 0;padding:0;list-style:none}
+#issues li{padding:6px 10px;margin-bottom:4px;background:var(--surface);border:1px solid var(--axis);overflow-wrap:anywhere}
+#synthetic{margin:12px 24px 0;padding:10px 12px;border:2px solid #dc3c3d;background:var(--surface);white-space:pre-line}
+#empty{padding:32px 0;max-width:78ch}
+#empty code{font-size:13px}
+#maps{overflow-x:auto;padding-bottom:8px}
+.layer{margin-top:24px;width:max-content;min-width:100%}
+.layer>.head{position:sticky;left:0;width:var(--vis)}
+.row{display:flex;gap:16px;margin-top:8px}
+.card{width:var(--col);flex:none;margin:0}
+.stack{position:relative;background:var(--surface);outline:1px solid var(--grid)}
+.stack canvas{display:block;width:100%;height:100%}
+.stack canvas+canvas{position:absolute;inset:0;cursor:crosshair;touch-action:pan-y}
+.none{display:grid;place-items:center;text-align:center;color:var(--ink2);padding:16px}
+figcaption{font-size:13px;margin-bottom:4px;overflow-wrap:anywhere}
+figcaption small,.stat{font-size:12px;color:var(--ink2)}
+.stat{margin-top:4px;font-variant-numeric:tabular-nums}
+.sw{display:inline-block;width:14px;height:4px;vertical-align:middle;margin-right:6px}
+.key{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;font-size:12px;color:var(--ink2);margin-top:6px}
+.box{display:inline-block;width:12px;height:12px;vertical-align:-2px;margin-right:6px;outline:1px solid var(--grid)}
+.ramp{width:min(360px,100%);font-variant-numeric:tabular-nums}
+.ramp i{display:block;height:12px}
+.ramp div{display:flex;justify-content:space-between}
+#profile{margin-top:28px}
+#plots{position:relative;background:var(--surface);border:1px solid var(--grid);margin-top:8px}
+#plots svg{display:block;width:100%}
+#plots text{font-size:12px;fill:var(--ink2);font-variant-numeric:tabular-nums}
+#plots text.t{fill:var(--ink);font-weight:600}
+#cross{position:absolute;top:0;bottom:0;width:1px;background:var(--ink2);pointer-events:none}
+#tip{position:fixed;z-index:9;pointer-events:none;background:var(--surface);border:1px solid var(--axis);padding:8px 10px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.12);max-width:min(620px,94vw)}
+#tip td,#tip th{padding:1px 6px;text-align:right}
+table{border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{font-weight:600}
+#summary{margin:28px 0 40px}
+.scroll{overflow-x:auto;background:var(--surface);border:1px solid var(--grid);margin-top:8px}
+.scroll td,.scroll th{padding:6px 10px;border-bottom:1px solid var(--grid);text-align:right;white-space:nowrap;font-size:13px}
+.scroll table{min-width:min(100%,760px)}
+.scroll th:first-child,#tip th:first-child{text-align:left}
+.scroll th:first-child{position:sticky;left:0;background:var(--surface)}
+</style>
+</head>
+<body>
+<header>
+<h1>Incision atlas: seed 311, epoch 5</h1>
+<p>Compares final beds, lake cells, river equation residuals and down-link routes between runs. A file loads only if it says seed 311 and epoch 5, and covers the same crop as the first file.</p>
+</header>
+<div id="bar">
+  <label>Add runs (JSON)<input id="files" type="file" accept=".json,application/json" multiple></label>
+  <button id="clear" hidden>Clear runs</button>
+  <label class="on" hidden>Reference run<select id="ref"></select></label>
+  <label class="on" hidden>Difference colour range<select id="range"><option value="0.99">99th percentile</option><option value="1">Full range</option></select></label>
+  <label class="on" hidden>Hillshade exaggeration<select id="ve"></select></label>
+  <label class="on" hidden>Profile route<select id="route"><option value="own">Each run's own route</option><option value="ref">Reference route for all</option></select></label>
+  <label class="on" hidden>Start from<select id="preset"><option value="stem">Reference main stem</option><option value="res">Largest residual</option><option value="diff">Largest bed difference</option><option value="custom">Chosen cell</option></select></label>
+  <div class="group on" hidden>Start column, row<div><input id="sx" type="number" min="0" step="1" aria-label="Start column"><input id="sy" type="number" min="0" step="1" aria-label="Start row"></div></div>
+  <label class="on" hidden>Route on maps<select id="line"><option value="1">Shown</option><option value="">Hidden</option></select></label>
+  <div class="group on" hidden>Zoom all maps<div><button id="zout" aria-label="Zoom out">−</button><button id="zin" aria-label="Zoom in">+</button><button id="zall">Whole grid</button></div></div>
+</div>
+<div id="synthetic" hidden></div>
+<ul id="issues" role="status"></ul>
+<main>
+  <div id="empty">
+    <h2>No runs loaded</h2>
+    <p>Choose two or more JSON files above. They are read in this browser tab and never sent anywhere. Each file holds one object:</p>
+    <p><code>{seed, epoch, mode, steps, n, nx, ny, x0, y0, dx, bed, delta, lake, down, residual}</code></p>
+    <p><code>seed</code> must be 311 and <code>epoch</code> must be 5. All runs must share <code>nx</code>, <code>ny</code>, <code>x0</code>, <code>y0</code> and <code>dx</code>. The first valid file sets the crop.</p>
+  </div>
+  <div id="loaded" hidden>
+    <p id="grid"></p>
+    <div id="maps"></div>
+    <section id="profile">
+      <h2>River profile</h2>
+      <p id="pnote"></p>
+      <div class="key" id="pkey"></div>
+      <div id="plots"><div id="svgs"></div><div id="cross" hidden></div></div>
+    </section>
+    <section id="summary"><h2>Run summary</h2><div class="scroll"><table id="table"></table></div></section>
+  </div>
+</main>
+<div id="tip" hidden></div>
+
+<script id="core">
+'use strict';
+// Pure functions only: no DOM here, so this block can be tested outside a browser.
+const MAX_RUNS = 8, MAX_CELLS = 4e6, SEED = 311, EPOCH = 5;
+// Residuals at or below 1 mm share the palest colour, so rounding noise never looks like a signal.
+const RES_FLOOR = 1e-3;
+const cropDiff = (a, b) => ['nx', 'ny', 'x0', 'y0', 'dx'].filter(k => a[k] !== b[k]);
+
+function parseRun(text, file) {
+  const o = JSON.parse(text), bad = m => { throw new Error(m); }, warn = [];
+  if (!o || typeof o !== 'object' || Array.isArray(o)) bad('expected one JSON object');
+  const {nx, ny, dx, x0, y0, steps} = o;
+  if (o.seed !== SEED) bad(`seed is ${o.seed ?? 'missing'}, expected ${SEED}`);
+  if (o.epoch !== EPOCH) bad(`epoch is ${o.epoch ?? 'missing'}, expected ${EPOCH}`);
+  if (!Number.isFinite(x0) || !Number.isFinite(y0)) bad('x0 and y0 must be numbers');
+  if (!Number.isInteger(steps) || steps < 1) warn.push('steps is missing or not a positive integer.');
+  if (!Number.isInteger(nx) || !Number.isInteger(ny) || nx < 2 || ny < 2) bad('nx and ny must be integers of 2 or more');
+  const N = nx * ny;
+  if (N > MAX_CELLS) bad(`${N} cells is over the ${MAX_CELLS} cell limit`);
+  if (typeof dx !== 'number' || !isFinite(dx) || dx <= 0) bad('dx must be a positive number');
+  if (o.mode === undefined || o.mode === null || typeof o.mode === 'object') bad('mode is missing');
+  if (o.n !== N) warn.push(`n is ${o.n} but nx × ny is ${N}. Using nx × ny.`);
+  for (const k of ['bed', 'delta', 'lake', 'down', 'residual'])
+    if (!Array.isArray(o[k]) || o[k].length !== N) bad(`${k} must be an array of ${N} values`);
+  const run = {file, mode: String(o.mode), nx, ny, dx, x0, y0, steps, N, missing: 0, unsolved: 0};
+  for (const k of ['bed', 'delta', 'residual']) {
+    let miss = 0;
+    run[k] = Float64Array.from(o[k], (v, i) => {
+      if (v === null) { miss++; return NaN; }           // JSON writes NaN and Infinity as null
+      if (typeof v !== 'number' || !isFinite(v)) bad(`${k}[${i}] is not a finite number`);
+      return v;
+    });
+    // Null residuals are expected: the river equation has no value outside river cells.
+    if (k === 'residual') { run.unsolved = miss; continue; }
+    if (miss) warn.push(`${k} has ${miss} null cells, shown as missing.`);
+    run.missing += miss;
+  }
+  let neg = 0;
+  run.residual.forEach((v, i) => { if (v < 0) { neg++; run.residual[i] = -v; } });
+  if (neg) warn.push(`residual has ${neg} negative values although it should be absolute. Showing magnitudes.`);
+  run.lake = Uint8Array.from(o.lake, (v, i) => v === 0 || v === 1 || typeof v === 'boolean' ? +v : bad(`lake[${i}] is not 0 or 1`));
+  run.down = Int32Array.from(o.down, (v, i) => Number.isInteger(v) && v >= -1 && v < N ? v : bad(`down[${i}] is not -1 or a cell index`));
+  return {run, warn};
+}
+
+// Upstream cell counts by topological order. Cells never released sit on a cycle.
+function drainage({down, N}) {
+  const deg = new Int32Array(N), acc = new Float64Array(N).fill(1), q = new Int32Array(N), best = new Int32Array(N).fill(-1);
+  for (let i = 0; i < N; i++) if (down[i] >= 0) deg[down[i]]++;
+  let t = 0;
+  for (let i = 0; i < N; i++) if (!deg[i]) q[t++] = i;
+  for (let h = 0; h < t; h++) {
+    const i = q[h], d = down[i];
+    if (d < 0) continue;
+    acc[d] += acc[i];
+    if (best[d] < 0 || acc[i] > acc[best[d]]) best[d] = i;
+    if (!--deg[d]) q[t++] = d;
+  }
+  let out = -1;
+  for (let i = 0; i < N; i++) if (down[i] < 0 && (out < 0 || acc[i] > acc[out])) out = i;
+  let head = Math.max(out, 0);
+  if (out >= 0) while (best[head] >= 0) head = best[head];
+  return {acc, head, cyclic: N - t};
+}
+
+function trace(down, start, nx, dx) {
+  const idx = [start], dist = [0], seen = new Set(idx);
+  let jumps = 0, end = 'terminal cell';
+  for (let i = start; down[i] >= 0;) {
+    const d = down[i];
+    if (seen.has(d)) { end = 'cycle'; break; }
+    const s = Math.hypot(d % nx - i % nx, (d / nx | 0) - (i / nx | 0));
+    if (s > 1.5) jumps++;
+    idx.push(d); dist.push(dist.at(-1) + s * dx); seen.add(d); i = d;
+  }
+  return {idx, dist, jumps, end};
+}
+
+function quantiles(arrays, qs, f = v => v) {
+  const all = new Float64Array(arrays.reduce((s, a) => s + a.length, 0));
+  let n = 0;
+  for (const a of arrays) for (const v of a) { const w = f(v); if (w === w) all[n++] = w; }
+  const s = all.subarray(0, n).sort();
+  return qs.map(q => n ? s[Math.min(n - 1, Math.ceil(q * n) - 1 < 0 ? 0 : Math.ceil(q * n) - 1)] : NaN);
+}
+
+// Symmetric limit shared by all runs. Falls back to the maximum when most cells are zero.
+function symLimit(arrays, q) {
+  const [p, max] = quantiles(arrays, [q, 1], Math.abs), lim = p > 0 ? p : max || 0;
+  let clipped = 0;
+  for (const a of arrays) for (const v of a) if (Math.abs(v) > lim) clipped++;
+  return {lim, clipped};
+}
+
+function subtract(a, b) { return a.map((v, i) => v - b[i]); }
+
+function slopes(bed, nx, ny, dx, i) {
+  const x = i % nx, y = i / nx | 0, l = x ? 1 : 0, r = x < nx - 1 ? 1 : 0, u = y ? 1 : 0, d = y < ny - 1 ? 1 : 0;
+  return [(bed[i + r] - bed[i - l]) / ((l + r) * dx), (bed[i + d * nx] - bed[i - u * nx]) / ((u + d) * dx)];
+}
+
+// Lambert shade in panel space: light from the upper left at 45 degrees, row 0 at the top.
+function shade(gx, gy, ve) {
+  const p = gx * ve, q = gy * ve;
+  return Math.max(0, (.5 * p + .5 * q + Math.SQRT1_2) / Math.hypot(p, q, 1));
+}
+
+function extreme(a, f = v => v) {
+  let k = -1, m = -Infinity;
+  a.forEach((v, i) => { const w = f(v); if (w > m) { m = w; k = i; } });
+  return k;
+}
+
+function ticks(lo, hi, n) {
+  const raw = (hi - lo) / n, p = 10 ** Math.floor(Math.log10(raw)), s = [1, 2, 5, 10].find(m => m * p >= raw) * p, out = [];
+  for (let k = Math.ceil(lo / s - 1e-9); k * s <= hi + s * 1e-9; k++) out.push(k * s);
+  return out;
+}
+
+function fmt(v, sign) {
+  if (v !== v || v === undefined) return 'missing';
+  if (!v) return '0';
+  const a = Math.abs(v);
+  const s = a < 1e-3 || a >= 1e7 ? a.toExponential(1) : a >= 1000 ? Math.round(a).toLocaleString('en-US') : String(+a.toPrecision(3));
+  return (v < 0 ? '−' : sign ? '+' : '') + s.replace('e-', 'e−').replace('e+', 'e');
+}
+</script>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
+const DIV = ['#7d1a1c', '#dc3c3d', '#f2a9a6', '#efefef', '#9dc8f7', '#257de0', '#0f3f80'];
+const SEQ = ['#efecfc', '#b9aef2', '#6a4ce2', '#25155f'];
+// Gained and lost avoid the run colours, so a patch is never read as belonging to another run.
+const LAKE = {both: '#9dc8f7', lost: '#b3127d', gained: '#0f3f80', dry: '#efefef'}, WATER = '#257de0', MISSING = '#191919', UNSOLVED = '#bdbdbd';
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const lut = stops => { const c = stops.map(rgb); return Array.from({length: 256}, (_, i) => { const t = i / 255 * (c.length - 1), k = Math.min(c.length - 2, t | 0); return c[k].map((v, j) => Math.round(v + (c[k + 1][j] - v) * (t - k))); }); };
+const DIVL = lut(DIV), SEQL = lut(SEQ), MISS = rgb(MISSING), NOEVAL = rgb(UNSOLVED), WET = rgb(WATER), CAT = Object.fromEntries(Object.entries(LAKE).map(([k, v]) => [k, rgb(v)]));
+const pick = (l, t) => l[Math.max(0, Math.min(255, Math.round(t * 255)))];
+
+let runs = [], ref = 0, start = 0, view = null, cards = [], routes = [], S = {}, cursor = null, xmax = 1, frame = 0;
+const M = {l: 72, r: 20};
+
+$('files').onchange = async e => { const files = [...e.target.files]; e.target.value = ''; await load(files); };
+async function load(files) {
+  const first = !runs.length;
+  $('issues').replaceChildren();
+  const say = (f, m) => $('issues').append(el('li', {}, el('strong', {textContent: f + ': '}), m));
+  for (const f of files) {
+    if (runs.length >= MAX_RUNS) { say(f.name, `not loaded, because the page compares up to ${MAX_RUNS} runs.`); continue; }
+    try {
+      const {run, warn} = parseRun(await f.text(), f.name), g = runs[0], off = g ? cropDiff(run, g) : [];
+      if (off.length) throw new Error(`crop does not match ${g.file} (${off.map(k => `${k} is ${run[k]}, expected ${g[k]}`).join('; ')})`);
+      Object.assign(run, drainage(run));
+      runs.push(run);
+      warn.forEach(w => say(f.name, w));
+    } catch (err) { say(f.name, `not loaded: ${err.message}.`); }
+  }
+  if (!runs.length) return;
+  if (first) { ref = 0; view = {x: 0, y: 0, w: runs[0].nx}; $('preset').value = 'stem'; }
+  rebuild();
+}
+$('clear').onclick = () => { runs = []; cards = []; cursor = null; $('issues').replaceChildren(); showLoaded(false); };
+$('ref').onchange = e => { ref = +e.target.value; rebuild(); };
+$('range').onchange = $('ve').onchange = () => rebuild();
+$('route').onchange = () => reroute();
+$('line').onchange = () => overlay();
+$('preset').onchange = () => { preset(); recentre(); reroute(); };
+$('sx').onchange = $('sy').onchange = () => {
+  const {nx, ny} = runs[0], c = (id, m) => Math.max(0, Math.min(m - 1, Math.round(+$(id).value || 0)));
+  $('preset').value = 'custom'; start = c('sy', ny) * nx + c('sx', nx); recentre(); reroute();
+};
+$('zin').onclick = () => zoom(.5); $('zout').onclick = () => zoom(2);
+$('zall').onclick = () => { view = {x: 0, y: 0, w: runs[0].nx}; drawAll(); };
+addEventListener('resize', () => { if (runs.length) { size(); drawAll(); plots(); } });
+
+function showLoaded(on) {
+  $('loaded').hidden = !on; $('empty').hidden = on; $('clear').hidden = !on;
+  document.querySelectorAll('.on').forEach(e => e.hidden = !on);
+}
+const isRef = r => runs[r] === runs[ref];
+
+function preset() {
+  const p = $('preset').value;
+  if (p === 'stem') start = runs[ref].head;
+  if (p === 'res' || p === 'diff') {
+    let m = -1;
+    runs.forEach((r, k) => { const a = p === 'res' ? r.residual : S.diff[k], i = extreme(a, Math.abs); if (i >= 0 && Math.abs(a[i]) > m) { m = Math.abs(a[i]); start = i; } });
+  }
+}
+
+function rebuild() {
+  const {nx, ny, dx, N} = runs[0], q = +$('range').value;
+  showLoaded(true);
+  $('ref').replaceChildren(...runs.map((r, k) => new Option(`${r.mode} (${r.file})`, k, k === ref, k === ref)));
+  S.diff = runs.map(r => subtract(r.bed, runs[ref].bed));
+  S.dl = symLimit(S.diff.filter((_, k) => !isRef(k)), q);
+  S.el = symLimit(runs.map(r => r.delta), q);
+  const [hi] = quantiles(runs.map(r => r.residual), [1]);
+  S.res = hi > RES_FLOOR ? {hi, lo: RES_FLOOR} : null;
+  S.lakes = runs.map(r => { let g = 0, l = 0, n = 0; for (let i = 0; i < N; i++) { n += r.lake[i]; if (r.lake[i] > runs[ref].lake[i]) g++; if (r.lake[i] < runs[ref].lake[i]) l++; } return {n, g, l}; });
+  S.uphill = runs.map(r => { let c = 0; for (let i = 0; i < N; i++) if (r.down[i] >= 0 && !r.lake[i] && r.bed[r.down[i]] > r.bed[i]) c++; return c; });
+  S.rq = runs.map(r => quantiles([r.residual], [.5, .99, 1]));
+  S.worst = runs.map((r, k) => S.rq[k][2] > 0 ? extreme(r.residual) : -1);
+  const steep = runs.map(r => Float64Array.from({length: N}, (_, i) => Math.hypot(...slopes(r.bed, nx, ny, dx, i))));
+  const [p90] = quantiles(steep, [.9]), VES = [1, 2, 5, 10, 20, 50, 100, 200, 500], want = p90 > 0 ? .7 / p90 : 1;
+  const auto = VES.reduce((a, b) => Math.abs(Math.log(b / want)) < Math.abs(Math.log(a / want)) ? b : a), old = $('ve').value || 'auto';
+  $('ve').replaceChildren(new Option(`Auto (×${auto})`, 'auto'), ...VES.map(v => new Option('×' + v, v)));
+  $('ve').value = old;
+  S.ve = old === 'auto' ? auto : +old;
+  $('sx').max = nx - 1; $('sy').max = ny - 1;
+  $('grid').textContent = `${runs.length} ${runs.length === 1 ? 'run' : 'runs'} of seed ${SEED}, epoch ${EPOCH}, on one crop: ${nx} × ${ny} cells, offset x0 ${runs[0].x0}, y0 ${runs[0].y0}, dx ${fmt(dx)} m. Columns and rows count from the crop corner. Row 0 is drawn at the top and column 0 at the left. Click a map to start the river there, drag to pan, pinch or Ctrl-scroll to zoom.` + (runs.length === 1 ? ' Add a second run to see differences.' : '');
+  buildMaps(); preset(); size(); drawAll(); reroute();
+}
+
+const box = (c, t) => el('span', {}, el('span', {className: 'box', style: `background:${c}`}), t);
+function ramp(stops, labels) { return el('div', {className: 'ramp'}, el('i', {style: `background:linear-gradient(90deg,${stops})`}), el('div', {}, ...labels.map(t => el('span', {textContent: t})))); }
+function divKey({lim, clipped}, lo, hi) {
+  if (!lim) return [box(DIV[3], 'Every cell is zero')];
+  const c = clipped > 0;
+  return [ramp(DIV, [(c ? '≤ ' : '') + fmt(-lim) + ' m', '0', (c ? '≥ ' : '') + fmt(lim, 1) + ' m']), el('span', {textContent: `Red: ${lo}. Blue: ${hi}.` + (c ? ` ${clipped.toLocaleString('en-US')} cells across all runs exceed the range and take the end colour.` : '')})];
+}
+const minmax = a => { let lo = Infinity, hi = -Infinity, s = 0, n = 0; for (const v of a) if (v === v) { lo = Math.min(lo, v); hi = Math.max(hi, v); s += v * v; n++; } return n ? {lo, hi, rms: Math.sqrt(s / n)} : {lo: NaN, hi: NaN, rms: NaN}; };
+const cell = i => `column ${i % runs[0].nx}, row ${i / runs[0].nx | 0}`;
+const int = n => n.toLocaleString('en-US');
+const range = a => { const m = minmax(a); return `Min ${fmt(m.lo, 1)}, max ${fmt(m.hi, 1)}, RMS ${fmt(m.rms)} m`; };
+
+function buildMaps() {
+  const {nx, ny, dx} = runs[0], km2 = n => fmt(n * dx * dx / 1e6) + ' km²', base = runs[ref];
+  const miss = f => runs.some(r => f(r).some(v => v !== v)) ? [box(MISSING, 'Missing')] : [];
+  const layers = [
+    {title: 'Final bed hillshade', note: `Same light and same ×${S.ve} vertical exaggeration for every run. Light comes from the upper left of the panel at 45°. Grey shows slope only, so hover for elevation.`,
+      key: [ramp(['#000', '#fff'], ['Facing away', 'Facing light']), box(WATER, 'Classed as lake in the last solve'), ...miss(r => r.bed)],
+      color: (r, k) => i => { const g = slopes(r.bed, nx, ny, dx, i), s = 255 * shade(g[0], g[1], S.ve); return s !== s || r.bed[i] !== r.bed[i] ? MISS : r.lake[i] ? WET.map(c => c * .7 + s * .3) : [s, s, s]; },
+      stat: r => { const m = minmax(r.bed); return `Bed ${fmt(m.lo)} to ${fmt(m.hi)} m`; }},
+    {title: 'Bed difference from reference', note: `Run bed minus the bed of ${base.mode} (${base.file}).`, skip: 'Reference run. Its difference is zero by definition.',
+      key: divKey(S.dl, 'lower than reference', 'higher than reference').concat(miss(r => S.diff[runs.indexOf(r)])),
+      color: (r, k) => i => { const v = S.diff[k][i]; return v !== v ? MISS : pick(DIVL, S.dl.lim ? .5 + v / S.dl.lim / 2 : .5); }, stat: (r, k) => range(S.diff[k])},
+    {title: 'Accumulated bed change minus vertical displacement', note: 'The delta field of each file. All runs share one scale, which differs from the bed difference scale above.',
+      key: divKey(S.el, 'bed ended lower than displacement alone would leave it', 'bed ended higher').concat(miss(r => r.delta)),
+      color: r => i => { const v = r.delta[i]; return v !== v ? MISS : pick(DIVL, S.el.lim ? .5 + v / S.el.lim / 2 : .5); }, stat: r => range(r.delta)},
+    {title: 'Lake classification', note: `Cells each run classed as lake in its last solve, compared with ${base.mode} (${base.file}). This is not final water depth, which the files do not carry.`,
+      key: [box(LAKE.both, 'Lake in both'), box(LAKE.gained, 'Lake only in this run'), box(LAKE.lost, 'Lake only in reference'), box(LAKE.dry, 'No lake')],
+      color: r => i => r.lake[i] ? base.lake[i] ? CAT.both : CAT.gained : base.lake[i] ? CAT.lost : CAT.dry,
+      stat: (r, k) => { const s = S.lakes[k]; return `${int(s.n)} lake cells (${km2(s.n)})` + (isRef(k) ? '' : `, ${int(s.g)} gained, ${int(s.l)} lost`); }},
+    {title: 'River equation residual, last step', note: 'How far the last step misses the pure river equation, in metres, on a logarithmic scale. Everything at or below 1 mm takes the palest colour. A ring marks the largest residual of each run that exceeds 1 mm.',
+      key: [S.res ? ramp(SEQ, ['≤ ' + fmt(S.res.lo) + ' m', fmt(Math.sqrt(S.res.lo * S.res.hi)) + ' m', fmt(S.res.hi) + ' m']) : box(SEQ[0], 'At or below 1 mm'), ...(runs.some(r => r.unsolved) ? [box(UNSOLVED, 'Not a river cell, no residual')] : [])],
+      color: r => i => { const v = r.residual[i]; return v !== v ? NOEVAL : pick(SEQL, S.res && v > 0 ? Math.log(v / S.res.lo) / Math.log(S.res.hi / S.res.lo) : 0); },
+      ring: k => S.rq[k][2] > RES_FLOOR ? S.worst[k] : -1, stat: (r, k) => `Median ${fmt(S.rq[k][0])}, p99 ${fmt(S.rq[k][1])}, max ${fmt(S.rq[k][2])} m` + (S.worst[k] < 0 ? '' : ` at ${cell(S.worst[k])}`)}
+  ];
+  cards = [];
+  $('maps').replaceChildren(...layers.map((L, li) => el('section', {className: 'layer'},
+    el('div', {className: 'head'}, el('h2', {textContent: L.title}), el('p', {textContent: L.note}), el('div', {className: 'key'}, ...L.key)),
+    el('div', {className: 'row'}, ...runs.map((r, k) => {
+      const cap = el('figcaption', {}, swatch(k), el('strong', {textContent: r.mode}), ' ', el('small', {textContent: r.file + (isRef(k) ? ' (reference)' : '')}));
+      if (L.skip && isRef(k)) return el('figure', {className: 'card'}, cap, el('div', {className: 'stack none', textContent: L.skip}));
+      const off = el('canvas', {width: nx, height: ny}), g = off.getContext('2d'), im = g.createImageData(nx, ny), f = L.color(r, k);
+      for (let i = 0; i < r.N; i++) { const c = f(i); im.data[4 * i] = c[0]; im.data[4 * i + 1] = c[1]; im.data[4 * i + 2] = c[2]; im.data[4 * i + 3] = 255; }
+      g.putImageData(im, 0, 0);
+      const c = {off, k, base: el('canvas'), over: el('canvas'), ring: L.ring?.(k) ?? -1, bar: !li};
+      c.base.setAttribute('role', 'img'); c.base.setAttribute('aria-label', `${L.title}, ${r.mode}. ${L.stat(r, k)}`);
+      wire(c); cards.push(c);
+      return el('figure', {className: 'card'}, cap, el('div', {className: 'stack'}, c.base, c.over), el('div', {className: 'stat', textContent: L.stat(r, k)}));
+    })))));
+}
+const swatch = k => el('span', {className: 'sw', style: `background:${COLORS[k]}`});
+
+function size() {
+  const {nx, ny} = runs[0], avail = $('maps').clientWidth, n = runs.length;
+  const w = Math.floor(Math.max(Math.min(240, avail), Math.min(560, 620 * nx / ny, (avail - 16 * (n - 1)) / n)));
+  document.documentElement.style.setProperty('--col', w + 'px');
+  document.documentElement.style.setProperty('--vis', avail + 'px');
+  document.querySelectorAll('.stack').forEach(s => s.style.height = Math.max(24, w * ny / nx) + 'px');
+  S.w = w; S.h = Math.max(24, w * ny / nx);
+  const d = devicePixelRatio || 1;
+  for (const c of cards) for (const v of [c.base, c.over]) { v.width = Math.round(w * d); v.height = Math.round(S.h * d); }
+}
+const viewH = () => view.w * runs[0].ny / runs[0].nx;
+function clampView() { const {nx, ny} = runs[0]; view.w = Math.min(nx, Math.max(Math.min(8, nx), view.w)); view.x = Math.max(0, Math.min(nx - view.w, view.x)); view.y = Math.max(0, Math.min(ny - viewH(), view.y)); }
+function zoom(f, fx = .5, fy = .5) { const x = view.x + fx * view.w, y = view.y + fy * viewH(); view.w *= f; clampView(); view.x = x - fx * view.w; view.y = y - fy * viewH(); drawAll(); }
+function recentre() { view.x = start % runs[0].nx + .5 - view.w / 2; view.y = (start / runs[0].nx | 0) + .5 - viewH() / 2; drawAll(); }
+const toPx = i => [((i % runs[0].nx) + .5 - view.x) / view.w * S.w, ((i / runs[0].nx | 0) + .5 - view.y) / viewH() * S.h];
+
+function drawAll() {
+  clampView();
+  for (const c of cards) {
+    const g = c.base.getContext('2d'), W = c.base.width, H = c.base.height;
+    g.imageSmoothingEnabled = view.w > W; g.imageSmoothingQuality = 'high';
+    g.drawImage(c.off, view.x, view.y, view.w, viewH(), 0, 0, W, H);
+  }
+  overlay();
+}
+function overlay() { cancelAnimationFrame(frame); frame = requestAnimationFrame(drawOver); }
+function drawOver() {
+  const d = devicePixelRatio || 1;
+  for (const c of cards) {
+    const g = c.over.getContext('2d'), R = routes[c.k];
+    g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, S.w, S.h);
+    if (R && $('line').value) {
+      g.beginPath();
+      R.idx.forEach((i, j) => {
+        const p = toPx(i), a = R.idx[j - 1], nx = runs[0].nx;
+        // Links that skip cells are not drawn, because the route between them is unknown.
+        j && Math.hypot(i % nx - a % nx, (i / nx | 0) - (a / nx | 0)) <= 1.5 ? g.lineTo(...p) : g.moveTo(...p);
+      });
+      g.lineJoin = 'round'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke(); g.strokeStyle = '#191919'; g.lineWidth = 1.25; g.stroke();
+      dot(g, toPx(start), 4, '#191919');
+      if (cursor) dot(g, toPx(R.idx[nearest(R.dist, cursor.d)]), 5, COLORS[c.k]);
+    }
+    if (c.ring >= 0) for (const [s, w] of [['#fff', 5], ['#191919', 2]]) { g.beginPath(); g.arc(...toPx(c.ring), 8, 0, 7); g.strokeStyle = s; g.lineWidth = w; g.stroke(); }
+    if (c.bar) {
+      const len = ticks(0, view.w * runs[0].dx * .35, 4).at(-1) || view.w * runs[0].dx * .25, px = len / (view.w * runs[0].dx) * S.w, y = S.h - 10, t = len >= 1000 ? fmt(len / 1000) + ' km' : fmt(len) + ' m';
+      g.font = '12px system-ui'; g.fillStyle = 'rgba(255,255,255,.88)'; g.fillRect(6, y - 20, Math.max(px, g.measureText(t).width) + 12, 26);
+      g.fillStyle = '#191919'; g.fillText(t, 12, y - 6); g.fillRect(12, y - 1, px, 2);
+    }
+  }
+}
+function dot(g, p, r, c) { g.beginPath(); g.arc(...p, r, 0, 7); g.fillStyle = c; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); }
+function nearest(a, v) { let lo = 0, hi = a.length - 1; while (hi - lo > 1) { const m = lo + hi >> 1; a[m] < v ? lo = m : hi = m; } return Math.abs(a[lo] - v) <= Math.abs(a[hi] - v) ? lo : hi; }
+
+function wire(c) {
+  const o = c.over; let down = null;
+  const at = e => { const b = o.getBoundingClientRect(); return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height]; };
+  const hit = ([fx, fy]) => { const {nx, ny} = runs[0], x = Math.floor(view.x + fx * view.w), y = Math.floor(view.y + fy * viewH()); return x < 0 || y < 0 || x >= nx || y >= ny ? -1 : y * nx + x; };
+  o.onpointerdown = e => { if (e.button) return; down = {x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false}; o.setPointerCapture(e.pointerId); };
+  o.onpointermove = e => {
+    if (down) {
+      const dx = e.clientX - down.x, dy = e.clientY - down.y;
+      if (down.moved || Math.hypot(dx, dy) > 4) { down.moved = true; view.x = down.vx - dx / S.w * view.w; view.y = down.vy - dy / S.h * viewH(); hideTip(); drawAll(); }
+      return;
+    }
+    const f = at(e), i = hit(f); if (i < 0) return;
+    const R = routes[c.k]; let best = 8, d = null;
+    R.idx.forEach((j, n) => { const p = toPx(j), q = Math.hypot(p[0] - f[0] * S.w, p[1] - f[1] * S.h); if (q < best) { best = q; d = R.dist[n]; } });
+    cursor = d === null ? null : {d}; cross(); overlay();
+    tip(e, `Cell ${cell(i)}`, runs.map(() => i));
+  };
+  o.onpointerup = e => { const was = down; down = null; if (was && !was.moved) { const i = hit(at(e)); if (i >= 0) { start = i; $('preset').value = 'custom'; reroute(); } } };
+  o.onpointercancel = () => down = null;
+  o.onpointerleave = () => { cursor = null; hideTip(); cross(); overlay(); };
+  o.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * .01), ...at(e)); }, {passive: false});
+}
+const hideTip = () => $('tip').hidden = true;
+function tip(e, title, at) {
+  const t = $('tip'), row = (tag, a) => el('tr', {}, ...a.map((v, i) => el(i ? tag : 'th', {}, v)));
+  t.replaceChildren(el('strong', {textContent: title}), el('table', {}, row('th', ['Run', 'Bed m', 'vs ref m', 'Delta m', 'Residual m', 'Lake']),
+    ...runs.map((r, k) => { const i = at[k]; if (i < 0) return row('td', [el('span', {}, swatch(k), r.mode), 'ended', '', '', '', '']);
+      return row('td', [el('span', {}, swatch(k), r.mode), Number.isNaN(r.bed[i]) ? 'missing' : r.bed[i].toFixed(2).replace('-', '−'), fmt(S.diff[k][i], 1), fmt(r.delta[i], 1), Number.isNaN(r.residual[i]) ? 'not river' : fmt(r.residual[i]), r.lake[i] ? 'yes' : 'no']); })));
+  t.hidden = false;
+  const b = t.getBoundingClientRect(), x = e.clientX + 16 + b.width > innerWidth ? e.clientX - 16 - b.width : e.clientX + 16;
+  t.style.left = Math.max(4, x) + 'px'; t.style.top = Math.max(4, Math.min(innerHeight - b.height - 4, e.clientY + 16)) + 'px';
+}
+
+function reroute() {
+  const {nx, dx} = runs[0], same = $('route').value === 'ref';
+  routes = runs.map((r, k) => trace(same ? runs[ref].down : r.down, start, nx, dx));
+  $('sx').value = start % nx; $('sy').value = start / nx | 0;
+  cursor = null;
+  const jumps = routes.reduce((s, R) => s + R.jumps, 0), own = routes[ref].idx, wet = own.filter(i => runs[ref].lake[i]).length;
+  $('pnote').textContent = `Starts at ${cell(start)}. ` + (wet ? `${int(wet)} of the ${int(own.length)} cells on the reference route are classed as lake. The line there is the lake bed, not a water surface. ` : '') + (same ? 'Every run is sampled along the reference route, so elevations compare cell by cell.' : 'Each run follows its own down links, so equal distances can be different places once routes part.') + (jumps ? ` ${jumps} links skip cells. Their length is the straight line between cells, and the maps leave a gap.` : '');
+  $('pkey').replaceChildren(...runs.map((r, k) => el('span', {}, swatch(k), `${r.mode} (${r.file})`)), el('span', {textContent: 'Strips above the distance axis: cells classed as lake, one strip per run'}));
+  plots(); table(); overlay();
+}
+
+const NS = 'http://www.w3.org/2000/svg';
+const sv = (t, a, text) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (text !== undefined) e.textContent = text; return e; };
+function plot(title, H, series, dom, log) {
+  const W = $('plots').clientWidth, T = 30, B = 34, n = series.length, F = H - B - (series.some(s => s.lake) ? 5 * n + 6 : 0), g = sv('svg', {viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': title + ' along the route'});
+  let [lo, hi] = dom; if (!(hi > lo)) { const p = Math.abs(lo) * .01 || 1; lo -= p; hi += p; }
+  const km = xmax >= 2000, X = d => M.l + d / xmax * (W - M.l - M.r), Y = v => T + (hi - v) / (hi - lo) * (F - T);
+  g.append(sv('text', {x: 12, y: 18, class: 't'}, title));
+  let yt = log ? Array.from({length: Math.floor(hi) - Math.ceil(lo) + 1}, (_, i) => Math.ceil(lo) + i) : ticks(lo, hi, 4);
+  if (log && !yt.length) yt = [lo, hi];
+  for (const v of yt) g.append(sv('line', {x1: M.l, x2: W - M.r, y1: Y(v), y2: Y(v), stroke: '#e7e7e7'}), sv('text', {x: M.l - 8, y: Y(v) + 4, 'text-anchor': 'end'}, fmt(log ? 10 ** v : v)));
+  for (const v of ticks(0, km ? xmax / 1000 : xmax, W < 600 ? 4 : 8)) g.append(sv('text', {x: X(km ? v * 1000 : v), y: H - 16, 'text-anchor': 'middle'}, fmt(v)));
+  g.append(sv('line', {x1: M.l, x2: W - M.r, y1: H - B, y2: H - B, stroke: '#c2c2c2'}), sv('text', {x: W - M.r, y: H - 3, 'text-anchor': 'end'}, `Distance downstream (${km ? 'km' : 'm'})`));
+  const path = (s, ok, py = Y) => { let d = '', pen = false; s.y.forEach((v, j) => { if (v !== v || !ok(j)) { pen = false; return; } d += `${pen ? 'L' : 'M'}${X(s.x[j]).toFixed(1)} ${py(v).toFixed(1)}${pen ? '' : 'h0'}`; pen = true; /* h0 makes a lone cell visible as a dot */ }); return d; };
+  series.forEach((s, k) => { if (s.lake) g.append(sv('path', {d: path(s, j => s.lake[j], () => F + 6 + 5 * k), fill: 'none', stroke: s.c, 'stroke-width': 3, 'stroke-linecap': 'square'})); });
+  // Reference first and widest, then each run narrower, so runs that coincide all stay visible.
+  [...series].sort((a, b) => b.ref - a.ref).forEach((s, o) => g.append(sv('path', {d: path(s, () => true), fill: 'none', stroke: s.c, 'stroke-width': Math.min(8, 2 * (n - o)), 'stroke-linejoin': 'round', 'stroke-linecap': 'round'})));
+  return g;
+}
+function plots() {
+  xmax = Math.max(...routes.map(R => R.dist.at(-1))) || runs[0].dx;
+  const mk = f => runs.map((r, k) => ({c: COLORS[k], ref: isRef(k), x: routes[k].dist, y: routes[k].idx.map(i => f(r, k, i))}));
+  const dom = ss => { const m = minmax(ss.flatMap(s => s.y)), p = (m.hi - m.lo) * .05; return m.lo === m.lo ? [m.lo - p, m.hi + p] : [0, 1]; };
+  const bed = mk((r, k, i) => r.bed[i]); bed.forEach((s, k) => s.lake = routes[k].idx.map(i => runs[k].lake[i]));
+  const out = [plot('Bed elevation (m)', 300, bed, dom(bed))];
+  if ($('route').value === 'ref' && runs.length > 1) { const d = mk((r, k, i) => S.diff[k][i]); out.push(plot('Bed minus reference (m)', 180, d, dom(d))); }
+  if (S.res) { const L = Math.log10(S.res.lo), res = mk((r, k, i) => r.residual[i] !== r.residual[i] ? NaN : Math.max(L, Math.log10(r.residual[i]))); out.push(plot('Last-step residual (m, log scale, 1 mm or less sits on the baseline)', 180, res, [L, Math.log10(S.res.hi)], true)); }
+  $('svgs').replaceChildren(...out); cross();
+}
+function cross() { const c = $('cross'); c.hidden = !cursor; if (cursor) c.style.left = M.l + cursor.d / xmax * ($('plots').clientWidth - M.l - M.r) + 'px'; }
+$('plots').onpointermove = e => {
+  const b = $('plots').getBoundingClientRect(), d = Math.max(0, Math.min(1, (e.clientX - b.left - M.l) / (b.width - M.l - M.r))) * xmax;
+  cursor = {d}; cross(); overlay();
+  tip(e, `${xmax >= 2000 ? fmt(d / 1000) + ' km' : fmt(d) + ' m'} downstream, nearest cell`, routes.map(R => d > R.dist.at(-1) + runs[0].dx ? -1 : R.idx[nearest(R.dist, d)]));
+};
+$('plots').onpointerleave = () => { cursor = null; cross(); hideTip(); overlay(); };
+
+function table() {
+  // One column per run, so every measure is visible without scrolling sideways for a few runs.
+  const heads = ['File', 'Steps', 'Lake cells, last solve', 'Lake cells gained', 'Lake cells lost', 'Bed difference min (m)', 'Bed difference max (m)', 'Bed difference RMS (m)', 'Delta min (m)', 'Delta max (m)', 'Residual median (m)', 'Residual p99 (m)', 'Residual max (m)', 'Cells without residual (not river)', 'Missing bed or delta values', 'Uphill links outside lakes', 'Cells on cycles', 'Route length (km)', 'Route ends at'];
+  const cols = runs.map((r, k) => {
+    const d = minmax(S.diff[k]), e = minmax(r.delta), L = S.lakes[k], R = routes[k];
+    return [r.file, r.steps ?? 'missing', int(L.n), int(L.g), int(L.l), fmt(d.lo, 1), fmt(d.hi, 1), fmt(d.rms), fmt(e.lo, 1), fmt(e.hi, 1), ...S.rq[k].map(v => fmt(v)), int(r.unsolved), int(r.missing), int(S.uphill[k]), int(r.cyclic), fmt(R.dist.at(-1) / 1000), R.end];
+  });
+  $('table').replaceChildren(
+    el('thead', {}, el('tr', {}, el('th', {scope: 'col', textContent: 'Measure'}), ...runs.map((r, k) => el('th', {scope: 'col'}, swatch(k), r.mode + (isRef(k) ? ' (reference)' : ''))))),
+    el('tbody', {}, ...heads.map((h, j) => el('tr', {}, el('th', {scope: 'row', textContent: h}), ...cols.map(c => el('td', {textContent: c[j]}))))));
+}
+
+// Open incision.html#selftest to check the page with a 6 × 5 synthetic fixture.
+// The file picker is disabled in this mode, so synthetic and real runs can never mix.
+async function selftest() {
+  const box = $('synthetic'), fails = []; let count = 0;
+  const ok = (name, c) => { count++; if (!c) fails.push(name); }, near = (a, b) => Math.abs(a - b) < 1e-9;
+  document.title = 'SYNTHETIC self-test'; $('files').disabled = true; box.hidden = false; box.textContent = 'SYNTHETIC SELF-TEST running.';
+  try {
+    const nx = 6, ny = 5, N = 30, seq = f => Array.from({length: N}, (_, i) => f(i)), all = v => seq(() => v);
+    // An east-sloping plane drains along each row to the last column, then down that column to cell 29.
+    // Seed and epoch are set only so the fixture passes the same identity gate as real files.
+    const fx = o => ({seed: SEED, epoch: EPOCH, x0: 0, y0: 0, steps: 1, mode: 'SYNTHETIC A', n: N, nx, ny, dx: 100, bed: seq(i => 60 - 10 * (i % nx)), delta: all(-1), lake: seq(i => +(i === 9)), down: seq(i => i % nx < 5 ? i + 1 : i < 24 ? i + nx : -1), residual: all(0), ...o});
+    const P = o => parseRun(JSON.stringify(fx(o)), 'x'), rejects = (name, o) => { let t = false; try { P(o); } catch { t = true; } ok('rejects ' + name, t); };
+    const {run, warn} = P({}), D = drainage(run), T = trace(run.down, 0, nx, 100);
+    ok('clean parse', !warn.length); ok('upstream cells', D.acc[29] === 30 && !D.cyclic && D.head === 0);
+    ok('route length', T.idx.length === 10 && T.dist.at(-1) === 900 && !T.jumps && T.end === 'terminal cell');
+    const J = trace(seq(i => i === 0 ? 7 : i === 7 ? 21 : -1), 0, nx, 100);
+    ok('diagonal and skipped links', near(J.dist[1], 100 * Math.SQRT2) && J.jumps === 1);
+    const cyc = P({down: seq(i => i === 29 ? 28 : run.down[i])}).run;
+    ok('cycle', drainage(cyc).cyclic === 2 && trace(cyc.down, 0, nx, 100).end === 'cycle');
+    rejects('short array', {bed: [1]}); rejects('bad down', {down: all(30)}); rejects('bad lake', {lake: all(2)}); rejects('zero dx', {dx: 0}); rejects('text bed', {bed: all('1')});
+    rejects('other seed', {seed: 312}); rejects('missing seed', {seed: undefined}); rejects('other epoch', {epoch: 4}); rejects('missing offset', {x0: undefined});
+    ok('crop offset compared', cropDiff(run, P({y0: 3}).run).join() === 'y0' && !cropDiff(run, P({}).run).length);
+    const nul = P({residual: all(null)}), gap = P({bed: all(null)});
+    ok('null residual is expected', nul.run.unsolved === N && !nul.run.missing && !nul.warn.length);
+    ok('n warning', P({n: 5}).warn.length === 1); ok('null is missing', gap.run.missing === N && gap.warn.length === 1);
+    ok('clip range', symLimit([[1, 2, 3, -40]], .75).lim === 3 && symLimit([[1, 2, 3, -40]], .75).clipped === 1 && symLimit([[0, 0, 0, -4]], .5).lim === 4);
+    ok('light from upper left', shade(1, 1, 1) > shade(0, 0, 1) && shade(0, 0, 1) > shade(-1, -1, 1));
+    ok('slope', near(slopes(run.bed, nx, ny, 100, 8)[0], -.1)); ok('ticks', ticks(0, 10, 5).join() === '0,2,4,6,8,10');
+    const file = (name, o) => new File([JSON.stringify(fx(o))], name);
+    await load([file('synthetic-a.json', {}), file('synthetic-b.json', {mode: 'SYNTHETIC B', bed: seq(i => 60 - 10 * (i % nx) - (i === 8 ? 5 : 0)), lake: seq(i => +(i === 10)), down: seq(i => i === 0 ? 7 : run.down[i]), residual: seq(i => i === 14 ? .1 : 1e-5)}), file('synthetic-wrong-grid.json', {dx: 50})]);
+    const px = (c, i) => [...c.off.getContext('2d').getImageData(i % nx, i / nx | 0, 1, 1).data].slice(0, 3).join();
+    ok('grid mismatch rejected', runs.length === 2 && $('issues').children.length === 1); ok('map count', cards.length === 9);
+    ok('bed difference', S.diff[1][8] === -5 && S.dl.lim === 5 && px(cards[2], 8) === rgb(DIV[0]).join());
+    ok('lake colours', px(cards[6], 9) === CAT.lost.join() && px(cards[6], 10) === CAT.gained.join());
+    ok('largest residual', S.worst[1] === 14 && S.worst[0] === -1 && px(cards[8], 14) === rgb(SEQ.at(-1)).join());
+    ok('own routes differ', routes[0].idx[1] === 1 && routes[1].idx[1] === 7);
+    $('route').value = 'ref'; reroute(); ok('shared route', routes[1].idx[1] === 1 && $('svgs').children.length === 3);
+    $('route').value = 'own'; reroute(); zoom(.5); ok('zoom stays on grid', view.x >= 0 && view.x + view.w <= nx);
+    ok('no broken plot paths', !/NaN|Infinity/.test($('svgs').innerHTML));
+  } catch (e) { fails.push('stopped: ' + e.message); }
+  box.textContent = `SYNTHETIC SELF-TEST. Nothing below is real model output.\n${fails.length ? 'FAILED: ' + fails.join('; ') : `All ${count} checks passed`}. One "not loaded" message for synthetic-wrong-grid.json is expected. Open the page without #selftest to load real runs.`;
+}
+addEventListener('hashchange', () => location.reload());
+if (location.hash === '#selftest') selftest();
+</script>
+</body>
+</html>

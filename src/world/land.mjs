@@ -309,14 +309,14 @@ const OUT = num('way from a land edge to the sea', SHEET.w, 'm', 'gap', 'as far 
 function leave(h, u, K, Q, dt) { const f = z => z - h - u * dt + dt * K * Math.pow(Math.pow(Q, THETA) * z / OUT, N_EXP); let a = 0, b = Math.max(1, h + u * dt); if (h + u * dt <= 0) return u * dt; /* sunk under the sea */ for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (f(m) > 0) b = m; else a = m; } return b - h; }
 
 const iceYears = (SEA.length - 1) * 1000;
-export function growLand(seed, place, setting, { log = () => {}, dx = CELL, steps = 800, every = 4, padding, stop, inspect, trace, forwardOnly = false } = {}) {
+export function growLand(seed, place, setting, { log = () => {}, dx = CELL, steps = 800, every = 4, padding, stop, inspect, trace, lakeFloor, forwardOnly = false } = {}) {
   const g = makeGrid(dx, MARGIN, 0, padding), { nx, ny, N } = g, T0 = Date.now(), S = setting(stream(seed, 'setting'), bumps(seed), place), L = layers(g, S, undefined, undefined, trace), U = F64(N);
   const h = Float64Array.from({ length: N }, (_, i) => S.first(g.X[i], g.Y[i])), gate = new Uint8Array(N);
   for (let i = 0; i < N; i++) { const x = i % nx, y = i / nx | 0; if ((x === 0 || y === 0 || x === nx - 1 || y === ny - 1) && h[i] <= 0) gate[i] = 1; }
   inspect?.(0, {g, h});
   const inner = landward(g, L.ground.inland), open = doors(g, h, gate), into = noInflow(N), edge = []; for (let i = 0; i < N; i++) if (inner[i]) open[i] = 0;
   for (let i = 0; i < N; i++) { const x = i % nx, y = i / nx | 0; if (x === 0 || y === 0 || x === nx - 1 || y === ny - 1) edge.push(i); }
-  const lem = makeLem({ keys:g.keys, nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into, forwardOnly }), spread = makeSea(g, gate, into);
+  const lem = makeLem({ keys:g.keys, nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into, lakeFloor, forwardOnly }), spread = makeSea(g, gate, into);
   const W = F64(N), rise = F64(N), rock = F64(N), run = F64(N).fill(.5), before = F64(N), bent = F64(N), first = Float64Array.from(h), brought = F64(N);
   const rain = makeRain(CN, CDX), year = yearly(place.classes), bend = makeBend(S.Te), dt = S.years / steps, erode = NUM.K * (1 + G), last = F64(CN * CN), move = F64(CN * CN);
 
@@ -388,7 +388,7 @@ export function externalSupply(w, inIt) {
 }
 
 // The last act at a finer grain: valleys the coarse grid could not hold, then the ice-age sea falls and returns.
-export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets = true, drainExposed = true, normalRim = false, southRows = 0, padding, substeps = 1, iceSubsteps = substeps, routing = 'interval', feedback = 'interval', movingSills = false, projectedWet = false, forwardOnly = false, nonlinear, inspect, beforeSolve, record, marineLimit = 'off' } = {}) {
+export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets = true, drainExposed = true, normalRim = false, southRows = 0, padding, substeps = 1, iceSubsteps = substeps, routing = 'interval', feedback = 'interval', movingSills = false, projectedWet = false, forwardOnly = false, nonlinear, inspect, beforeSolve, record, lakeFloor, marineLimit = 'off' } = {}) {
   // Diagnostic runs must stay inside the coarse interpolation domain.
   if (!Number.isSafeInteger(southRows) || southRows < 0) throw new RangeError('Invalid south extension');
   if (![substeps, iceSubsteps].every(n => Number.isInteger(n) && n > 0)) throw new RangeError('Invalid fine subdivisions');
@@ -434,7 +434,7 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets
     // inland during low water. Prefer the lowest non-inlet on the rim.
     if (!drains && lowest >= 0) { fallback = lowest; open[lowest] = 1; }
   };
-  const lem = makeLem({ keys:g.keys, nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into, movingSills, projectedWet, forwardOnly }), spread = makeSea(g, gate, into, inner, marineLimit), brought = F64(N);
+  const lem = makeLem({ keys:g.keys, nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into, lakeFloor, movingSills, projectedWet, forwardOnly }), spread = makeSea(g, gate, into, inner, marineLimit), brought = F64(N);
   // the crust goes on answering here as it did in growth: the push fades under a heavy belt, and the ground bends under the change in load
   const bend = makeBend(S.Te), sag = () => Float64Array.from(bend(toCoarse(g, h.map(weigh)))), bent = F64(N); let was = sag(), since = 0, clock = begin, broad = w.broad;
   const answer = () => {

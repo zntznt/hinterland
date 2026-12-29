@@ -23,7 +23,9 @@ if(seed===548){
   assert.ok(r.south < -30000&&open[169]);
   outletStage={169:r.first.fill};
 }
-const initial={lem:makeLem({nx,ny,dx,keys,far,bed:channelDepth,inflow:{A,P,Q},gate,outletStage,
+const events=process.argv.includes('--events');
+const bed=events&&process.argv.includes('--no-avulsion')?undefined:channelDepth;
+const initial={lem:makeLem({nx,ny,dx,keys,far,bed,inflow:{A,P,Q},gate,outletStage,
   movingSills:true,forwardOnly:true,projectedWet:true}),h:Float64Array.from(input.h),placed:new Float64Array(N),moved:0,net:0,pending:0,residual:0,exported:0,earth:0};
 const supply=P.reduce((a,b)=>a+b,0);
 const area=dx**2;
@@ -39,7 +41,6 @@ function solve(state,span,passes){
     if(lem.lake[i])stored[i]=lem.balance(i,rise,dt*span).stored/area;
   }
   const {load,moved,net}=passes?spreadLake(lem,base,stage,stored,h,passes):{load:stored,moved:0,net:0,pending:0,residual:0,exported:0,earth:0};
-const supply=P.reduce((a,b)=>a+b,0);
   for(let i=0;i<N;i++)placed[i]+=load[i];
   let pending=0,out=0,earth=0;
   for(let i=0;i<N;i++){
@@ -127,7 +128,10 @@ function run(passes,count,tolerance,reference,guard=false){
   console.log(JSON.stringify(result));
   return state;
 }
-if(stress){
+if(events){
+  const {experiment}=await import("./drainage-events.mjs");
+  experiment({seed,east,initial,solve,inspect,difference,dt,N});
+}else if(stress){
   const ref=run(4,512,0);
   run(4,0,1,ref);
   run(4,0,1,ref,true);

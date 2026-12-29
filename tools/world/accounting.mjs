@@ -235,3 +235,21 @@ console.log('Marine export and stranded sediment passed.');
   assert.ok(previous < .14);
 }
 console.log('Routing intervals, analytic incision and sediment export passed.');
+
+// Refine only the sea-level record. It must leave every early step unchanged.
+{
+  const trace = iceSubsteps => {
+    const early = [], f = finish(w, 8000, {polish:3, iceSubsteps,
+      inspect:({epoch,marine,h}) => {
+        if (marine && epoch <= 3) early.push(h.slice());
+      }});
+    assert.ok(Math.abs(f.elapsed - w.S.years) < .01);
+    return early;
+  };
+  const first = trace(1);
+  assert.equal(first.length, 3);
+  assert.deepEqual(trace(2), first);
+  assert.throws(() => finish(w, 8000, {iceSubsteps:0}), RangeError);
+  assert.throws(() => finish(w, 8000, {feedback:'unknown'}), RangeError);
+}
+console.log('Independent sea-level subdivisions passed.');

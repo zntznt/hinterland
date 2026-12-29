@@ -12,7 +12,7 @@ const place = JSON.parse(fs.readFileSync(new URL('../../src/world/places.json', 
 const dx = 604, ref = makeGrid(dx, 30000);
 const requested = process.argv.slice(3);
 const variants = seed === 548 ? [{}, {southRows:25}, {southRows:50}] :
-  [{}, ...['step', 'interval', 'fixed'].map(routing => ({substeps:2, routing}))];
+  [{}, ...['step', 'interval', 'fixed'].map(routing => ({substeps:2, routing, feedback:"step"}))];
 const label = o => o.routing ?? (o.southRows ? String(o.southRows) : 'base');
 for (const name of requested) assert.ok(variants.some(o=>label(o)===name), 'Unknown variant ' + name);
 const w = growLand(seed, place, past);

@@ -83,3 +83,24 @@ assert.equal(restored.at(0, 8), ROCK.loose);
 assert.equal(restored.cap[0], 3);
 delete saved.columns;
 assert.equal(restore().cap[0], 5);
+
+// A one-metre basin keeps its capacity when floor and spill move together.
+// Disable downstream deposition so that the sill moves only with the crust.
+for (const [floor, sill, expected] of [
+  [0, 0, 10000], [.5, .5, 10000], [-.5, -.5, 10000],
+  [.5, 0, 5000], [0, .5, 15000], [1.5, 0, 0]
+]) {
+  const z = () => new Float64Array(25), bed = z().fill(10), rise = z(), P = z();
+  bed[10] = -1; bed[11] = 3; bed[12] = 2;
+  rise[12] = floor; rise[11] = sill; P[12] = 20000;
+  const model = makeLem({nx:5, ny:5, dx:100, G:0, movingSills:true,
+    inflow:{A:z(), Q:z(), P}});
+  const exported = model.step(bed, 1, {rise, rock:z()});
+  const budget = model.balance(12, rise, 1);
+  assert.equal(budget.incoming, P[12]);
+  assert.equal(budget.stored, expected);
+  assert.equal(budget.outgoing, exported);
+  assert.equal(exported + expected, P[12]);
+  assert.equal(bed[12], 2 + floor + expected / 10000);
+}
+console.log('Rising, subsiding and closing lake capacity passed.');

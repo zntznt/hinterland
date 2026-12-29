@@ -273,10 +273,11 @@ const OUT = num('way from a land edge to the sea', SHEET.w, 'm', 'gap', 'as far 
 function leave(h, u, K, Q, dt) { const f = z => z - h - u * dt + dt * K * Math.pow(Math.pow(Q, THETA) * z / OUT, N_EXP); let a = 0, b = Math.max(1, h + u * dt); if (h + u * dt <= 0) return u * dt; /* sunk under the sea */ for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (f(m) > 0) b = m; else a = m; } return b - h; }
 
 const iceYears = (SEA.length - 1) * 1000;
-export function growLand(seed, place, setting, { log = () => {}, dx = CELL, steps = 800, every = 4, stop } = {}) {
+export function growLand(seed, place, setting, { log = () => {}, dx = CELL, steps = 800, every = 4, stop, inspect } = {}) {
   const g = makeGrid(dx), { nx, ny, N } = g, T0 = Date.now(), S = setting(stream(seed, 'setting'), bumps(seed), place), L = layers(g, S), U = F64(N);
   const h = Float64Array.from({ length: N }, (_, i) => S.first(g.X[i], g.Y[i])), gate = new Uint8Array(N);
   for (let i = 0; i < N; i++) { const x = i % nx, y = i / nx | 0; if ((x === 0 || y === 0 || x === nx - 1 || y === ny - 1) && h[i] <= 0) gate[i] = 1; }
+  inspect?.(0, {g, h});
   const inner = landward(g, L.ground.inland), open = doors(g, h, gate), into = noInflow(N), edge = []; for (let i = 0; i < N; i++) if (inner[i]) open[i] = 0;
   for (let i = 0; i < N; i++) { const x = i % nx, y = i / nx | 0; if (x === 0 || y === 0 || x === nx - 1 || y === ny - 1) edge.push(i); }
   const lem = makeLem({ nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into }), spread = makeSea(g, gate, into);
@@ -324,6 +325,7 @@ export function growLand(seed, place, setting, { log = () => {}, dx = CELL, step
       for (let i = 0; i < N; i++) bent[i] = fromCoarse(move, g.X[i], g.Y[i]);
       broad = wider(g, h);
     }
+    inspect?.(t + 1, {h, run, rise, lem, bent});
   }
   log(`${S.name}: ${stop} coarse steps in ${Date.now() - T0} ms`);
   const sent = i => lem.sent(i, rise, dt);
@@ -350,11 +352,12 @@ export function externalSupply(w, inIt) {
 }
 
 // The last act at a finer grain: valleys the coarse grid could not hold, then the ice-age sea falls and returns.
-export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets = true, drainExposed = true, southRows = 0, substeps = 1, routing = 'interval' } = {}) {
+export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets = true, drainExposed = true, southRows = 0, substeps = 1, iceSubsteps = substeps, routing = 'interval', feedback = 'interval', movingSills = false, inspect } = {}) {
   // Diagnostic runs must stay inside the coarse interpolation domain.
   if (!Number.isInteger(southRows) || southRows < 0 ||
       (southRows && 30e3 + (southRows + 1) * dx > w.g.margin - 2 * w.g.dx)) throw new RangeError('Invalid south extension');
-  if (!Number.isInteger(substeps) || substeps < 1) throw new RangeError('Invalid fine subdivisions');
+  if (![substeps, iceSubsteps].every(n => Number.isInteger(n) && n > 0)) throw new RangeError('Invalid fine subdivisions');
+  if (!['interval', 'step'].includes(feedback)) throw new RangeError('Unknown feedback schedule');
   if (!['interval', 'step', 'fixed'].includes(routing)) throw new RangeError('Unknown routing schedule');
   const T0 = Date.now(), { S, place } = w, g = makeGrid(dx, 30e3, southRows), { nx, ny, N } = g, begin = w.elapsed, L = layers(g, S, false, begin), h = F64(N), run = F64(N), rock = F64(N), rise = F64(N), before = F64(N), look = columnReader(w, L), gate = new Uint8Array(N);
   const fineYears = S.years - begin - iceYears;
@@ -391,7 +394,7 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets
     // inland during low water. Prefer the lowest non-inlet on the rim.
     if (!drains && lowest >= 0) { fallback = lowest; open[lowest] = 1; }
   };
-  const lem = makeLem({ nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into }), spread = makeSea(g, gate, into, inner), brought = F64(N);
+  const lem = makeLem({ nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into, movingSills }), spread = makeSea(g, gate, into, inner), brought = F64(N);
   // the crust goes on answering here as it did in growth: the push fades under a heavy belt, and the ground bends under the change in load
   const bend = makeBend(S.Te), sag = () => Float64Array.from(bend(toCoarse(g, h.map(weigh)))), bent = F64(N); let was = sag(), since = 0, clock = begin, broad = w.broad;
   const answer = () => {
@@ -404,10 +407,10 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets
   // interval. 'step' reproduces the former draws. 'fixed' holds the graph
   // and shore between subdivisions for a separate integration control.
   let epoch = 0;
-  let mud; const act = (years, steps, sea) => {
+  let mud; const act = (years, steps, sea, divisions) => {
     const dt = years / steps;
     for (let t = 0; t < steps; t++) {
-      const first = t % substeps === 0;
+      const first = t % divisions === 0;
       if (first) epoch++;
       const keep = routing === 'fixed' && !first;
       if (!keep) refreshShore(sea);
@@ -425,15 +428,21 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets
         h[i] -= cut;
         eroded += cut * dx * dx;
       }
+      inspect?.({epoch, part:t % divisions, dt, sea, h, before, rise, lem, L, into, marine:false});
       L.settle(h, before, rise, clock + dt, lem.lake);
       for (let i = 0; i < N; i++) brought[i] = lem.wet[i] ? lem.sedIn[i] : 0;
       before.set(h); spread(h, brought, L.cap, lem.wet, sea, dt, mud); L.settle(h, before, null, clock + dt);
       if (S.burst) L.burst(clock, dt, h);
-      clock += dt; if ((since += dt) >= S.years / 200 * .99) answer(); // as often as in growth
+      inspect?.({epoch, part:t % divisions, dt, sea, h, before, rise, lem, L, into, marine:true});
+      // Refinement used to shift the crustal load and uplift updates
+      // partway into an original interval. Keep their reference cadence.
+      clock += dt;
+      since += dt;
+      if ((feedback === 'step' || (t + 1) % divisions === 0) && since >= S.years / 200 * .99) answer();
     }
   };
-  const gone = L.gone.slice(); act(fineYears, polish * substeps, 0); const worn = L.gone.map((v, i) => (v - gone[i]) / fineYears); mud = lem.wet.slice(); // the sea draws back, but its bed is still soft mud and goes on creeping
-  for (let k = SEA.length - 1; k; k--) act(1000, substeps, SEA[k - 1]);
+  const gone = L.gone.slice(); act(fineYears, polish * substeps, 0, substeps); const worn = L.gone.map((v, i) => (v - gone[i]) / fineYears); mud = lem.wet.slice(); // the sea draws back, but its bed is still soft mud and goes on creeping
+  for (let k = SEA.length - 1; k; k--) act(1000, iceSubsteps, SEA[k - 1], iceSubsteps);
   refreshShore(0);
   w.sky(h, g, L.ground, run); lem.route(h, 0, run, open);
   log(`finished at ${dx} m in ${Date.now() - T0} ms`);
@@ -467,7 +476,7 @@ function unpack({offsets, times, keys, depth}, i) {
     a.push(times[Math.floor(keys[j] / materials.length)], materials[keys[j] % materials.length], depth[j]);
   return a;
 }
-export const keep = f => ({ ...(f.g.southRows ? { southRows: f.g.southRows } : {}), ...Object.fromEntries(KEPT.map(k => [k, f[k] || f.L[k]])), columns: pack(f.L.columns), memory: f.lem.memory, into: f.into });
+export const keep = f => ({ ...(f.g?.southRows ? { southRows: f.g.southRows } : {}), ...Object.fromEntries(KEPT.map(k => [k, f[k] || f.L[k]])), columns: pack(f.L.columns), memory: f.lem.memory, into: f.into });
 export function revive(seed, place, setting, dx, kept) {
   const g = makeGrid(dx, 30e3, kept.southRows), S = setting(stream(seed, 'setting'), bumps(seed), place), L = layers(g, S, true), { h, run, open, gate, worn, into } = kept; for (const k of ['gone', 'loose', 'lava']) L[k].set(kept[k]);
   for (let i = 0; i < g.N; i++) {

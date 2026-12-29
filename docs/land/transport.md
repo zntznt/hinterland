@@ -180,3 +180,5 @@ that incompatibility before starting a world.
 
 The default Mac generation matched the saved 604 m reference for seed 311
 after the solver changes, including water after save and reload.
+
+The [fill-time study](fill.md) follows this interval through 128 steps.

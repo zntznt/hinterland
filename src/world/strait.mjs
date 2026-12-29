@@ -1,3 +1,4 @@
+import {cutProfile} from './strait-material.mjs';
 // One subgrid rectangular throat, separate from the pool's storage curve.
 // SI except erosion coefficients (m per Pa per Julian year). Sediment
 // volumes are solids, including bank material and littoral supply.
@@ -34,9 +35,11 @@ export function straitStep(pool,state,forcing,material){
   const exposed=cover===0?seconds:stripped<cover?0:Math.max(0,seconds-cover/looseFlux);
   const excess=Math.max(0,stress-critical)*exposed/year;
   const substrate=crest-stripped/(solid*width);
-  const base=Math.max(floor,substrate-bedRate*excess);
+  const {base,retreat}=material.profile&&exposed>0
+    ?cutProfile(material.profile,substrate,stress,exposed/year,floor)
+    :{base:Math.max(floor,substrate-bedRate*excess),retreat:bankRate*excess};
   // Both banks retreat. The overlying bank collapses into the load.
-  const wide=Math.min(maxWidth,width+2*bankRate*excess);
+  const wide=Math.min(maxWidth,width+2*retreat);
   const bed=(substrate-base)*width*solid;
   const banks=(wide-width)*(top-base)*solid;
   const advected=incoming*oceanLoad+outgoing*riverLoad;

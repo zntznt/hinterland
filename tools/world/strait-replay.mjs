@@ -1,3 +1,4 @@
+import {materialProfile} from '../../src/world/strait-material.mjs';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import {poolGeometry} from '../../src/world/marine-storage.mjs';
@@ -8,7 +9,31 @@ const pool=poolGeometry(cells.map(([,z])=>z),dx**2);
 const initial={cover:0,water:inherited,marine:0,width:500,crest};
 const material={length:1000,top:6,floor:-3,maxWidth:dx,porosity:.4,drag:.004,
   critical:8,looseRate:.02,looseCritical:5,bedRate:.004,bankRate:.02,settling:5};
-const cases={
+function geologyCases(){
+  const snapshot=JSON.parse(fs.readFileSync(new URL('../../docs/land/marine/column.jsonl',import.meta.url)));
+  const {after,controls}=snapshot;
+  assert.equal(snapshot.year,770);
+  assert.equal(snapshot.dx,dx);
+  assert.equal(after.i,1318);
+  const use=column=>({profile:materialProfile(column,crest,material)});
+  const recovery={low:true,drift:true,returnFlow:true};
+  const runs={uniform:{},site:use(after),recoverUniform:recovery,recoverSite:{...recovery,...use(after)},
+    noCap:use({...after,cap:0,layers:[]})};
+  // Only this site's known continuous cover supports deeper tests.
+  assert.ok(after.cap>30);
+  function deep(floor,overrides={}){
+    const m={...material,...overrides,floor};
+    return {floor,profile:materialProfile(after,crest,m)};
+  }
+  runs.deep=deep(-10);
+  runs.deeper=deep(-30);
+  runs.recoverDeep={...recovery,...deep(-10)};
+  runs.firm=deep(-10,{looseRate:material.bedRate,looseCritical:material.critical});
+  for(const column of controls)runs['swap-'+column.layers[0].rock]=use(column);
+  return runs;
+}
+const geology=process.argv.includes('--material');
+const cases=geology?geologyCases():{
   fixed:{bedRate:0,bankRate:0},river:{},resistant:{critical:80},
   surge:{pulse:true},drift:{drift:true},weak:{low:true},
   bar:{low:true,drift:true},recovery:{low:true,drift:true,returnFlow:true},
@@ -62,6 +87,16 @@ for(const [name,options] of Object.entries(cases)){
   }
   results[name]=b;
 }
+if(geology){
+  const {site,deep,deeper,firm,recoverDeep}=results;
+  assert.equal(site.crest,material.floor);
+  assert.ok(deep.crest<site.crest&&deep.crest> -10);
+  assert.equal(deep.crest,deeper.crest);
+  assert.equal(deep.width,deeper.width);
+  assert.ok(firm.crest>deep.crest);
+  assert.ok(recoverDeep.firstOverflow>4&&recoverDeep.firstBreach>recoverDeep.firstOverflow);
+  assert.ok(results['swap-granite'].crest>results['swap-sandstone'].crest);
+}else{
 const {fixed,river,resistant,surge,drift,weak,bar,recovery,armored,muddy}=results;
 assert.equal(fixed.crest,resistant.crest);
 assert.equal(resistant.width,initial.width);
@@ -72,3 +107,4 @@ assert.ok(weak.crest===0&&bar.firstBlocked!==null&&bar.firstOverflow===null&&bar
 assert.ok(recovery.firstOverflow>4&&recovery.firstBreach>recovery.firstOverflow&&recovery.crest<0);
 assert.ok(armored.firstOverflow>4&&armored.stripped>0&&armored.cover===0&&armored.bed===0&&armored.banks===0);
 assert.ok(muddy.cover>0&&muddy.toSea>0);
+}

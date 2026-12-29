@@ -2,9 +2,14 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 const parse=file=>fs.readFileSync(file,'utf8').trim().split('\n').map(line=>JSON.parse(line));
-const ref=parse(new URL('../../docs/land/marine/strait.jsonl',import.meta.url));
+const geology=process.argv.includes('--material');
+const file=geology?'material':'strait';
+const ref=parse(new URL('../../docs/land/marine/'+file+'.jsonl',import.meta.url));
 const current=parse(0);
-assert.equal(ref.length,40);
+if(geology){
+  const snapshot=JSON.parse(fs.readFileSync(new URL('../../docs/land/marine/column.jsonl',import.meta.url)));
+  assert.equal(ref.length,4*(9+snapshot.controls.length));
+}else assert.equal(ref.length,40);
 assert.equal(current.length,ref.length);
 for(const [i,a] of ref.entries()){
   const b=current[i];
@@ -19,4 +24,4 @@ for(const [i,a] of ref.entries()){
     }
   }
 }
-console.log('40 strait runs agree with the archive within 1 nm and 0.001 m³. Event samples match.');
+console.log(ref.length+' strait runs agree with the archive within 1 nm and 0.001 m³. Event samples match.');

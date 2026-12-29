@@ -128,7 +128,10 @@ function run(passes,count,tolerance,reference,guard=false){
   console.log(JSON.stringify(result));
   return state;
 }
-if(events){
+if(process.argv.includes("--column")){
+  const {capture}=await import("./strait-column.mjs");
+  capture({seed,east,initial,solve,dt,input,inspect});
+}else if(events){
   const {experiment}=await import("./drainage-events.mjs");
   experiment({seed,east,initial,solve,inspect,difference,dt,N,annual:Float64Array.from(runoff,(v,i)=>v*area+Q[i])});
 }else if(stress){

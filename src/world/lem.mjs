@@ -78,11 +78,14 @@ export function lakeDeposit(load, discharge, area, room, speed = NUM.lakeFall) {
   return Math.min(room, load * fraction);
 }
 
-export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny, dx, keys).far, gate, bed, inflow, movingSills = false, projectedWet = false, forwardOnly = false, initial }) {
+export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny, dx, keys).far, gate, bed, inflow, outletStage, movingSills = false, projectedWet = false, forwardOnly = false, initial }) {
   // inflow: rivers from beyond the grid, per cell: Q water, A land drained, P rock carried, m3 a year.
   // gate: cells at the edge where the ocean may enter. Low ground it cannot reach is a hollow, not sea.
   const N = nx * ny, s = dx * dx, wet = new Uint8Array(N), stack = new Int32Array(N);
   const F64 = () => new Float64Array(N);
+  // Optional exterior spill elevations at land terminals, in metres.
+  // A missing entry leaves the bed in control. Marine seeds follow sea.
+  const terminal = (i,z,sea) => wet[i] ? sea : Math.max(z,outletStage?.[i] ?? -Infinity);
   const fill = F64(), Q = F64(), A = F64(), len = F64(), steep = F64().fill(-1), sedIn = F64();
   const P = F64(), R = F64(), F = F64(), D = F64(), a0 = F64(), X = F64();
   const order = new Int32Array(N), down = new Int32Array(N), par = new Int32Array(N), heap = new Int32Array(N + 1), done = new Uint8Array(N);
@@ -107,7 +110,7 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny
       wet.fill(0); let a = 0; for (let i = 0; i < N; i++) if (gate[i] && h[i] <= sea) { wet[i] = 1; stack[a++] = i; }
       while (a) { const i = stack[--a], x = i % nx, y = (i / nx) | 0; for (let k = 0; k < 8; k++) { const c = x + DX[k], e = y + DY[k]; if (c < 0 || e < 0 || c >= nx || e >= ny) continue; const j = e * nx + c; if (!wet[j] && h[j] <= sea) { wet[j] = 1; stack[a++] = j; } } }
     } else for (let i = 0; i < N; i++) wet[i] = h[i] <= sea ? 1 : 0;
-    for (let i = 0; i < N; i++) if ((!domain || domain[i]) && (wet[i] || (open && open[i]))) { fill[i] = wet[i] ? sea : h[i]; par[i] = i; done[i] = 1; push(i); }
+    for (let i = 0; i < N; i++) if ((!domain || domain[i]) && (wet[i] || (open && open[i]))) { fill[i] = terminal(i,h[i],sea); par[i] = i; done[i] = 1; push(i); }
     while (hn) {
       const i = pop(), x = i % nx, y = (i / nx) | 0; order[count++] = i;
       for (let k = 0; k < 8; k++) {
@@ -170,7 +173,7 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny
     }
     // keep: use the last step's rivers, which move far more slowly than heights do
     if (!keep) route(h, sea, runoff, open, undefined, epoch);
-    else for (let q = 0; q < count; q++) { const i = order[q], b = down[i]; fill[i] = b === i ? (wet[i] ? sea : h[i]) : Math.max(h[i], fill[b] + 1e-6); }
+    else for (let q = 0; q < count; q++) { const i = order[q], b = down[i]; fill[i] = b === i ? terminal(i,h[i],sea) : Math.max(h[i], fill[b] + 1e-6); }
     for (let i = 0; i < N; i++)
       lake[i] = !wet[i] && down[i] !== i && fill[i] > h[i] + 1e-3;
     // Project the spill along the current path after vertical ground
@@ -178,7 +181,7 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny
     // slopes used for routing. Erosion and a new path wait for rerouting.
     if (projected) for (let q = 0; q < count; q++) {
       const i = order[q], b = down[i], z = h[i] + rise[i];
-      projected[i] = wet[i] ? sea : b === i ? z : Math.max(z, projected[b]);
+      projected[i] = b === i ? terminal(i,z,sea) : Math.max(z, projected[b]);
       // A basin filled to its rim last step can gain room immediately.
       // Test the projected bed without the artificial flat-routing gradient.
       if (projectedWet && !wet[i] && b !== i && projected[i] - z > 1e-9) lake[i] = 1;
@@ -301,7 +304,7 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny
     Q.set(initial.Q); A.set(initial.A); turn = initial.turn;
   }
   const fork = ({bounded = forwardOnly, rewet = projectedWet} = {}) => makeLem({
-    nx, ny, dx, n, G, keys, far, gate, bed, inflow, movingSills, forwardOnly:bounded, projectedWet:rewet,
+    nx, ny, dx, n, G, keys, far, gate, bed, inflow, outletStage, movingSills, forwardOnly:bounded, projectedWet:rewet,
     initial:{steep, slid, built, Q, A, turn}});
   return { nx, ny, dx, N, step, route, sent, balance, fork, get stats() { return stats; }, get sweeps() { return sweeps; }, wet, reached: done, lake, fill, Q, A, down, len, order, sedIn, get count() { return count; },
     // which rivers are about to leave their beds: without it a land read back would not route its water the same way

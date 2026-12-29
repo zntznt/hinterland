@@ -1,3 +1,4 @@
+import { lakePools } from './pool.mjs';
 import { bottomsets, taihu } from './bottomsets.mjs';
 // Running water on rising rock. Units: metres, years, cubic metres a year.
 //
@@ -147,7 +148,8 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny
   // A submerged cell can intercept only the sediment routed through it.
   if (projectedWet && !movingSills) throw new RangeError('Projected wetness needs moving sills');
   const projected = movingSills ? F64() : null;
-  const mix = lakeFloor ? bottomsets(nx, ny, s, lakeFloor.place) : null;
+  const pool = lakeFloor?.shared ? lakePools(nx,ny,s) : null;
+  const mix = pool ?? (lakeFloor ? bottomsets(nx, ny, s, lakeFloor.place) : null);
   const stage = mix ? projected ?? F64() : null;
   const lake = new Uint8Array(N), spill = F64(), deposit = F64();
 
@@ -193,6 +195,7 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny
       // Test the projected bed without the artificial flat-routing gradient.
       if (projectedWet && !wet[i] && b !== i && projected[i] - z > 1e-9) lake[i] = 1;
     }
+    pool?.prepare(lake, stage, h, rise);
     // With a fixed graph an implicit step can reverse a slope. The linear
     // erosion term would then manufacture deposit and send negative load
     // downstream. Solve again with incision disabled on those links.
@@ -202,13 +205,15 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny
     for (;;) {
       for (let i = 0; i < N; i++) { P[i] = slid[i] / dt + (inflow ? inflow.P[i] : 0); R[i] = 0; sedIn[i] = 0; }
       out = 0;
+      pool?.reset();
       for (let q = count - 1; q >= 0; q--) {
         const i = order[q], b = down[i], u = rise[i] / dt;
         if (b === i) { D[i] = -1; X[i] = 0; sedIn[i] = P[i] * dt; out += P[i] * dt; continue; }
         let q0, q1;
         if (lake[i]) {
           const room = Math.max(0, (mix && !lakeFloor.place ? stage : projected ?? fill)[i] - h[i] - rise[i]) * s;
-          const kept = lakeDeposit(P[i] * dt, Q[i], s, room, mix ? lakeFloor.speed ?? taihu : undefined);
+          const kept = pool ? pool.retain(i, lakeDeposit(P[i]*dt, Q[i], s, Infinity, taihu))
+            : lakeDeposit(P[i] * dt, Q[i], s, room, mix ? lakeFloor.speed ?? taihu : undefined);
           deposit[i] = kept / s;
           spill[i] = q0 = P[i] - kept / dt;
           D[i] = -2; a0[i] = rise[i]; q1 = F[i] = 0;

@@ -35,3 +35,16 @@ for(const supply of [1,4]){
  assert(new Set(d.slice(0,3).map((x,i)=>x+z[i])).size>1);
 }
 console.log({path,mixed});
+const shared=run({shared:true});
+assert(shared.every((x,i)=>Math.abs(x-mixed[i])<1e-10));
+for(const moving of [true,false]){
+ const h=zeros().fill(20);h.set([-1,10,5,4,3,2,1],14);
+ P[16]=1e5;
+ const l=makeLem({nx:7,ny:5,dx:100,inflow:{A:zeros(),Q:zeros(),P},
+  forwardOnly:true,movingSills:moving,projectedWet:moving,lakeFloor:{shared:true}});
+ l.step(h,1,{rise,rock:zeros()});
+ assert.equal(h[16],10);
+ assert(h[20]>1 && h[20]<h[19]);
+ assert(Math.abs(h.slice(16,21).reduce((x,y)=>x+y)-25)<1e-10);
+ assert(Math.abs(l.sent(16,rise,1))<1e-9);
+}

@@ -1,3 +1,4 @@
 - Finished-picture contrast and rock ablation — reuse five-evidence observer and real/measure.py against 251b391. Isolate resistance using the published K multiplier path already checked by Landlab.
 - Eastern shoreline — reuse regional and raster diagnostics and the same audited Mac checkpoint. Test individual switches before attributing the straight coast.
 - Lake holes vs a flat floor — Chen storage (HEC-HMS), Van Rijn 2013 depth-weighted distribution, USGS Circular 346 Lake Mead partition and Taihu settling data. Test the existing load solver with two placements, keeping the levelling control outside the engine.
+- New clusters despite mixing — recheck Chen's reservoir surface area and Van Rijn accommodation. Test a shared budget for the connected pool and keep routed delta deposition within local capacity.

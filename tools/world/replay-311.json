@@ -1,0 +1,14 @@
+{
+  "math": "157f5968da47639b48f4fa001d737438c6e9b33ef1cfb6b3204835318b49eace",
+  "fields": {
+    "seed": 311,
+    "dx": 604,
+    "coarse": "c485f3f160ccb433f7366b8e2dee71d612d03c43cebc7aa2ccac6266ad0a9698",
+    "inlets": "8264cd02556ce96f725da2b95396fd4b4ae6f5d4613a01387ccbf0cc64a16ed7",
+    "bed": "fe723e1531691f0678dcdc70ef11cdc1b39f70e5f9fbbe8f0d31c431b7dfd7b8",
+    "strata": "118bb8546f2daa6030215441f8c815ed47071eb6ae5c56b1a30880a5a95b92ee",
+    "cover": "6abf5c3d75e3a1cdf28e5faae57257e4544571831dc62b73ed1c3999746ac7b7",
+    "flow": "7fc086e027a55874cd4c0d64ef299c7c136c7fa3efb28bf295aaea7c5c5ec750",
+    "water": "39f569997e1aad53c5666bf984f6151a712a0577677acac8c011439d2ac7a26d"
+  }
+}

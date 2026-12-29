@@ -1,8 +1,8 @@
 // Grows one land and writes it for drawing. node grow.mjs <seed> <setting> <place> <outdir>
 import fs from 'node:fs';
+import { runtime, terrainRevision } from './runtime.mjs';
 import * as settings from '../../src/world/settings.mjs';
 import v8 from 'node:v8';
-import { createHash } from 'node:crypto';
 import { growLand, finish, keep, revive, SHEET } from '../../src/world/land.mjs';
 import { raster, nearest } from '../../src/world/raster.mjs';
 import { rlNoise } from '../../src/relief.mjs';
@@ -13,8 +13,8 @@ import { ores } from '../../src/world/ores.mjs';
 const [, , seed, set, key, out] = process.argv, places = JSON.parse(fs.readFileSync(new URL('../../src/world/places.json', import.meta.url)));
 const place = places.find(p => p.key === key), log = m => console.log(' ', m);
 // Grown once, then read back until the code that shapes the ground changes.
-const DX = +(process.env.DX || 604), code = createHash('sha1'); for (const n of ['land.mjs', 'lem.mjs', 'settings.mjs', 'numbers.mjs', 'beds.mjs', 'climate.mjs', 'fft.mjs', 'rng.mjs', 'places.json', 'rivers-in.mjs']) code.update(fs.readFileSync(new URL('../../src/world/' + n, import.meta.url)));
-const store = new URL('../../../grown/', import.meta.url), file = new URL(`${set}-${key}-${seed}-${DX}-${code.digest('hex').slice(0, 12)}`, store); let f;
+const DX = +(process.env.DX || 604), revision = terrainRevision();
+const store = new URL('../../../grown/', import.meta.url), file = new URL(`${set}-${key}-${seed}-${DX}-${revision}`, store); let f;
 if (fs.existsSync(file)) { f = revive(+seed, place, settings[set], DX, v8.deserialize(fs.readFileSync(file))); log('read back'); }
 else { f = finish(growLand(+seed, place, settings[set], { log }), DX, { log }); fs.mkdirSync(store, { recursive: true }); fs.writeFileSync(file, v8.serialize(keep(f))); }
 const t = Date.now(), W = water(f); log(`water in ${Date.now() - t} ms`);
@@ -29,7 +29,7 @@ const s = soils(f, W); for (const k in s) save(k, s[k]);
   fs.writeFileSync(`${dir}/finds.json`, JSON.stringify(O.list)); for (const d of O.list) by[d.type] = (by[d.type] || 0) + 1; let c = 0, m = 0, kw = 0; for (let i = 0; i < f.g.N; i++) if (f.g.X[i] > 0 && f.g.Y[i] > 0 && f.g.X[i] < SHEET.w && f.g.Y[i] < SHEET.h) { if (O.coal[i] > 0) { c++; m += O.coal[i] * f.g.dx ** 2 / 1e6; } kw += O.power[i]; } log(`ores in ${Date.now() - t} ms; coal under ${(c * f.g.dx ** 2 / 1e6).toFixed(0)} km2, ${(m / 1000).toFixed(1)} Gt; falling water ${(kw / 1e6).toFixed(1)} GW; ${JSON.stringify(by)}`); }
 const nn = rlNoise(5), rockOf = Float32Array.from({ length: f.g.N }, (_, i) => kinds.indexOf(f.L.ground.rock(i, f.L.gone[i]).key));
 fs.writeFileSync(`${dir}/rock.f32`, Buffer.from(nearest(f.g, rockOf, PW, PH, SHEET.w, SHEET.h, (x, y) => 2600 * nn(x * .011, y * .011) + 1100 * nn(x * .035, y * .035) + 260 * nn(x * .13, y * .13)).buffer));
-fs.writeFileSync(`${dir}/meta.json`, JSON.stringify({ W: PW, H: PH, seed: +seed, setting: f.S.name, place: place.name, years: f.S.years, kinds, rivers: W.rivers }));
+fs.writeFileSync(`${dir}/meta.json`, JSON.stringify({ W: PW, H: PH, seed: +seed, generation: {runtime, revision, dx: DX}, setting: f.S.name, place: place.name, years: f.S.years, kinds, rivers: W.rivers }));
 const L = []; let all = 0; for (let i = 0; i < f.g.N; i++) { const x = f.g.X[i], y = f.g.Y[i]; if (x > 0 && y > 0 && x < SHEET.w && y < SHEET.h) { all++; if (!f.lem.wet[i]) L.push(f.h[i]); } }
 L.sort((a, b) => a - b); const q = p => L[L.length * p | 0] | 0;
 let worn = 0, m = 0; for (let i = 0; i < f.g.N; i++) if (!f.lem.wet[i]) { worn += f.L.gone[i]; m++; }

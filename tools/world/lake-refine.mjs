@@ -130,7 +130,7 @@ function run(passes,count,tolerance,reference,guard=false){
 }
 if(events){
   const {experiment}=await import("./drainage-events.mjs");
-  experiment({seed,east,initial,solve,inspect,difference,dt,N});
+  experiment({seed,east,initial,solve,inspect,difference,dt,N,annual:Float64Array.from(runoff,(v,i)=>v*area+Q[i])});
 }else if(stress){
   const ref=run(4,512,0);
   run(4,0,1,ref);

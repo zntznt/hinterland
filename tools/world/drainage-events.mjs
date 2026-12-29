@@ -1,3 +1,4 @@
+import {routeStorage} from '../../src/world/lake-water.mjs';
 import {routeDelta} from './route-delta.mjs';
 import {bracketRoutes} from './route-brackets.mjs';
 function outlets(l){
@@ -10,7 +11,7 @@ function changes(a,b){
   for(let i=0;i<a.length;i++)count+=a[i]!==b[i];
   return count;
 }
-export function experiment({seed,east,initial,solve,inspect,difference,dt,N}){
+export function experiment({seed,east,initial,solve,inspect,difference,dt,N,annual}){
   const advance=(s,t)=>solve(s,t,4);
   const states=[];
   if(process.argv.includes('--coast')){
@@ -48,6 +49,9 @@ export function experiment({seed,east,initial,solve,inspect,difference,dt,N}){
     const sample=s=>({s,...inspect(s)});
     for(const years of process.argv.includes("--sill")?[2]:[128,32,8,2]){
       let prev=sample(initial),firstDry;
+      const marine=process.argv.includes('--marine');
+      const supply=marine?annual.map(x=>x*years):null;
+      let carry=new Float64Array(N),worst=0;
       for(let t=years;t<=2048;t+=years){
         const next=sample(advance(prev.s,years/dt));
         const count=changes(prev.exit,next.exit);
@@ -73,11 +77,25 @@ export function experiment({seed,east,initial,solve,inspect,difference,dt,N}){
           const h=next.s.h.slice();
           h[i]=prev.s.h[i];
           const held=inspect({...next.s,h}).l;
+          if(marine){
+            const cells=[];
+            for(let j=0;j<N;j++)if(next.l.wet[j]&&!held.wet[j])cells.push([j,next.s.h[j]]);
+            console.log(JSON.stringify({seed,east,year:t,sill:i,previous:h[i],crest:next.s.h[i],
+              annualFresh:held.Q[i],lastYear:t-years,worst,
+              inherited:cells.reduce((v,[j])=>v+carry[j],0),nx:held.nx,dx:held.dx,cells}));
+            return;
+          }
           const wet=l=>l.wet.reduce((sum,x)=>sum+x,0);
           const sill={before:wet(prev.l),after:wet(next.l),held:wet(held),
             vsHeld:routeDelta(held,next.l)};
           console.log(JSON.stringify({seed,east,years,lo:t-years,hi:t,count,sill,firstDry,delta:routeDelta(prev.l,next.l),before:describe(prev),after:describe(next)}));
           break;
+        }
+        if(marine){
+          const {nx,ny,dx,down}=next.l;
+          const balance=routeStorage({nx,ny,dx,down,h:next.s.h,depth:next.depth},carry,supply);
+          carry=balance.held;
+          worst=Math.max(worst,Math.abs(balance.residual));
         }
         prev=next;
         if(t===2048)throw Error('No major switch in trace window');

@@ -1,0 +1,6 @@
+{"seed":311,"dx":604,"mode":"single","changes":0,"bed":{"max":0,"at":-1,"mean":0,"over":0}}
+{"seed":311,"dx":604,"mode":"fixed","changes":0,"bed":{"max":209.7130877344381,"at":432103,"mean":0.18705892054258413,"over":13869}}
+{"seed":311,"dx":604,"mode":"mobile","changes":35278,"bed":{"max":318.16471696375106,"at":171440,"mean":0.3808696623702736,"over":22498}}
+{"seed":548,"dx":604,"mode":"single","changes":0,"bed":{"max":0,"at":-1,"mean":0,"over":0}}
+{"seed":548,"dx":604,"mode":"fixed","changes":0,"bed":{"max":484.42990361400615,"at":274709,"mean":0.6738819076598567,"over":53717}}
+{"seed":548,"dx":604,"mode":"mobile","changes":62096,"bed":{"max":1161.177554027845,"at":287298,"mean":1.2930546409520467,"over":78553}}

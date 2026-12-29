@@ -63,7 +63,8 @@ function makeBend(Te) {
 // waves carry settles over a long distance, not at all on steep ground. Same form as the river law.
 //   dh/dt = -K e^(-depth/z) S + (carried/width) (1 - (S/Sc)^2) / L
 // Mud cannot settle above the water: what finds no room goes on. What reaches the edge is lost to the deep ocean.
-export function makeSea(g, gate, into, inner) { // into: a river from beyond may come in under water; its mud can then build up to sea level
+export function makeSea(g, gate, into, inner, marineLimit = 'off') { // into: a river from beyond may come in under water; its mud can then build up to sea level
+  if (!['off','creep','both'].includes(marineLimit)) throw new RangeError('Unknown marine cover rule');
   const { nx, ny, N, dx, far } = g, s = dx * dx, bed = makeLem({ nx, ny, dx, far }), Qs = F64(N), was = F64(N), dep = F64(N), lying = F64(N), DX = [1, -1, 0, 0, 1, 1, -1, -1], DY = [0, 0, 1, -1, 1, -1, 1, -1], w = F64(8);
   const even = makeEven(nx, ny), share = Math.min(1, dx / NUM.carry);
   // Count only the last relaxation round of each substep. The other
@@ -103,13 +104,18 @@ export function makeSea(g, gate, into, inner) { // into: a river from beyond may
         const cut = Math.max(0, was[i] + dep[i] - h[i]), all = Qs[i] + cut * s; if (!all) { dep[i] = 0; h[i] = was[i]; continue; }
         const x = i % nx, y = i / nx | 0; let top = into && into.A[i] ? sea : was[i]; for (let k = 0; k < 8; k++) { const a = x + DX[k], b = y + DY[k]; if (a >= 0 && b >= 0 && a < nx && b < ny) top = Math.max(top, h[b * nx + a]); }
         const S = Math.max(0, (fill[i] - fill[down[i]]) / len[i]), more = Math.min(all / s * share * Math.max(0, 1 - (S / NUM.bypass) ** 2), Math.max(0, Math.min(top /* mud never piles higher than where it slid from */, sea + .01) - was[i] + cut));
-        dep[i] = r ? (dep[i] + more) / 2 : more; dep[i] = Math.min(dep[i], all / s); h[i] = was[i] + dep[i] - cut; const left = Math.max(0, all - dep[i] * s); let W = 0;
+        dep[i] = r ? (dep[i] + more) / 2 : more; dep[i] = Math.min(dep[i], all / s);
+        // Wave cutting assumed the preceding relaxation deposit. If the
+        // new deposit shrinks, also reduce the volume handed downstream.
+        const actual = marineLimit === 'both' ? Math.min(cut, loose[i]+dep[i]) : cut;
+        h[i] = was[i] + dep[i] - actual;
+        const left = Math.max(0, Qs[i] + actual*s - dep[i]*s); let W = 0;
         for (let k = 0; k < 8; k++) { w[k] = 0; const a = x + DX[k], b = y + DY[k]; if (a < 0 || b < 0 || a >= nx || b >= ny) continue; const j = b * nx + a; if (wet[j] && fill[j] < fill[i]) W += w[k] = (fill[i] - fill[j]) / far[i * 8 + k]; }
         if (!W && r === rounds - 1) ledger.stranded += left;
         if (W) for (let k = 0; k < 8; k++) if (w[k]) Qs[i + DY[k] * nx + DX[k]] += left * w[k] / W;
       }
     }
-    const k = NUM.creep * years / s; even(h, (i, j) => mud[i] && mud[j] && loose[h[i] > h[j] ? i : j] > 1 ? k : 0); // mud creeps down the bed until it lies smooth
+    const k = NUM.creep * years / s; even(h, (i, j) => mud[i] && mud[j] && loose[h[i] > h[j] ? i : j] > 1 ? k : 0, marineLimit !== 'off' ? i=>was[i]-loose[i] : undefined); // mud creeps down the bed until it lies smooth
   };
   // add: cubic metres arriving at each cell. The more mud, the shorter the steps, for a mouth moves on as its mud fills the sea.
   const spread = (h, add, loose, wet, sea, years, mud = wet, rounds = 2, most = 16) => {
@@ -352,7 +358,7 @@ export function externalSupply(w, inIt) {
 }
 
 // The last act at a finer grain: valleys the coarse grid could not hold, then the ice-age sea falls and returns.
-export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets = true, drainExposed = true, southRows = 0, substeps = 1, iceSubsteps = substeps, routing = 'interval', feedback = 'interval', movingSills = false, projectedWet = false, forwardOnly = false, nonlinear, inspect, beforeSolve } = {}) {
+export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets = true, drainExposed = true, southRows = 0, substeps = 1, iceSubsteps = substeps, routing = 'interval', feedback = 'interval', movingSills = false, projectedWet = false, forwardOnly = false, nonlinear, inspect, beforeSolve, record, marineLimit = 'off' } = {}) {
   // Diagnostic runs must stay inside the coarse interpolation domain.
   if (!Number.isInteger(southRows) || southRows < 0 ||
       (southRows && 30e3 + (southRows + 1) * dx > w.g.margin - 2 * w.g.dx)) throw new RangeError('Invalid south extension');
@@ -394,7 +400,7 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets
     // inland during low water. Prefer the lowest non-inlet on the rim.
     if (!drains && lowest >= 0) { fallback = lowest; open[lowest] = 1; }
   };
-  const lem = makeLem({ nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into, movingSills, projectedWet, forwardOnly }), spread = makeSea(g, gate, into, inner), brought = F64(N);
+  const lem = makeLem({ nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into, movingSills, projectedWet, forwardOnly }), spread = makeSea(g, gate, into, inner, marineLimit), brought = F64(N);
   // the crust goes on answering here as it did in growth: the push fades under a heavy belt, and the ground bends under the change in load
   const bend = makeBend(S.Te), sag = () => Float64Array.from(bend(toCoarse(g, h.map(weigh)))), bent = F64(N); let was = sag(), since = 0, clock = begin, broad = w.broad;
   const answer = () => {
@@ -416,9 +422,15 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets
       if (!keep) refreshShore(sea);
       rising(L.ground, clock + dt / 2, now, g, broad);
       for (let i = 0; i < N; i++) { if (open[i] || gate[i]) now[i] = 0; rock[i] = w.erode * L.kind(i).weak; rise[i] = (now[i] + bent[i]) * dt; before[i] = h[i]; }
+      // Live views, valid only for this callback. Never reroute to observe.
+      const note = record && (stage => record({stage, epoch, part:t % divisions, divisions,
+        clock, dt, sea, h, rise, rock, bent, lem, L, open, fallback, into, g}));
+      note?.('forcing');
       beforeSolve?.({epoch, dt, sea, h, rise, rock, runoff:run, open, lem, into});
       lem.step(h, dt, { rise, rock, runoff: run, sea, open, keep, nonlinear,
+        beforeSlides: note && (() => note('river')),
         epoch: routing === 'step' ? undefined : epoch });
+      note?.('slide');
       // The terminal has already moved with the crust. Cut relative to
       // current sea level and let settle charge the cut to the column.
       for (const i of outlets) {
@@ -429,17 +441,21 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets
         h[i] -= cut;
         eroded += cut * dx * dx;
       }
+      note?.('outlet');
       inspect?.({epoch, part:t % divisions, dt, sea, h, before, rise, lem, L, into, marine:false});
       L.settle(h, before, rise, clock + dt, lem.lake);
       for (let i = 0; i < N; i++) brought[i] = lem.wet[i] ? lem.sedIn[i] : 0;
+      note?.('shelf');
       before.set(h); spread(h, brought, L.cap, lem.wet, sea, dt, mud); L.settle(h, before, null, clock + dt);
       if (S.burst) L.burst(clock, dt, h);
       inspect?.({epoch, part:t % divisions, dt, sea, h, before, rise, lem, L, into, marine:true});
       // Refinement used to shift the crustal load and uplift updates
       // partway into an original interval. Keep their reference cadence.
+      note?.('marine');
       clock += dt;
       since += dt;
       if ((feedback === 'step' || (t + 1) % divisions === 0) && since >= S.years / 200 * .99) answer();
+      note?.('end');
     }
   };
   const gone = L.gone.slice(); act(fineYears, polish * substeps, 0, substeps); const worn = L.gone.map((v, i) => (v - gone[i]) / fineYears); mud = lem.wet.slice(); // the sea draws back, but its bed is still soft mud and goes on creeping

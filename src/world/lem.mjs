@@ -23,12 +23,50 @@ export function scatter(nx, ny, dx) {
 // tie(i, j): how strongly two neighbours pull level, 0 for not at all.
 export function makeEven(nx, ny) {
   const A = new Float64Array(Math.max(nx, ny)), B = new Float64Array(Math.max(nx, ny));
-  return (h, tie) => { for (const [n, m, a, b] of [[nx, ny, 1, nx], [ny, nx, nx, 1]]) for (let q = 0; q < m; q++) {
-    let was = 0, any = false;
-    for (let p = 0, i = q * b; p < n; p++, i += a) { const next = p + 1 < n ? tie(i, i + a) : 0, d = 1 + was + next + (p ? was * A[p - 1] : 0); A[p] = -next / d; B[p] = (h[i] + (p ? was * B[p - 1] : 0)) / d; was = next; if (next) any = true; }
-    if (!any) continue; for (let p = n - 2; p >= 0; p--) B[p] -= A[p] * B[p + 1];
-    for (let p = 0, i = q * b; p < n; p++, i += a) h[i] = B[p];
-  } };
+  let edge, delta;
+  return (h, tie, floor) => {
+    if (floor) { edge ??= new Float64Array(A.length); delta ??= new Float64Array(A.length); }
+    for (const [n,m,a,b] of [[nx,ny,1,nx],[ny,nx,nx,1]]) for (let q=0; q<m; q++) {
+      let was=0, any=false;
+      for (let p=0, i=q*b; p<n; p++, i+=a) {
+        const next=p+1<n ? tie(i,i+a) : 0, d=1+was+next+(p ? was*A[p-1] : 0);
+        if (floor) edge[p]=next;
+        A[p]=-next/d;
+        B[p]=(h[i]+(p ? was*B[p-1] : 0))/d;
+        was=next;
+        if (next) any=true;
+      }
+      if (!any) continue;
+      for (let p=n-2; p>=0; p--) B[p]-=A[p]*B[p+1];
+      if (floor) {
+        // Treat each connected segment independently. Preserve the
+        // implicit answer exactly wherever all donor floors hold.
+        for (let lo=0, hi; lo<n; lo=hi+1) {
+          hi=lo;
+          while (edge[hi]) hi++;
+          if (hi===lo) continue;
+          let limit=false;
+          for (let p=lo; p<=hi; p++) if (B[p]<floor(q*b+p*a)) { limit=true; break; }
+          if (!limit) continue;
+          // Reconstruct signed face transfers from the implicit slopes.
+          // Share available cover between both outgoing faces. Only the
+          // next sweep can use material arriving during this sweep.
+          for (let p=lo; p<hi; p++) edge[p]*=B[p]-B[p+1];
+          for (let p=lo; p<=hi; p++) {
+            const i=q*b+p*a, available=Math.max(0,h[i]-floor(i));
+            const outgoing=Math.max(0,edge[p])+(p>lo ? Math.max(0,-edge[p-1]) : 0);
+            const factor=outgoing>available ? available/outgoing : 1;
+            if (p>lo && edge[p-1]<0) edge[p-1]*=factor;
+            if (edge[p]>0) edge[p]*=factor;
+            delta[p]=0;
+          }
+          for (let p=lo; p<hi; p++) { delta[p]-=edge[p]; delta[p+1]+=edge[p]; }
+          for (let p=lo; p<=hi; p++) B[p]=h[q*b+p*a]+delta[p];
+        }
+      }
+      for (let p=0, i=q*b; p<n; p++, i+=a) h[i]=B[p];
+    }
+  };
 }
 
 
@@ -112,7 +150,7 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
   const potential = forwardOnly ? F64() : null;
   let sweeps = 0;
   let trial, scale, errors, stats, mustRoute = false;
-  function step(h, dt, { rise, rock, sea = 0, runoff, open, keep = false, epoch, coefficient, nonlinear, maxIterations = 96 }) {
+  function step(h, dt, { rise, rock, sea = 0, runoff, open, keep = false, epoch, coefficient, nonlinear, maxIterations = 96, beforeSlides }) {
     stats = undefined;
     if (nonlinear) {
       if (!['newton','picard'].includes(nonlinear) || coefficient || !(n >= 1) ||
@@ -238,6 +276,7 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, far = scatter(nx, ny, dx).
     slid.fill(0);
     for (let q = 0; q < count; q++) { const i = order[q]; if (down[i] === i) h[i] += rise[i]; else { h[i] += X[i]; built[i] = Math.max(0, built[i] + X[i] - rise[i]); } }
     for (let i = 0; i < N; i++) if (lake[i]) h[i] += deposit[i];
+    beforeSlides?.();
     // slopes too steep to stand come down; the river below carries the fall away from the next step on
     for (let q = 0; q < count; q++) { const i = order[q], b = down[i]; if (b === i || wet[i] || lake[i]) continue; const most = h[b] + STAND * len[i]; if (h[i] > most) { slid[b] += (h[i] - most) * s; h[i] = most; } }
     return out; // cubic metres that reached the sea or left the edge

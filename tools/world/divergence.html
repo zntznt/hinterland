@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<link rel="icon" href="data:,">
+<title>Subdivision divergence</title>
+<style>
+:root{
+  color-scheme:light;
+  --page:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;
+  --one:#00b894;--two:#6a4ce2;--pos:#2370cd;--neg:#dc3c3d;--mask:#f47230;--bar:#9a9a9a;--error:#a82223;
+}
+@media (prefers-color-scheme:dark){:root{
+  color-scheme:dark;
+  --page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;
+  --one:#00a888;--two:#9887ef;--pos:#519ced;--neg:#eb6263;--mask:#e76624;--bar:#6d6d6d;--error:#ff9a96;
+}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+h1,h2,h3,p,dl,dd{margin:0}
+h1{font-size:18px;font-weight:650}
+h2{font-size:15px;font-weight:650}
+h3{font-size:13px;font-weight:600}
+button,select,input{font:inherit;color:inherit}
+button,select,input[type=number]{background:var(--surface);border:1px solid var(--axis);border-radius:6px;padding:5px 10px;min-height:32px}
+button{cursor:pointer}
+button:hover:not(:disabled){border-color:var(--ink2)}
+button:disabled{opacity:.5;cursor:default}
+button.main{background:var(--ink);color:var(--page);border-color:var(--ink);font-weight:600;padding:7px 16px}
+input[type=range]{accent-color:var(--ink)}
+:focus-visible{outline:2px solid var(--pos);outline-offset:2px}
+.quiet{color:var(--ink2)}
+.num{font-variant-numeric:tabular-nums}
+.wrap{max-width:1560px;margin:0 auto;padding:0 20px}
+
+header .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:6px 20px;padding-top:12px;padding-bottom:12px}
+#meta{flex:1;min-width:0;overflow-wrap:anywhere}
+#status{padding-bottom:12px}
+#status.bad{color:var(--error);font-weight:600}
+#empty{max-width:600px;margin:11vh auto 0;padding:0 20px}
+#empty h2{font-size:24px;line-height:1.25;margin-bottom:10px;text-wrap:balance}
+#empty p{margin-bottom:18px}
+#empty code{font-size:13px;overflow-wrap:anywhere}
+
+#bar{background:var(--surface);border-block:1px solid var(--grid)}
+#nowyear{white-space:pre-line}
+#time{display:grid;grid-template-columns:215px minmax(0,1fr);gap:18px;align-items:end;padding-top:10px}
+#now{font-size:20px;font-weight:650;line-height:1.2}
+#nowrow{display:flex;gap:10px;align-items:center;margin-bottom:4px}
+#play{width:72px}
+#cols{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+#cols button{border:0;border-radius:4px;background:none;padding:0 2px 2px;min-height:0;color:var(--ink2);font-size:12px;line-height:1.3;text-align:center;overflow:hidden;white-space:nowrap}
+#cols button:hover{background:var(--grid)}
+#cols i{display:flex;align-items:flex-end;justify-content:center;height:34px}
+#cols i::before{content:"";width:min(24px,60%);height:var(--h);background:var(--bar);border-radius:3px 3px 0 0}
+#cols [aria-current=true]{color:var(--ink);font-weight:650}
+#cols [aria-current=true] i::before{background:var(--ink)}
+#cols span{display:block}
+#slide{display:block;height:20px}
+#opts{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:end;padding-top:10px;padding-bottom:12px}
+#opts fieldset{border:0;margin:0;padding:0;min-width:0}
+#opts legend,#opts .lab{padding:0;font-size:12px;color:var(--ink2);margin-bottom:3px;display:block}
+.pills{display:flex;flex-wrap:wrap;gap:4px}
+.pills label{position:relative}
+.pills input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.pills span{display:block;padding:5px 11px;border:1px solid var(--axis);border-radius:6px}
+.pills input:hover+span{border-color:var(--ink2)}
+.pills input:checked+span{background:var(--ink);color:var(--page);border-color:var(--ink)}
+.pills input:focus-visible+span{outline:2px solid var(--pos);outline-offset:2px}
+#shade{width:110px;height:32px;margin:0;display:block}
+
+#main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:28px;padding-top:16px;padding-bottom:28px;align-items:start}
+#where{margin-bottom:10px}
+#maps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 18px}
+.head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:6px}
+.head output{font-weight:600;white-space:nowrap}
+.key{display:inline-block;width:18px;height:0;border-top:3px solid;vertical-align:middle;margin-right:6px}
+.key.one{border-color:var(--one)}
+.key.two{border-color:var(--two);border-top-style:dashed}
+.stage{position:relative;width:100%;cursor:crosshair;touch-action:manipulation;background:var(--grid)}
+.stage canvas,.stage svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.stage canvas{image-rendering:pixelated}
+.stage svg{pointer-events:none}
+.stage path{fill:none;vector-effect:non-scaling-stroke}
+.halo{stroke:#fff;stroke-width:3.5}
+.cross{stroke:#111;stroke-width:1.5}
+.ptr{stroke-dasharray:3 3}
+.ramp{height:10px;margin-top:8px;border-radius:2px}
+.ends{display:flex;justify-content:space-between;font-size:12px;color:var(--ink2);margin-top:2px}
+.swatch{display:inline-block;width:11px;height:11px;border-radius:2px;background:var(--mask);margin-right:6px;vertical-align:-1px}
+.stat{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 10px;font-size:13px;margin-top:4px;min-height:32px}
+.stat button{font-size:13px;padding:2px 9px;min-height:28px}
+
+#cell{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:end;margin:8px 0 6px}
+#cell label{font-size:12px;color:var(--ink2)}
+#cell input{display:block;width:88px;color:var(--ink);font-size:14px}
+#idx{line-height:32px}
+#hist{margin-top:12px;cursor:pointer}
+#hist section{margin-bottom:12px}
+#hist .head{margin-bottom:2px;flex-wrap:wrap;gap:0 12px}
+#hist svg{display:block;width:100%;overflow:visible}
+#hist text{font-size:11px;fill:var(--ink2);font-variant-numeric:tabular-nums}
+.gl{stroke:var(--grid)}.zl{stroke:var(--axis)}.cur{stroke:var(--ink);stroke-width:1;opacity:.55}
+.ln{fill:none;stroke-width:2;stroke-linejoin:round}
+.mini{margin-bottom:4px!important}
+
+#tablebox{padding-bottom:40px}
+summary{cursor:pointer;font-weight:600;padding:6px 0}
+.scroll{overflow-x:auto;background:var(--surface);border:1px solid var(--grid);border-radius:6px}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:5px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--grid)}
+thead th{color:var(--ink2);font-weight:600}
+tbody tr:last-child>*{border-bottom:0}
+tr[aria-current=true]>*{background:var(--grid);font-weight:650}
+
+@media (min-width:1101px) and (min-height:760px){#bar{position:sticky;top:0;z-index:2}}
+@media (max-width:1100px){#main{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:1060px){#cols span+span{display:none}}
+@media (max-width:680px){
+  h1{margin-right:auto}
+  #meta{flex:1 0 100%;order:1}
+  #maps{grid-template-columns:minmax(0,1fr)}
+  #time{grid-template-columns:minmax(0,1fr);gap:8px}
+  .wrap{padding-left:14px;padding-right:14px}
+}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>Subdivision divergence</h1>
+  <p id="meta" class="quiet num"></p>
+  <button id="again" type="button" hidden>Open another file</button>
+</div></header>
+<input id="file" type="file" accept=".json,application/json" hidden aria-label="JSON dataset">
+<p id="status" class="wrap" role="status" hidden></p>
+
+<main>
+<div id="empty">
+  <h2>Compare one and two subdivisions, epoch by epoch</h2>
+  <p>Choose a dataset to see both terrains side by side, where their elevations part, and which process or classification differs. The file is read in this page and goes nowhere else.</p>
+  <p><button id="open" class="main" type="button">Choose JSON file</button></p>
+  <p class="quiet">Expected fields: <code>seed, dx, nx, ny, frames[]</code>, each frame with <code>epoch, year, a, b, river, outlet, marine, slide, rise, links, shore, lake</code>. <code>dx</code> is in metres, <code>year</code> is the absolute simulated year and <code>shore</code> is connected ocean.</p>
+</div>
+
+<div id="app" hidden>
+  <div id="bar">
+    <div id="time" class="wrap">
+      <div>
+        <div id="nowrow"><button id="play" type="button">Play</button><span id="now" class="num"></span></div>
+        <p id="nowyear" class="quiet num"></p>
+      </div>
+      <div>
+        <div id="cols" title="Bar height: RMS elevation difference over the whole map"></div>
+        <input id="slide" type="range" min="0" step="1" aria-label="Epoch">
+      </div>
+    </div>
+    <div id="opts" class="wrap">
+      <fieldset><legend>Fourth map: process difference, 2 − 1</legend><div class="pills" id="procs"></div></fieldset>
+      <fieldset><legend>Or where a classification differs</legend><div class="pills" id="masks"></div></fieldset>
+      <label><span class="lab">Colour range</span><select id="range">
+        <option value="1">Full range</option>
+        <option value="0.99" selected>Middle 99% of values</option>
+        <option value="0.95">Middle 95% of values</option></select></label>
+      <label><span class="lab">Process scale</span><select id="share">
+        <option value="shared">Same for all processes</option>
+        <option value="own">Separate per process</option></select></label>
+      <label><span class="lab">Hill shading</span><input id="shade" type="range" min="0" max="3" step="0.25" value="1"></label>
+    </div>
+  </div>
+
+  <div id="main" class="wrap">
+    <div>
+      <p>Epochs 1 to 30 compare 1 and 2 subdivisions (substeps). Later epochs use identical pacing in both runs. Years are absolute simulated years.</p>
+      <p id="where" class="quiet num"></p>
+      <div id="maps"></div>
+    </div>
+    <aside aria-label="Selected cell">
+      <h2>Selected cell</h2>
+      <div id="cell">
+        <label>Column<input id="col" type="number" min="0" step="1"></label>
+        <label>Row<input id="row" type="number" min="0" step="1"></label>
+        <span id="idx" class="quiet num"></span>
+      </div>
+      <p class="quiet">Click a map to select a cell, or focus a map and use the arrow keys (Shift moves 10). Counted from 0 at the top left.</p>
+      <div id="hist"></div>
+      <p class="quiet" style="margin-bottom:8px">Ocean means connected ocean. Classifications and receivers come from the last subdivision’s solve, before terminal cuts. Final hydrology is excluded.</p>
+      <p class="quiet">Charts space the saved epochs evenly, not by year. Process values cover that one epoch. Epochs missing from the file are not drawn, so these values need not add up to the elevation difference.</p>
+    </aside>
+  </div>
+  <div id="tablebox" class="wrap"><details>
+    <summary>Selected cell as a table</summary>
+    <div class="scroll" tabindex="0" role="region" aria-label="Selected cell history table"><table id="table"></table></div>
+  </details></div>
+</div>
+</main>
+
+<script>
+'use strict';
+const PROC={river:'River',outlet:'Outlet',marine:'Marine',slide:'Slide',rise:'Rise'};
+const MASK={links:'Receiver',shore:'Ocean',lake:'Lake'};
+const MASKLONG={links:'Downstream receiver differs',shore:'Connected ocean differs',lake:'Lake classification differs'};
+const REAL=['a','b',...Object.keys(PROC)], QS=[1,.99,.95];
+
+/* ---- data: no DOM below until "page" ---- */
+function parseData(d){
+  const bad=m=>{throw new Error(m)};
+  if(!d||typeof d!=='object'||Array.isArray(d))bad('The top level must be an object.');
+  const {nx,ny}=d;
+  for(const k of ['nx','ny'])if(!Number.isInteger(d[k])||d[k]<2)bad(`${k} must be a whole number of at least 2.`);
+  if(nx*ny>4e6)bad(`The grid is ${nx} × ${ny}. The limit is 4 million cells.`);
+  if(!Number.isFinite(d.dx)||d.dx<=0)bad('dx must be a positive number.');
+  if(!Array.isArray(d.frames)||!d.frames.length)bad('frames must be a non-empty array.');
+  const len=nx*ny,seen=new Set();
+  const frames=d.frames.map((f,i)=>{
+    if(!f||typeof f!=='object')bad(`frames[${i}] must be an object.`);
+    for(const k of ['epoch','year'])if(!Number.isFinite(f[k]))bad(`frames[${i}].${k} must be a number.`);
+    if(seen.has(f.epoch))bad(`Epoch ${f.epoch} appears twice.`);
+    seen.add(f.epoch);
+    const o={epoch:f.epoch,year:f.year};
+    for(const k of [...REAL,...Object.keys(MASK)]){
+      const src=f[k],mask=k in MASK,at=`frames[${i}].${k}`;
+      if(!Array.isArray(src))bad(`${at} must be an array.`);
+      if(src.length!==len)bad(`${at} has ${src.length} values; nx × ny is ${len}.`);
+      const out=mask?new Uint8Array(len):new Float64Array(len);
+      for(let j=0;j<len;j++){
+        const v=src[j];
+        if(mask?!(v===0||v===1||v===true||v===false):!Number.isFinite(v))
+          bad(`${at}[${j}] is ${JSON.stringify(v)}; expected ${mask?'0 or 1':'a number'}.`);
+        out[j]=v;
+      }
+      o[k]=out;
+    }
+    o.diff=o.b.map((v,j)=>v-o.a[j]);
+    let s=0;for(const v of o.diff)s+=v*v;
+    o.rms=Math.sqrt(s/len);
+    return o;
+  }).sort((p,q)=>p.epoch-q.epoch);
+  return {seed:d.seed,dx:d.dx,nx,ny,frames};
+}
+const quant=(s,p)=>s.length?s[Math.round(p*(s.length-1))]:0;
+function sortedAbs(arrays){               // non-zero magnitudes only, so quiet cells do not flatten the scale
+  let n=0;for(const a of arrays)for(const v of a)if(v)n++;
+  const o=new Float64Array(n);n=0;
+  for(const a of arrays)for(const v of a)if(v)o[n++]=Math.abs(v);
+  return o.sort();
+}
+function gradient(z,nx,ny,i){             // metres per cell, +x right, +y down; one-sided at edges
+  const x=i%nx,y=(i-x)/nx,l=x?1:0,r=x<nx-1?1:0,u=y?1:0,d=y<ny-1?1:0;
+  return [(z[i+r]-z[i-l])/(l+r),(z[i+d*nx]-z[i-u*nx])/(u+d)];
+}
+function shadeOf(z,nx,ny,k){              // lit from the top left at 45°; flat ground = 1
+  const o=new Float32Array(z.length);
+  for(let i=0;i<o.length;i++){
+    let [gx,gy]=gradient(z,nx,ny,i);gx*=k;gy*=k;
+    o[i]=Math.max(0,(gx+gy)/Math.SQRT2+1)/Math.sqrt(1+gx*gx+gy*gy);
+  }
+  return o;
+}
+function scalesOf(D){                     // one set of limits for every epoch
+  const F=D.frames,len=D.nx*D.ny,z=new Float64Array(F.length*2*len),g=new Float64Array(z.length);
+  let n=0;
+  for(const f of F)for(const a of [f.a,f.b])for(let i=0;i<len;i++){
+    const [gx,gy]=gradient(a,D.nx,D.ny,i);g[n]=Math.hypot(gx,gy);z[n++]=a[i];
+  }
+  z.sort();g.sort();
+  const steep=quant(g,.9)||g[g.length-1];
+  const sym={diff:sortedAbs(F.map(f=>f.diff)),shared:sortedAbs(Object.keys(PROC).flatMap(k=>F.map(f=>f[k])))};
+  for(const k in PROC)sym[k]=sortedAbs(F.map(f=>f[k]));
+  const out={k:steep?1/steep:0};
+  for(const q of QS){
+    out[q]={elev:[quant(z,(1-q)/2),quant(z,(1+q)/2)]};
+    for(const k in sym)out[q][k]=quant(sym[k],q);
+  }
+  return out;
+}
+function extreme(v){let b=0;for(let i=1;i<v.length;i++)if(Math.abs(v[i])>Math.abs(v[b]))b=i;return b}
+function ticks(lo,hi,n){
+  if(!n)return [[0,'0']];
+  const raw=(hi-lo)/n,p=10**Math.floor(Math.log10(raw)),st=([1,2,5].find(m=>m*p>=raw)||10)*p,
+    dec=Math.max(0,-Math.floor(Math.log10(st)+1e-9)),o=[];
+  for(let j=Math.ceil(lo/st-1e-6);j*st<=hi+st*1e-6;j++){
+    const t=j*st;
+    o.push([t,j===0?'0':minus(dec>4?t.toExponential(0):t.toLocaleString('en',{minimumFractionDigits:dec,maximumFractionDigits:dec}))]);
+  }
+  return o;
+}
+const minus=s=>s.replace(/-/g,'−');
+function fmt(v,sign){
+  const a=Math.abs(v),d=a<1?3:a<100?2:1;
+  if(!a)return '0';
+  return (sign&&v>0?'+':'')+minus(a<.001?v.toExponential(1):v.toLocaleString('en',{minimumFractionDigits:d,maximumFractionDigits:d}));
+}
+const metres=(v,sign)=>fmt(v,sign)+' m';
+const whole=v=>minus(v.toLocaleString('en',{maximumFractionDigits:3}));
+function shortYear(y){
+  const a=Math.abs(y),[d,u]=a>=1e6?[1e6,'Myr']:a>=1e4?[1e3,'kyr']:[1,'yr'];
+  return minus(String(+(y/d).toPrecision(4)))+' '+u;
+}
+
+/* ---- page ---- */
+const $=id=>document.getElementById(id);
+const dark=matchMedia('(prefers-color-scheme:dark)');
+const ELEV=['#2c3a2e','#53653f','#878a55','#bda775','#e2d2ae','#faf5ea'];
+const DIV={light:['#8f1d1f','#ec4647','#efefef','#338ced','#0e3d7e'],dark:['#ffb8b2','#dc3c3d','#383838','#257de0','#b6d5f8']};
+const divStops=()=>DIV[dark.matches?'dark':'light'];
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+function lut(stops){                      // 257 entries so zero lands exactly on the middle stop
+  const c=stops.map(rgb),o=new Uint8ClampedArray(257*3);
+  for(let i=0;i<257;i++){
+    const t=i/256*(c.length-1),j=Math.min(c.length-2,Math.floor(t));
+    for(let k=0;k<3;k++)o[i*3+k]=c[j][k]+(c[j+1][k]-c[j][k])*(t-j);
+  }
+  return o;
+}
+const PANELS=[['a','<span class="key one"></span>1 subdivision'],['b','<span class="key two"></span>2 subdivisions'],['diff','Elevation difference, 2 − 1'],['layer','']];
+let D=null,S=null,frame=0,cell=0,ptr=null,peek=null,layer='river',timer=0;
+const P={};
+
+$('maps').innerHTML=PANELS.map(([k,t])=>`<section data-k="${k}">
+  <div class="head"><h2>${t}</h2><output class="num"></output></div>
+  <div class="stage" tabindex="0" role="group"><canvas></canvas><svg preserveAspectRatio="none" aria-hidden="true"></svg></div>
+  <div class="legend"></div><div class="stat num"><span></span>${k==='diff'||k==='layer'?'<button type="button">Select largest</button>':''}</div></section>`).join('');
+for(const s of $('maps').children){
+  const q=x=>s.querySelector(x);
+  P[s.dataset.k]={title:q('h2'),out:q('output'),stage:q('.stage'),cv:q('canvas'),svg:q('svg'),legend:q('.legend'),stat:q('.stat span'),btn:q('.stat button')};
+}
+const pill=o=>Object.entries(o).map(([k,t])=>`<label><input type="radio" name="layer" value="${k}"${k===layer?' checked':''}><span>${t}</span></label>`).join('');
+$('procs').innerHTML=pill(PROC);$('masks').innerHTML=pill(MASK);
+
+const F=()=>D.frames[frame];
+const limits=()=>S[$('range').value];
+const layerLimit=()=>limits()[$('share').value==='own'?layer:'shared'];
+
+function paint(cv,color){
+  cv.width=D.nx;cv.height=D.ny;
+  const c=cv.getContext('2d'),im=c.createImageData(D.nx,D.ny),px=im.data;
+  for(let i=0,j=0;j<px.length;i++,j+=4){color(i,px,j);px[j+3]=255}
+  c.putImageData(im,0,0);
+}
+function paintRelief(cv,z,sh){
+  const L=lut(ELEV),[lo,hi]=limits().elev;
+  paint(cv,(i,px,j)=>{
+    const t=hi>lo?Math.min(1,Math.max(0,(z[i]-lo)/(hi-lo))):.5,o=Math.round(t*256)*3,s=sh[i];
+    for(let k=0;k<3;k++){const c=L[o+k];px[j+k]=s<1?c*(.3+.7*s):c+(255-c)*(s-1)*.6}
+  });
+}
+function paintDiff(cv,v,lim){
+  const L=lut(divStops());
+  paint(cv,(i,px,j)=>{
+    const t=lim?Math.min(1,Math.max(-1,v[i]/lim)):0,o=Math.round((t+1)*128)*3;
+    px[j]=L[o];px[j+1]=L[o+1];px[j+2]=L[o+2];
+  });
+}
+function paintMask(cv,m,sh){
+  const on=rgb(getComputedStyle(document.documentElement).getPropertyValue('--mask').trim()),base=dark.matches?66:225;
+  paint(cv,(i,px,j)=>{
+    const g=base*(.5+.5*Math.min(1.2,sh[i]));
+    for(let k=0;k<3;k++)px[j+k]=m[i]?on[k]:g;
+  });
+}
+const place=i=>`column ${i%D.nx}, row ${Math.floor(i/D.nx)}`;
+function legendDiff(p,lim,real,scope){
+  p.legend.innerHTML=lim?`<div class="ramp" style="background:linear-gradient(90deg,${divStops()})"></div>
+    <div class="ends num"><span>−${fmt(lim)} m, 2 is lower</span><span>0</span><span>2 is higher, +${fmt(lim)} m</span></div>
+    <div class="ends"><span>${scope}${real>lim?` Values beyond the ends keep the end colour; the largest is ${fmt(real)} m.`:''}</span></div>`
+    :`<div class="ends"><span>Zero in every cell and every epoch.</span></div>`;
+}
+function statDiff(p,v){
+  const i=extreme(v);let s=0;for(const x of v)s+=x*x;
+  p.stat.textContent=v[i]?`RMS ${metres(Math.sqrt(s/v.length))}, largest ${metres(v[i],1)}`:'No difference at this epoch';
+  p.btn.hidden=!v[i];p.btn.onclick=()=>select(i);
+}
+function drawMaps(){
+  const f=F(),{nx,ny}=D,k=S.k*$('shade').value,sa=shadeOf(f.a,nx,ny,k),sb=shadeOf(f.b,nx,ny,k),L=limits(),full=S[1];
+  paintRelief(P.a.cv,f.a,sa);paintRelief(P.b.cv,f.b,sb);
+  const [lo,hi]=L.elev,cut=lo>full.elev[0]||hi<full.elev[1];
+  for(const [n,z] of [['a',f.a],['b',f.b]]){
+    let mn=Infinity,mx=-Infinity;for(const v of z){if(v<mn)mn=v;if(v>mx)mx=v}
+    P[n].legend.innerHTML=`<div class="ramp" style="background:linear-gradient(90deg,${ELEV})"></div>
+      <div class="ends num"><span>${metres(lo)}</span><span>${metres(hi)}</span></div>
+      <div class="ends"><span>Same scale for both runs and all epochs.${cut?' Values beyond the ends keep the end colour.':''}</span></div>`;
+    P[n].stat.textContent=`This epoch: ${metres(mn)} to ${metres(mx)}`;
+  }
+  paintDiff(P.diff.cv,f.diff,L.diff);
+  legendDiff(P.diff,L.diff,full.diff,'Same scale for all epochs.');statDiff(P.diff,f.diff);
+  const p=P.layer,v=f[layer];
+  if(layer in PROC){
+    const own=$('share').value==='own';
+    p.title.textContent=`${PROC[layer]} difference, 2 − 1, this epoch`;
+    paintDiff(p.cv,v,layerLimit());
+    legendDiff(p,layerLimit(),full[own?layer:'shared'],own?`${PROC[layer]} only, same scale for all epochs.`:'Same scale for all processes and epochs.');
+    statDiff(p,v);
+  }else{
+    p.title.textContent=MASKLONG[layer];
+    paintMask(p.cv,v,sb);
+    let n=0;for(const x of v)n+=x;
+    p.legend.innerHTML='<div class="ends" style="margin-top:8px"><span><span class="swatch"></span>Runs differ here</span><span>Grey shading: relief with 2 subdivisions</span></div><div class="ends"><span>From the last subdivision’s solve, before terminal cuts. Final hydrology is excluded.</span></div>';
+    p.stat.textContent=`${whole(n)} of ${whole(v.length)} cells differ (${(100*n/v.length).toFixed(n&&n/v.length<.001?3:1)}%)`;
+    p.btn.hidden=true;
+  }
+  for(const [n] of PANELS)P[n].stage.setAttribute('aria-label',`${P[n].title.textContent}, epoch ${f.epoch}. Arrow keys move the selected cell.`);
+}
+function mark(i,cls){
+  const x=i%D.nx+.5,y=Math.floor(i/D.nx)+.5,g=Math.max(D.nx,D.ny)/45,r=g*2.4;
+  const d=`M${x-r} ${y}H${x-g}M${x+g} ${y}H${x+r}M${x} ${y-r}V${y-g}M${x} ${y+g}V${y+r}M${x-g} ${y-g}h${2*g}v${2*g}h${-2*g}z`;
+  return `<path class="halo" d="${d}"/><path class="cross ${cls}" d="${d}"/>`;
+}
+function drawMarks(){
+  const i=ptr??cell,f=F(),g=mark(cell,'')+(ptr!==null&&ptr!==cell?mark(ptr,'ptr'):'');
+  for(const [n] of PANELS)P[n].svg.innerHTML=g;
+  P.a.out.textContent=metres(f.a[i]);P.b.out.textContent=metres(f.b[i]);P.diff.out.textContent=metres(f.diff[i],1);
+  P.layer.out.textContent=layer in PROC?metres(f[layer][i],1):f[layer][i]?'Differs':'Same';
+  $('where').textContent=`Values above each map: ${ptr===null?'selected cell':'pointer'}, ${place(i)}`;
+}
+
+/* history charts share one x scale (saved epochs, evenly spaced: by year the late ones overlap) */
+const ML=66,MR=10;
+let X=[];
+function plot(w,h,lo,hi,nt,axis,body){
+  const bot=axis?20:5,y=v=>h-bot-(v-lo)/(hi-lo)*(h-bot-7),at=peek??frame;
+  let s=`<svg viewBox="0 0 ${w} ${h}" height="${h}" aria-hidden="true">`;
+  for(const [t,l] of ticks(lo,hi,nt))s+=`<line class="${t===0?'zl':'gl'}" x1="${ML}" x2="${w-MR}" y1="${y(t)}" y2="${y(t)}"/><text x="${ML-7}" y="${y(t)+4}" text-anchor="end">${l}</text>`;
+  s+=`<line class="cur" x1="${X[at]}" x2="${X[at]}" y1="3" y2="${h-bot}"/>`+body(y);
+  if(axis)s+=xLabels(w,h);
+  return s+'</svg>';
+}
+function xLabels(w,h){
+  const n=X.length-1,f=D.frames;
+  return n?`<text x="${X[0]}" y="${h-4}">Epoch ${whole(f[0].epoch)}</text><text x="${X[n]}" y="${h-4}" text-anchor="end">Epoch ${whole(f[n].epoch)}</text>`
+    :`<text x="${X[0]}" y="${h-4}" text-anchor="middle">Epoch ${whole(f[0].epoch)}</text>`;
+}
+const poly=(v,y)=>v.map((q,i)=>`${X[i]},${y(q)}`).join(' ');
+const dots=(v,y,c)=>v.map((q,i)=>`<circle cx="${X[i]}" cy="${y(q)}" r="${i===(peek??frame)?5:3.5}" fill="${c||(q>0?'var(--pos)':q<0?'var(--neg)':'var(--axis)')}" stroke="var(--page)" stroke-width="1.5"/>`).join('');
+function drawHistory(){
+  const w=Math.max(240,$('hist').clientWidth),fs=D.frames,at=peek??frame,n=fs.length-1;
+  X=fs.map((_,i)=>n?ML+8+i/n*(w-ML-MR-16):(ML+w-MR)/2);
+  const get=k=>fs.map(f=>f[k][cell]),a=get('a'),b=get('b'),d=get('diff');
+  const lo=Math.min(...a,...b),hi=Math.max(...a,...b),pad=(hi-lo)*.08||1;
+  const dl=Math.max(...d.map(Math.abs)),procs=Object.keys(PROC).map(k=>[k,get(k)]),pl=Math.max(...procs.flatMap(p=>p[1].map(Math.abs)));
+  const symm=(L,h,nt,axis,body)=>plot(w,h,-(L||1)*1.12,(L||1)*1.12,L?nt:0,axis,body);
+  let s=`<p class="quiet num" style="margin-bottom:8px">Epoch ${whole(fs[at].epoch)}, simulated year ${whole(fs[at].year)}${peek!==null&&peek!==frame?'. Click to go there.':''}</p>
+  <section><div class="head"><h3>Elevation</h3><span class="num"><span class="key one"></span>1: ${metres(a[at])}&ensp;<span class="key two"></span>2: ${metres(b[at])}</span></div>
+  ${plot(w,150,lo-pad,hi+pad,5,true,y=>`<polyline class="ln" stroke="var(--one)" points="${poly(a,y)}"/>${dots(a,y,'var(--one)')}<polyline class="ln" stroke="var(--two)" stroke-dasharray="6 4" points="${poly(b,y)}"/>${dots(b,y,'var(--two)')}`)}</section>
+  <section><div class="head"><h3>Elevation difference, 2 − 1</h3><span class="num">${metres(d[at],1)}</span></div>
+  ${symm(dl,110,5,true,y=>`<polyline class="ln" stroke="var(--ink2)" points="${poly(d,y)}"/>${dots(d,y)}`)}</section>
+  <h3 class="num">Process differences, 2 − 1, one shared scale${pl?`, up to ±${metres(pl)}`:''}</h3>`;
+  procs.forEach(([k,v],i)=>{
+    s+=`<section class="mini"><div class="head"><span>${PROC[k]}</span><span class="num">${metres(v[at],1)}</span></div>
+    ${symm(pl,i===4?74:58,2,i===4,y=>v.map((q,j)=>q?`<line x1="${X[j]}" x2="${X[j]}" y1="${y(0)}" y2="${y(q)}" stroke="${q>0?'var(--pos)':'var(--neg)'}" stroke-width="3"/>`:'').join('')+dots(v,y))}</section>`;
+  });
+  s+=`<section style="margin-top:14px"><div class="head"><h3>Classification</h3><span class="quiet"><span class="swatch"></span>runs differ</span></div>
+  <svg viewBox="0 0 ${w} 86" height="86" aria-hidden="true"><line class="cur" x1="${X[at]}" x2="${X[at]}" y1="0" y2="66"/>`;
+  Object.keys(MASK).forEach((k,r)=>{
+    const y=11+r*22;
+    s+=`<text x="${ML-7}" y="${y+4}" text-anchor="end">${MASK[k]}</text>`+get(k).map((q,i)=>`<rect x="${X[i]-5}" y="${y-5}" width="10" height="10" rx="2" fill="${q?'var(--mask)':'var(--page)'}" stroke="${q?'var(--mask)':'var(--axis)'}"/>`).join('');
+  });
+  $('hist').innerHTML=s+xLabels(w,86)+'</svg></section>';
+}
+function drawTable(){
+  const cols=[...REAL.slice(0,2),'diff',...Object.keys(PROC)];
+  $('table').innerHTML=`<thead><tr>${['Epoch','Simulated year','1 subdivision, m','2 subdivisions, m','2 − 1, m',...Object.values(PROC).map(t=>t+' 2 − 1, m'),...Object.values(MASK)].map(t=>`<th scope="col">${t}</th>`).join('')}</tr></thead><tbody>`
+    +D.frames.map((f,i)=>`<tr${i===frame?' aria-current="true"':''}><th scope="row">${whole(f.epoch)}</th><td>${whole(f.year)}</td>${cols.map((k,j)=>`<td>${fmt(f[k][cell],j>1)}</td>`).join('')}${Object.keys(MASK).map(k=>`<td>${f[k][cell]?'Differs':'Same'}</td>`).join('')}</tr>`).join('')+'</tbody>';
+}
+function drawTime(){
+  const f=F();
+  $('now').textContent=`Epoch ${whole(f.epoch)}`;
+  $('nowyear').textContent=`Simulated year ${whole(f.year)}\nRMS difference ${metres(f.rms)}`;
+  $('slide').value=frame;
+  $('slide').setAttribute('aria-valuetext',`Epoch ${f.epoch}, year ${f.year}, RMS elevation difference ${metres(f.rms)}`);
+  [...$('cols').children].forEach((b,i)=>b.setAttribute('aria-current',i===frame));
+}
+function setFrame(i){frame=i;drawTime();drawMaps();drawMarks();drawHistory();drawTable()}
+function select(i){
+  cell=i;$('col').value=i%D.nx;$('row').value=Math.floor(i/D.nx);$('idx').textContent=`Array index ${i}`;
+  drawMarks();drawHistory();drawTable();
+}
+function stop(){clearInterval(timer);timer=0;$('play').textContent='Play'}
+
+/* ---- loading ---- */
+function say(t,bad){const s=$('status');s.hidden=!t;s.textContent=t;s.classList.toggle('bad',!!bad)}
+async function load(file){
+  stop();$('open').disabled=$('again').disabled=true;say(`Reading ${file.name}…`);
+  await new Promise(r=>setTimeout(r,30));  // let the message paint before the blocking parse
+  try{
+    let raw;
+    try{raw=JSON.parse(await file.text())}catch(e){throw new Error(`Not readable as JSON (${e.message}).`)}
+    const d=parseData(raw),s=scalesOf(d);
+    raw=null;D=d;S=s;ptr=peek=null;show(file.name);say('');
+  }catch(e){
+    say(`${file.name} was not loaded. ${e.message}${D?' The previous dataset is still shown.':''}`,true);
+  }finally{$('open').disabled=$('again').disabled=false}
+}
+function show(name){
+  const {nx,ny,frames:f}=D,n=f.length,top=Math.max(...f.map(q=>q.rms));
+  $('empty').hidden=true;$('app').hidden=$('again').hidden=false;
+  $('meta').textContent=`${name}: seed ${typeof D.seed==='object'?JSON.stringify(D.seed):D.seed??'not given'}, ${nx} × ${ny} cells, dx ${whole(D.dx)} m, ${n} epoch${n>1?'s':''}`;
+  for(const [k] of PANELS){P[k].stage.style.aspectRatio=`${nx}/${ny}`;P[k].svg.setAttribute('viewBox',`0 0 ${nx} ${ny}`)}
+  $('col').max=nx-1;$('row').max=ny-1;
+  $('slide').max=n-1;$('slide').disabled=$('play').disabled=n<2;
+  $('slide').style.cssText=`width:calc(${100-100/n}% + 16px);margin:0 calc(${50/n}% - 8px)`;
+  $('cols').innerHTML=f.map(q=>`<button type="button" tabindex="-1" title="Epoch ${whole(q.epoch)}, year ${whole(q.year)}: RMS elevation difference ${metres(q.rms)}"><i style="--h:${top?Math.max(q.rms?2:0,100*q.rms/top):0}%"></i><span>${whole(q.epoch)}</span><span>${shortYear(q.year)}</span></button>`).join('');
+  frame=n-1;cell=extreme(f[frame].diff);  // open where the runs end up furthest apart
+  setFrame(frame);select(cell);
+}
+
+/* ---- events ---- */
+$('open').onclick=$('again').onclick=()=>$('file').click();
+$('file').onchange=e=>{const f=e.target.files[0];if(f)load(f).then(()=>{e.target.value=''})};
+$('slide').oninput=e=>{stop();setFrame(+e.target.value)};
+$('cols').onclick=e=>{const b=e.target.closest('button');if(b){stop();setFrame([...$('cols').children].indexOf(b))}};
+$('play').onclick=()=>{
+  if(timer)return stop();
+  if(frame===D.frames.length-1)setFrame(0);
+  $('play').textContent='Pause';
+  timer=setInterval(()=>{setFrame(frame+1);if(frame===D.frames.length-1)stop()},900);
+};
+for(const id of ['procs','masks'])$(id).onchange=e=>{layer=e.target.value;drawMaps();drawMarks()};
+for(const id of ['range','share'])$(id).onchange=drawMaps;
+$('shade').oninput=drawMaps;
+for(const [k] of PANELS){
+  const st=P[k].stage;
+  const at=e=>{
+    const r=st.getBoundingClientRect(),lim=(v,n)=>Math.min(n-1,Math.max(0,Math.floor(v*n)));
+    return lim((e.clientY-r.top)/r.height,D.ny)*D.nx+lim((e.clientX-r.left)/r.width,D.nx);
+  };
+  st.onpointermove=e=>{if(e.pointerType==='touch')return;const i=at(e);if(i!==ptr){ptr=i;drawMarks()}};
+  st.onpointerleave=()=>{ptr=null;drawMarks()};
+  st.onclick=e=>select(at(e));
+  st.onkeydown=e=>{
+    const m={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+    if(!m||e.altKey||e.ctrlKey||e.metaKey)return;
+    e.preventDefault();ptr=null;
+    const n=e.shiftKey?10:1,x=Math.min(D.nx-1,Math.max(0,cell%D.nx+m[0]*n)),y=Math.min(D.ny-1,Math.max(0,Math.floor(cell/D.nx)+m[1]*n));
+    select(y*D.nx+x);
+  };
+}
+$('col').onchange=$('row').onchange=()=>{
+  const v=(id,n)=>Math.min(n-1,Math.max(0,Math.round($(id).valueAsNumber||0)));
+  select(v('row',D.ny)*D.nx+v('col',D.nx));
+};
+const nearest=e=>{const x=e.clientX-$('hist').getBoundingClientRect().left;let b=0;X.forEach((v,i)=>{if(Math.abs(v-x)<Math.abs(X[b]-x))b=i});return b};
+$('hist').onpointermove=e=>{if(e.pointerType==='touch')return;const i=nearest(e);if(i!==peek){peek=i;drawHistory()}};
+$('hist').onpointerleave=()=>{peek=null;drawHistory()};
+$('hist').onclick=e=>{stop();setFrame(nearest(e))};
+dark.addEventListener('change',()=>{if(D){drawMaps();drawMarks()}});
+let lastW=0;
+new ResizeObserver(([r])=>{if(D&&r.contentRect.width!==lastW){lastW=r.contentRect.width;drawHistory()}}).observe($('hist'));
+</script>
+</body>
+</html>

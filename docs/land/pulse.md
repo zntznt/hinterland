@@ -148,3 +148,5 @@ trace and reviewed desktop and phone screenshots. Chrome checks
 covered 1440, 1100 and 390 px widths, the cell selector, storage
 ranking, timeline and table. At phone width keyboard focus reaches
 the profile slider before the visually preceding storage ranking.
+
+The [divergence and boundary study](divergence.md) locates the first differences and tests the marine cover rules.

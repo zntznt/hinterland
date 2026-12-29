@@ -1,0 +1,12 @@
+{"seed":311,"dx":604,"extension":0,"stage":"initial","cells":399999,"wet":null,"volume":null,"comparison":null}
+{"seed":311,"dx":604,"extension":0,"stage":"first","cells":399999,"wet":40195,"volume":null,"comparison":null}
+{"seed":311,"dx":604,"extension":15100,"stage":"initial","cells":399999,"wet":null,"volume":null,"comparison":{"links":0,"shore":0,"max":0,"mean":0,"over":0,"runDiff":0,"overlap":null}}
+{"seed":311,"dx":604,"extension":15100,"stage":"first","cells":399999,"wet":40195,"volume":null,"comparison":{"links":0,"shore":0,"max":136.4207963801419,"mean":0.17070930619122454,"over":12435,"runDiff":0,"overlap":null}}
+{"seed":311,"dx":604,"extension":30200,"stage":"initial","cells":399999,"wet":null,"volume":null,"comparison":{"links":0,"shore":0,"max":0,"mean":0,"over":0,"runDiff":0,"overlap":null}}
+{"seed":311,"dx":604,"extension":30200,"stage":"first","cells":399999,"wet":40195,"volume":null,"comparison":{"links":10508,"shore":0,"max":316.06722727495287,"mean":0.2341962139220216,"over":14093,"runDiff":0,"overlap":null}}
+{"seed":548,"dx":604,"extension":0,"stage":"initial","cells":399999,"wet":null,"volume":null,"comparison":null}
+{"seed":548,"dx":604,"extension":0,"stage":"first","cells":399999,"wet":42507,"volume":null,"comparison":null}
+{"seed":548,"dx":604,"extension":15100,"stage":"initial","cells":399999,"wet":null,"volume":null,"comparison":{"links":0,"shore":0,"max":0,"mean":0,"over":0,"runDiff":0,"overlap":null}}
+{"seed":548,"dx":604,"extension":15100,"stage":"first","cells":399999,"wet":42507,"volume":null,"comparison":{"links":0,"shore":0,"max":125.4070933578005,"mean":0.014034262732538433,"over":107,"runDiff":0,"overlap":null}}
+{"seed":548,"dx":604,"extension":30200,"stage":"initial","cells":399999,"wet":null,"volume":null,"comparison":{"links":0,"shore":0,"max":0,"mean":0,"over":0,"runDiff":0,"overlap":null}}
+{"seed":548,"dx":604,"extension":30200,"stage":"first","cells":399999,"wet":42507,"volume":null,"comparison":{"links":0,"shore":0,"max":124.85906930619149,"mean":0.022943556417228755,"over":199,"runDiff":0,"overlap":null}}

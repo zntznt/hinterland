@@ -5,7 +5,7 @@
 
 ## Decision on the lake change
 
-**Keep the five accepted fixes. Hold the lake change for review.** The two original patches are clear at 604 m. Away from them real closed depressions still trigger the screen, and 548 has more nearly level ground. The strict whole-map condition is unmet. The changes also redraw prominent parts of both coasts.
+**Shelved by owner decision on 29 December 2026.** The lake experiment stops at e122883. Only the five previously accepted corrections remain on fix/geology-accounting. The two original patches are clear at 604 m. Away from them real closed depressions still trigger the screen, and 548 has more nearly level ground. The strict whole-map condition is unmet. The changes also redraw prominent parts of both coasts.
 
 [Finished maps, trial and South Island](arms-final-lakes.png) · [Final floor measurements](arms-closed.csv) · [Parent controls](arms-lakes.csv) · [Locations](arms-residual.csv) · [Matched samples](arms-validation.csv) · [Replay](REPLAY.md)
 

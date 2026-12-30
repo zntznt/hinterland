@@ -133,7 +133,7 @@ function belt(r, n, angle, off) {
   return (x, y) => { const a = (x - x0) * c + (y - y0) * s, v = -(x - x0) * s + (y - y0) * c; return [a + k * v * v + 34e3 * n(v + o, o, 1.7e5) + rough(n, v + o, a + o, 9e3, 5e4), v]; };
 }
 export function past(r, n, place, plan) {
-  const turn = () => r.between(0, Math.PI), oldA = turn(), wide = SHEET.w, eps = [], years = Math.min(140e6, M.edgeAge(r)), names = [];
+  const turn = () => r.between(0, Math.PI), oldA = turn(), wide = SHEET.w, eps = [], years = Math.max(plan?.minimumYears ?? 0, Math.min(140e6, M.edgeAge(r))), names = [], widths = [];
   // 1. the old belt, its folds and granites
   const OB = belt(r, n, oldA, r.between(-.45, .45) * wide), oldW = H.oldWide(r), fL = 14.5e3 * r.between(.76, 1.24);
   const inOld = (x, y) => { const [a] = OB(x, y); return Math.abs(a) < oldW / 2 ? Math.min(1, (oldW / 2 - Math.abs(a)) / 15e3) : 0; };
@@ -193,7 +193,8 @@ export function past(r, n, place, plan) {
     let vents = null, tag;
     if (act < .4) { tag = 'quiet shore'; if (r.u() < .6) rift(turn(), r.between(-.1, .5) * wide, years - Math.min(last, 12e6), years, 'young faulted hills'); }
     else if (act < .7) { // crusts colliding, inland of the shore, following the old grain where it can
-      tag = 'collision'; const B = axis ?? belt(r, n, r.u() < .5 ? oldA + .3 * r.normal() : turn(), r.between(.05, .5) * wide), W = r.between(65e3, 200e3), U = M.lift(r), most = 1e3 * H.pushMeet(own), end = r.between(-2e5, 1.5e5), dir = r.u() < .5 ? 1 : -1;
+      tag = 'collision'; const B = axis ?? belt(r, n, r.u() < .5 ? oldA + .3 * r.normal() : turn(), r.between(.05, .5) * wide), W = plan && !plan.legacyWidth ? M.belt(r) : r.between(65e3, 200e3), U = M.lift(r), most = 1e3 * H.pushMeet(own), end = r.between(-2e5, 1.5e5), dir = r.u() < .5 ? 1 : -1;
+      widths.push(W);
       for (let a = -W / 2; a < W / 2; a += Math.max(5e3, M.gap(r))) for (let v = -5e5; v < 5e5;) { const L = M.thrust(r); r.logn(1, M.liftWithin); v += L * .95; } // ponytail: the old draws are still made, so the rest of the land stays the same
       const share = v => smooth(-6e4, 9e4, (v - end) * dir); // a belt ends somewhere
       // Thrusts take turns. Each slips as far as its length allows, then it is spent and the push moves to new ones. How long a turn
@@ -261,6 +262,7 @@ export function past(r, n, place, plan) {
       const book = () => ({ cover: cover.list, fold: foldBeds.list, lid: lidT, fo, old, top, base, firm: Float32Array.from({ length: N }, (_, i) => firm(g.X[i], g.Y[i])), volcanic: Uint8Array.from({ length: N }, (_, i) => volcanic(g.X[i], g.Y[i])) }); // what lies where, for the search for ores
       return { rises: rises.filter(e => e.U), inland: inl, book, rock: (i, d) => d < lidT[i] ? cover(d) || ROCK.shale : d > top[i] ? ROCK.granite : old[i] > .1 && fo[i] + d < 8800 ? foldBeds(Math.max(0, fo[i] + d)) || base[i] : base[i] };
     } };
+  if (plan) S.widths = widths;
   if (bursts.length) S.burst = (...args) => { for (const burst of bursts) burst(...args); };
   return S;
 }

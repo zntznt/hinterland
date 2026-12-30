@@ -49,11 +49,16 @@ def routes(h,dry,sea,flow,filled,down,origin,weight):
     i,j,c=[np.concatenate([e[v] for e in edges]) for v in [0,1,k]]
     g=csr_matrix((c,(i,j)),shape=(n,n))
     assert g.nnz==len(c) and np.isfinite(c).all() and min(c)>=0
-    trip=dijkstra(g,indices=origin)[:N]+dijkstra(g.T.tocsr(),indices=origin)[:N]
+    outward=dijkstra(g,indices=origin)[:N]
+    inward=dijkstra(g.T.tocsr(),indices=origin)[:N]
+    trip=outward+inward
     assert trip[origin]==0 and (prev is None or (trip<=prev+1e-8).all())
     prev=trip
    ok=np.isfinite(prev)&(weight>0)
    out[who+'_'+mode]=np.average(prev[ok],weights=weight[ok])
+   if mode=='all':
+    out[who+'_out']=np.average(outward[ok],weights=weight[ok])
+    out[who+'_back']=np.average(inward[ok],weights=weight[ok])
    if k==2:out['missing_'+mode]=100*weight[~ok].sum()/weight.sum()
  return out
 
@@ -64,6 +69,9 @@ def measure(name):
  for ext,v in [('data',np.c_[d['tmp'],d['dtr'],d['pre'],d['elv']]),('index',d['i'].astype('i')),('irr',d['ir'])]:
   np.ascontiguousarray(v).tofile(path+ext)
  subprocess.run(['node','travel/farm.mjs',name,str(W[name][0])],check=True)
+ return score(name,path)
+
+def score(name,path):
  def get(k,t='d'):return np.fromfile(path+k,t)
  h=get('h','f').astype(float);filled=get('filled');p=get('p')
  dry=(h>0)&(filled-h<=.001)
@@ -77,6 +85,7 @@ def measure(name):
           irrigation_gain_km2=(weight-get('rainfed')*dry).sum()*km**2,
           p10=np.percentile(p[dry],10),p90=np.percentile(p[dry],90),
           core_pct=100*mass[origin]/weight.sum(),peak=h.max())
+ out['equal_cores']=int(((np.abs(mass-mass[origin])<1e-8)&(weight>0)).sum())
  out.update(routes(h,dry,get('wet','?'),get('flow','f'),filled,get('down','i'),origin,weight))
  return out
 if __name__=='__main__':

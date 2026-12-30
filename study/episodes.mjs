@@ -10,6 +10,6 @@ export function design(seed,seq) {
   {id:'opening',type:'rift',start:18,end:14,strike:22.5,trace:'fossa'},
   {id:'inversion',type:'collision',start:15,end:0,strike:22.5,trace:'fossa',main:true}
  ]];
- const plan={seed,events:events.filter(e=>seq||e.main)};
+ const plan={seed,legacyWidth:true,events:events.filter(e=>seq||e.main)};
  return {place,plan,setting:(r,n,p)=>past(r,n,p,plan)};
 }

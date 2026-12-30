@@ -1,0 +1,1 @@
+Test whether mountainous productive centres remain hard to reach with ships and couriers. Reuse 18-access DEM and river routing, SciPy shortest paths, Fernández-Villaverde et al. walking radius, ORBIS movement, Tobler slope, spatial CRU CL 2.0 rainfall, FAO EcoCrop and GMIA irrigation. An offline diagnostic only.

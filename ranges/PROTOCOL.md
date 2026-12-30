@@ -1,0 +1,3 @@
+# 28 experiment
+
+2104 chosen in advance for the new Kendeng inversion, 2113 for the dated Andes phases, 2118 for the unchanged Aleutian control. First use 27 collision history with depth matching and bounded cones. Then change only the recent backarc history. Preserve the same 604 m grids and all scoring from 27. Retain the shared-pool treatment. A trace of 27 attributes both large smooth strips to stored lake sediment. The closed landward boundary is a modelling assumption, with no demonstrated code failure accounting for the strips. Do not change those shapes. The paired 2118 must be identical across the two stages. Keep all eighteen regardless of effects.

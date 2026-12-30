@@ -46,7 +46,10 @@ function missing(span,windows){
  if(span>t)gaps.push([span,t]);
  return gaps;
 }
-export function history(seed){
+// Restoration rates over dated intervals at 21°S. Leave 6–5 Ma unassigned.
+// Reuse a single shortening axis, without importing the regional geography.
+const bolivia=[[25,17,8.4],[17,11,7],[11,6,15.4],[5,1.5,6],[1.5,0,12.4]];
+export function history(seed,recent=true){
  const [older,pulses]=stream(seed,'inland shortening').pick(interior);
  const [younger,arcs,rifts,inversion,hiatus]=stream(seed,'active coast').pick(margins);
  const cap=budget(stream(seed,'belt budget')),angles=directions(seed);
@@ -61,7 +64,15 @@ export function history(seed){
  add('collision','interior',pulses,angles.interior);
  add('arc','coast',arcs,angles.arc);
  add('rift','backarc',rifts,angles.backarc);
- add('collision','backarc',inversion,angles.backarc);
+ if(!recent)add('collision','backarc',inversion,angles.backarc);
+ else if(younger==='Honshu')add('collision','backarc',[[3.5,0]],angles.backarc);
+ else if(younger==='East Java')add('collision','backarc',[[5.333,2.58]],angles.arc);
+ else if(younger==='Central Andes'){
+   for(const [start,end,rate] of bolivia){
+     add('collision','backarc',[[start,end]],angles.arc);
+     events.at(-1).km=(start-end)*rate;
+   }
+ }
  const unknown=missing(span,[...arcs,...rifts,...inversion,...hiatus]);
  events.sort((a,b)=>b.start-a.start);
  return attach({seed,older,younger,events,angles,unknown,hiatus,margin:true,shortening:cap.rate,source:cap.source,minimumYears:span*1e6});

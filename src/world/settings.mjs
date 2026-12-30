@@ -1,3 +1,5 @@
+import {matchMarker} from './marker.mjs';
+import {buildCone} from './edifice.mjs';
 import {totals} from './records.mjs';
 import {reservoir} from './supply.mjs';
 import {section,budget} from './shortening.mjs';
@@ -254,9 +256,9 @@ export function past(r, n, place, plan) {
     names.unshift(tag);
     if (vents) {
       let next = begin;
-      bursts.push((t, span, h, lava, g, sparse) => {
+      bursts.push((t, span, h, lava, g, sparse, exposed) => {
         for (; next < t + span && (!plan || next < until); next += -Math.log(1 - r.u()) * vents.rate) {
-          const p = vents.place(); if (p) cone(r, p, h, lava, g, sparse);
+          const p = vents.place(); if (p) cone(r, p, h, lava, g, sparse, exposed);
         }
       });
       sources.push({...vents,emit:bursts.at(-1)});
@@ -286,6 +288,7 @@ export function past(r, n, place, plan) {
       else episode(random, stream(plan.seed, 'slip ' + id), type === 'collision' ? .5 : .9, begin, until, angle, axis?.line, undefined, km);
     }
   }
+  let locate;
   if(plan?.coastal){
     const q=plan.coastal;
     // Centre on the segment of the inherited margin crossing the sheet.
@@ -302,9 +305,22 @@ export function past(r, n, place, plan) {
     }
     if(!candidates.length)throw Error('No inherited shore');
     const centre=candidates[Math.floor(q.fraction*candidates.length)];
-    const field=(x,y)=>q.metres/(q.active*1e6)*
-      (1-smooth(0,500*q.width,Math.abs(inland(x,y))))*
-      (1-smooth(0,500*q.length,Math.abs(along(x,y)-centre)));
+    let anchor;
+    const onset=years-q.windows[0][0]*1e6;
+    const field=(x,y)=>!anchor?0:(q.end-anchor.start)/(q.active*1e6)*
+      (1-smooth(0,500*q.width,Math.abs(inland(x,y)-anchor.u)))*
+      (1-smooth(0,500*q.length,Math.abs(along(x,y)-anchor.v)));
+    locate=(ground,g,h,t,dt)=>{
+      if(S.datum||t+dt<=onset||t>onset+1e-4)return false;
+      anchor=matchMarker(g,h,SHEET.w,SHEET.h,q.range,q.start,
+        (x,y)=>Math.hypot(inland(x,y)/q.width,(along(x,y)-centre)/q.length));
+      if(!anchor){S.datum={omitted:true};return false;}
+      anchor.u=inland(anchor.x,anchor.y);anchor.v=along(anchor.x,anchor.y);
+      for(const e of ground.rises)if(e.marker)
+        for(let i=0;i<g.N;i++)e.U[i]=field(g.X[i],g.Y[i]);
+      S.datum={...anchor,dx:g.dx,earlyYears:onset-t,forcing:field(anchor.x,anchor.y)*q.active*1e6};
+      return false; // neither terrain nor routing changed at placement
+    };
     for(const [old,young] of q.windows)
       eps.push({marker:true,from:years-old*1e6,to:years-young*1e6,U:field});
   }
@@ -324,32 +340,16 @@ export function past(r, n, place, plan) {
   S.widths = widths;
   S.cap = {rate:shortening,source:plan?.shortening ? plan.source??'specified' : shortening?cap.source:'control'};
   if(plan?.production && sources.length){
-    if(plan.coastal){
-      const q=plan.coastal,onset=years-q.windows[0][0]*1e6;
-      S.locate=(ground,g,h,t,dt)=>{
-        if(S.datum||t+dt<=onset||t>onset+1e-4)return false;
-        const u=ground.rises.find(e=>e.marker).U;
-        let k=-1,best=0;
-        for(let i=0;i<g.N;i++)if(Math.abs(u[i])>best){
-          best=Math.abs(u[i]);k=i;
-        }
-        if(k<0)throw Error('No marker footprint');
-        // Translate the block once without stripping the column. Keep local
-        // relief, and let ordinary load response and erosion resume.
-        const prior=h[k],shift=q.start-prior;
-        for(let i=0;i<g.N;i++)h[i]+=shift*(u[i]/u[k]);
-        S.datum={x:g.X[k],y:g.Y[k],prior,shift,start:h[k],dx:g.dx,
-          earlyYears:onset-t,forcing:u[k]*q.active*1e6};
-        return true;
-      };
-    }
+    S.locate=locate;
     const res=reservoir(sources,plan.production);
     S.burst=res.burst;S.magma=res.ledger;S.reach=sources.at(-1).line;
   } else if (bursts.length) S.burst = (...args) => { for (const burst of bursts) burst(...args); };
   return S;
 }
-function cone(r, [x0, y0], h, lava, g, sparse) {
+function cone(r, [x0, y0], h, lava, g, sparse, exposed) {
   const z1 = r.normal(), z2 = .69 * z1 + Math.sqrt(1 - .69 ** 2) * r.normal(), top = 1160 * Math.exp(.45 * z1), R = 9100 / 2 * Math.exp(.54 * z2);
-  for (let i = 0; i < g.N; i++) { const d = Math.hypot(g.X[i] - x0, g.Y[i] - y0) / R; if (d < 1) { const z = top * (1 - d) ** 1.5; if(sparse)sparse.set(i,(sparse.get(i)||0)+z);else {h[i] += z; lava[i] += z;} } }
+  const placed=sparse??new Map();
+  buildCone(g,x0,y0,top,R,exposed,placed);
+  if(!sparse)for(const [i,v] of placed){h[i]+=v;lava[i]+=v;}
 }
 num('shapes of the rising ground, bend stiffness, coast wiggle, widths of old rock bands, depth of granite tops', 0, '', 'gap', 'chosen by eye in settings.mjs until sourced');

@@ -5,7 +5,7 @@ export const totals={
  'Brooks':[500,600], 'Sevier':[100,200], 'Laramide':[40,50],
  'Mexican fold belt':[120*.55/.45,120*.65/.35],
  'Tell–Rif':[25,26], 'Southern Tibet':[46-9+12,46+9+12],
- 'New Caledonia':[40,40], 'Patagonia':[32,40], 'Honshu':[4,15]
+ 'New Caledonia':[40,40], 'Patagonia':[32,40], 'Honshu':[4,15], 'East Java':[10,30]
 };
 // Finite marker packages eligible across all six margin clocks. Null means no
 // measured cross-shore displacement geometry. Never splice fields from donors.
@@ -24,7 +24,7 @@ export function attach(plan) {
  for(let i=deck.length-1;i;i--){const j=Math.floor(r.u()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]];}
  const original=deck[slot], geo=stream(seed,'finite forearc footprint');
  const selected=coasts.find(c=>c.name===original)??stream(seed,'replacement marker').pick(coasts);
- const record={...selected,original,width:geo.between(25,75),length:geo.between(100,500),fraction:geo.u()};
+ const record={...selected,original,range:({Viqueque:[-2000,-1000],Crete:[-1000,-800]})[selected.name]??[0,0],width:geo.between(25,75),length:geo.between(100,500),fraction:geo.u()};
  const active=record.windows.reduce((s,[a,b])=>s+a-b,0);
  for(const [a,b] of record.windows) {
   let last=b;
@@ -43,9 +43,11 @@ export function attach(plan) {
  for(const [trace,name] of [['interior',older],['backarc',younger]]){
   const group=events.filter(e=>e.type==='collision'&&e.trace===trace);
   if(!group.length)continue;
-  const range=totals[name],km=stream(seed,'restoration '+name).between(...range);
+  const dated=group.every(e=>Number.isFinite(e.km));
+  const fixed=group.reduce((s,e)=>s+(e.km??0),0);
+  const range=dated?[fixed,fixed]:totals[name],km=dated?fixed:stream(seed,'restoration '+name).between(...range);
   const duration=group.reduce((v,e)=>v+e.start-e.end,0);
-  for(const e of group)e.km=km*(e.start-e.end)/duration;
+  if(!dated)for(const e of group)e.km=km*(e.start-e.end)/duration;
   plan.belts.push({name,trace,range,km,duration});
  }
  // Long-term island arc growth brackets. Do not treat a flare-up as background.

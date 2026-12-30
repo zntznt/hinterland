@@ -205,7 +205,10 @@ export function layers(g, S, still, since, trace) {
     },
     burst(t, dt, h) {
       erupted.fill(0);
-      S.burst(t, dt, h, erupted, g);
+      S.burst(t, dt, h, erupted, g, i=>{
+        const a=columns[i];
+        return a?.at(-2)==='lava'?a.at(-1):0;
+      });
       for (let i = 0; i < N; i++) if (erupted[i]) add(i, t + dt, 'lava', erupted[i]);
     },
     kind: i => cap[i] > 1 ? ROCK.loose : lava[i] > 0 ? at(i, 1) : ground.rock(i, gone[i]),

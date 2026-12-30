@@ -20,7 +20,7 @@ export function reservoir(events,production){
   }
   return bands.get(e);
  }
- function burst(t,span,h,lava,g){
+ function burst(t,span,h,lava,g,exposed){
   const stop=t+span;
   const active=events.filter(e=>overlap(t,stop,e.from,e.to)>0);
   if(!active.length)return;
@@ -34,7 +34,7 @@ export function reservoir(events,production){
     const m=mask(e,g);
     const supply=production*m.length*(hi-lo)/on.length; // 1 km³/km/Myr = 1 m²/yr
     const cones=new Map();
-    e.emit(lo,hi-lo,null,null,g,cones);
+    e.emit(lo,hi-lo,null,null,g,cones,i=>(exposed?.(i)??0)+lava[i]);
     if(!m.area)continue;
     let requested=0;
     for(const v of cones.values())requested+=v*cell;

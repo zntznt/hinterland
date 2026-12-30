@@ -1,0 +1,91 @@
+group,name,n,p16,median,p84,eligible,field
+22,2101,500,79.286,393.723,815.143,500,relief_m
+22,2101,500,2.151,8.054,22.129,500,width_km
+22,2101,500,2.114,30.502,73.386,500,offset_km
+22,2102,479,86.756,545.753,873.076,479,relief_m
+22,2102,479,2.588,5.882,15.88,479,width_km
+22,2102,479,6.946,49.226,75.222,479,offset_km
+22,2103,47,11.466,256.148,390.273,47,relief_m
+22,2103,47,3.064,5.203,15.247,47,width_km
+22,2103,47,5.496,78.822,87.665,47,offset_km
+22,2104,0,,,,0,relief_m
+22,2104,0,,,,0,width_km
+22,2104,0,,,,0,offset_km
+22,2105,0,,,,0,relief_m
+22,2105,0,,,,0,width_km
+22,2105,0,,,,0,offset_km
+22,2106,500,18.204,330.135,1014.396,500,relief_m
+22,2106,500,1.404,6.05,16.502,500,width_km
+22,2106,500,1.51,56.776,87.278,500,offset_km
+26,2101,500,288.819,474.98,867.861,500,relief_m
+26,2101,500,4.307,12.921,40.131,500,width_km
+26,2101,500,17.721,40.77,72.879,500,offset_km
+26,2102,281,25.554,206.709,310.444,281,relief_m
+26,2102,281,1.179,19.115,33.557,281,width_km
+26,2102,281,0.906,35.938,44.998,281,offset_km
+26,2103,500,333.732,1211.728,1912.196,500,relief_m
+26,2103,500,3.428,18.824,43.928,500,width_km
+26,2103,500,6.342,46.206,64.326,500,offset_km
+26,2104,500,61.996,468.401,941.372,500,relief_m
+26,2104,500,1.731,8.065,16.83,500,width_km
+26,2104,500,1.51,25.066,52.85,500,offset_km
+26,2105,500,291.854,529.674,898.581,500,relief_m
+26,2105,500,3.555,9.696,19.673,500,width_km
+26,2105,500,3.926,41.072,66.742,500,offset_km
+26,2106,500,59.162,255.642,368.795,500,relief_m
+26,2106,500,2.004,9.457,46.912,500,width_km
+26,2106,500,2.114,45.602,60.195,500,offset_km
+real,Oregon,500,89.2,494.0,781.08,500,relief_m
+real,Oregon,500,1.884,6.326,14.128,500,width_km
+real,Oregon,500,3.322,36.542,57.779,500,offset_km
+real,Washington,497,14.0,383.5,1276.94,497,relief_m
+real,Washington,497,1.481,4.321,9.616,497,width_km
+real,Washington,497,1.51,48.622,75.802,497,offset_km
+real,northern California,498,628.02,944.25,1273.24,498,relief_m
+real,northern California,498,3.799,6.547,10.608,498,width_km
+real,northern California,498,20.838,68.856,83.654,498,offset_km
+real,Guatemala,500,431.82,809.0,1265.58,500,relief_m
+real,Guatemala,500,2.98,6.09,10.434,500,width_km
+real,Guatemala,500,34.633,76.406,85.466,500,offset_km
+real,Nicoya,500,145.3,504.5,1140.12,500,relief_m
+real,Nicoya,500,2.244,5.633,11.796,500,width_km
+real,Nicoya,500,5.037,27.482,75.899,500,offset_km
+real,Ecuador,500,257.2,397.0,616.16,500,relief_m
+real,Ecuador,500,2.435,7.089,17.847,500,width_km
+real,Ecuador,500,9.869,26.878,59.494,500,offset_km
+real,southern Peru,308,269.32,608.25,982.15,308,relief_m
+real,southern Peru,308,2.57,9.813,18.502,308,width_km
+real,southern Peru,308,9.966,31.71,84.862,308,offset_km
+real,central Chile,500,471.84,813.0,1366.5,500,relief_m
+real,central Chile,500,2.707,4.593,8.091,500,width_km
+real,central Chile,500,37.146,62.212,83.05,500,offset_km
+real,south Chile,500,163.02,457.625,813.4,500,relief_m
+real,south Chile,500,2.536,6.331,21.588,500,width_km
+real,south Chile,500,6.342,26.878,49.226,500,offset_km
+real,Makran,500,71.36,364.5,607.5,500,relief_m
+real,Makran,500,1.413,2.699,5.992,500,width_km
+real,Makran,500,2.114,34.73,75.802,500,offset_km
+real,Crete,415,587.3,922.75,1682.52,415,relief_m
+real,Crete,415,4.18,9.504,15.146,415,width_km
+real,Crete,415,4.53,10.57,18.422,415,offset_km
+real,Calabria,215,426.62,697.5,1310.21,215,relief_m
+real,Calabria,215,4.74,12.742,27.089,215,width_km
+real,Calabria,215,6.342,22.046,64.93,215,offset_km
+real,Java,500,368.02,873.5,1827.88,500,relief_m
+real,Java,500,3.231,13.926,20.922,500,width_km
+real,Java,500,19.026,58.286,72.782,500,offset_km
+real,Sumba,350,184.68,601.625,820.11,350,relief_m
+real,Sumba,350,13.901,22.044,31.045,350,width_km
+real,Sumba,350,12.986,29.898,48.018,350,offset_km
+real,Timor,432,534.38,1034.75,1610.92,432,relief_m
+real,Timor,432,6.629,14.186,22.196,432,width_km
+real,Timor,432,19.026,29.294,39.562,432,offset_km
+real,Taiwan,500,1443.52,2688.5,3121.16,500,relief_m
+real,Taiwan,500,8.156,18.446,27.204,500,width_km
+real,Taiwan,500,20.137,37.146,52.246,500,offset_km
+real,Honshu,500,57.84,665.125,995.87,500,relief_m
+real,Honshu,500,1.316,7.397,17.0,500,width_km
+real,Honshu,500,0.906,39.26,75.295,500,offset_km
+real,Hikurangi,497,128.719,638.0,1061.28,497,relief_m
+real,Hikurangi,497,2.156,6.265,11.803,497,width_km
+real,Hikurangi,497,2.114,46.206,79.426,497,offset_km

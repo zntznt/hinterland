@@ -1,0 +1,31 @@
+group,name,n,p16,median,p84,eligible,field
+22,2101,500,79.286,393.723,815.143,500,relief_m
+22,2102,479,86.756,545.753,873.076,479,relief_m
+22,2103,47,11.466,256.148,390.273,47,relief_m
+22,2104,0,,,,0,relief_m
+22,2105,0,,,,0,relief_m
+22,2106,500,18.204,330.135,1014.396,500,relief_m
+26,2101,500,288.819,474.98,867.861,500,relief_m
+26,2102,281,25.554,206.709,310.444,281,relief_m
+26,2103,500,333.732,1211.728,1912.196,500,relief_m
+26,2104,500,61.996,468.401,941.372,500,relief_m
+26,2105,500,291.854,529.674,898.581,500,relief_m
+26,2106,500,59.162,255.642,368.795,500,relief_m
+real,Oregon,500,89.2,494.0,781.08,500,relief_m
+real,Washington,497,14.0,383.5,1276.94,497,relief_m
+real,northern California,498,628.02,944.25,1273.24,498,relief_m
+real,Guatemala,500,431.82,809.0,1265.58,500,relief_m
+real,Nicoya,500,145.3,504.5,1140.12,500,relief_m
+real,Ecuador,500,257.2,397.0,616.16,500,relief_m
+real,southern Peru,308,269.32,608.25,982.15,308,relief_m
+real,central Chile,500,471.84,813.0,1366.5,500,relief_m
+real,south Chile,500,163.02,457.625,813.4,500,relief_m
+real,Makran,500,71.36,364.5,607.5,500,relief_m
+real,Crete,415,587.3,922.75,1682.52,415,relief_m
+real,Calabria,215,426.62,697.5,1310.21,215,relief_m
+real,Java,500,368.02,873.5,1827.88,500,relief_m
+real,Sumba,350,184.68,601.625,820.11,350,relief_m
+real,Timor,432,534.38,1034.75,1610.92,432,relief_m
+real,Taiwan,500,1443.52,2688.5,3121.16,500,relief_m
+real,Honshu,500,57.84,665.125,995.87,500,relief_m
+real,Hikurangi,497,128.719,638.0,1061.28,497,relief_m

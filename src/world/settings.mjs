@@ -53,7 +53,7 @@ const M = {
   oldBody: spread('granite body, old crust', 607, 1.49, 'km2', '20 bodies'),
   lift: spread('rise of a colliding belt', 594e-6, .95, 'm/yr', '63 studies; erosion, taken as equal to rise'), liftWithin: .75, crash: spread('years since a collision began', 52e6, .6, 'yr', '12 belts'), belt: one('width of a colliding belt', 65e3, 350e3, 'm', '4 belts'),
   thrust: spread('length of a thrust', 93e3, .58, 'm', '78 thrusts, Zagros'), gap: spread('space between thrusts', 15e3, .9, 'm', 'Caucasus'), foldBed: spread('formation in a foreland', 50, 1.29, 'm', '546 formations'), oldBed: spread('formation in a folded belt', 49, 1.51, 'm', '2,616 formations'), oldAll: spread('whole column of a folded belt', 4250, .54, 'm', '64 columns'),
-  arcLift: spread('rise of a volcanic arc', 69e-6, 1.23, 'm/yr', '31 studies, mostly Andes; erosion, taken as equal to rise'), vents: spread('mean gap between live volcanoes', 39e3, .57, 'm', '15 arcs'), band: spread('width of the volcano band', 59e3, .35, 'm', '15 arcs'), live: spread('life of one volcano', 1.5e6, .99, 'yr', '74 volcanoes'),
+  vents: spread('mean gap between live volcanoes', 39e3, .57, 'm', '15 arcs'), band: spread('width of the volcano band', 59e3, .35, 'm', '15 arcs'), live: spread('life of one volcano', 1.5e6, .99, 'yr', '74 volcanoes'),
   arcBed: spread('formation in an arc', 195, 1.66, 'm', '801 formations'), arcAll: spread('whole column in an arc', 3165, .87, 'm', '83 columns'), arcBody: spread('granite body, arc', 288, 1.23, 'km2', '16 bodies'),
 };
 num('height of a volcano', 1160, 'm', 'drawn', '45: 404 cones, spread .45'); num('width of a volcano', 9100, 'm', 'drawn', '45: 404 cones, spread .54, goes with height at .69');
@@ -94,11 +94,16 @@ export function collision(r, n) {
 }
 // Sea floor sinking under the coast, and a line of volcanoes above it.
 export function arc(r, n) {
-  const c = coast(r, n), years = r.between(12e6, 30e6), U = M.arcLift(r), line = r.between(90e3, 190e3), ridge = r.between(15e3, 35e3), gap = M.vents(r), band = M.band(r);
+  const c = coast(r, n), years = r.between(12e6, 30e6);
+  // Keep the random positions of vents and rock draws after retiring free uplift.
+  r.normal();
+  const line = r.between(90e3, 190e3);
+  r.u(); // retired ridge offset
+  const gap = M.vents(r), band = M.band(r);
   const beds = pile(r, { limestone: 2, youngSand: 32, clay: 31, lava: 26 }, M.arcBed, M.arcAll), base = basement(r, n, ['greenstone', 'slate', 'granite'], 12e3), body = stocks(r, .3, M.arcBody, 3000);
   const S = lay({ name: 'volcanic arc', key: 'arc', Te: r.between(12e3, 30e3), years, ...c, line,
     first: (x, y) => { const u = c.inland(x, y); return u < 0 ? sea(u) : 10 + 250 * smooth(5e4, 2e5, u) + 12 * n(x, y, 2e4) + 5 * n(x, y, 5e3); },
-    riseAt: (x, y) => { const u = c.inland(x, y), v = c.along(x, y); return 2 * U * (1.1 * Math.exp(-(((u - ridge) / 17e3) ** 2)) + Math.exp(-(((u - line) / 45e3) ** 2))) * (.8 + .5 * n(v, 1e5, 7e4)) - U * .5 * Math.exp(-(((u - (ridge + line) / 2) / 25e3) ** 2)); },
+    riseAt: () => 0,
     depth: (x, y) => c.inland(x, y) < line - 4e4 ? 0 : 1e5, beds, body, base, skin: ROCK.youngSand });
   // Volcanoes are born at random along the band, as studies of 16 arcs found, often enough that as many are
   // alive at once as in real arcs. What is left standing is up to the rivers.
@@ -120,7 +125,7 @@ export function arc(r, n) {
 // Swells and sags of the plate decide where the old rocks are bared and where they lie under flat beds.
 const H = {
   // How high a belt can stand is set by the push that holds it up: about 1 km of broad height for each TN/m (Dielforder and Hampel 2021).
-  pushMeet: spread('push behind colliding crusts', 2.29, 0.50, 'TN/m', 'Dielforder and Hampel 2021: 2.6, give or take 1.4, worked out from friction and depth of the fault, not from heights'), pushArc: spread('push left to hold up the land behind a deep-sea trench', 1.84, 0.42, 'TN/m', 'the same, table 2, 14 coasts; worked out from their relief, so partly from their heights'),
+  pushMeet: spread('push behind colliding crusts', 2.29, 0.50, 'TN/m', 'Dielforder and Hampel 2021: 2.6, give or take 1.4, worked out from friction and depth of the fault, not from heights'),
   swell: num('width of the mantle\'s swells', 1e6, 'm', 'measured', 'Hoggard and others 2016, 2,120 places at sea: about 1,000 km'), heave: num('height of the mantle\'s swells, standard deviation', 650 * (1 - NUM.water / NUM.mantle), 'm', 'derived', 'Hoggard and others 2017: 650 to 710 m at sea, where water weighs the floor down; on land the same push gives this'),
   seaOld: num('sea level 80 million years ago', 170, 'm', 'measured', 'Muller and others 2008: 170 m, range 85 to 270; New Jersey alone gives 75 to 110'), oldStands: num('how much higher an old folded belt floats', (39.7 - 38.8) * 1e3 * (1 - NUM.crust / NUM.mantle), 'm', 'derived', '22: its crust is 39.7 km thick against 38.8'),
   broad: one('rise of the ground between belts, in a pulse', 30e-6, 60e-6, 'm/yr', 'Roberts and others 2012, Colorado Plateau; Westaway 2002 gives hundreds of metres since the middle Pliocene elsewhere'), pulse: one('length of a pulse', 5e6, 30e6, 'yr', 'Roberts and others 2012: 30, 20 and 5 million years'),
@@ -232,8 +237,14 @@ export function past(r, n, place, plan) {
         const u = x - wide / 2, v = y - SHEET.h / 2;
         return inland(wide / 2 + c * u - s * v, SHEET.h / 2 + s * u + c * v);
       };
-      tag = 'volcanic coast'; const U = M.arcLift(r) * 2, most = 1e3 * H.pushArc(own), line = r.between(90e3, 190e3), ridge = r.between(15e3, 45e3), gap = M.vents(r), band = M.band(r);
-      eps.push({ held: most, from: begin, to: until, U: (x, y) => { const u = distance(x, y), w = x * -ss + y * cs, a = .9 + 1.1 * n(w, 1e5, 9e4), b = .9 + 1.1 * n(w, 7e5, 1.1e5); return U * (Math.max(0, a) * Math.exp(-(((u - ridge) / 17e3) ** 2)) + Math.max(0, b) * Math.exp(-(((u - line) / 42e3) ** 2)) - .25 * Math.exp(-(((u - (ridge + line) / 2) / 25e3) ** 2))); } });
+      tag = 'volcanic coast';
+      // Preserve subsequent draws, including eruption geometry. No regional
+      // uplift from erosion rates. Eruptions still deposit their own rock.
+      r.normal(); own.normal();
+      const line = r.between(90e3, 190e3);
+      r.u(); // retired ridge offset
+      const gap = M.vents(r), band = M.band(r);
+
       arcs.push((x, y) => Math.abs(distance(x, y) - line) < band / 2 ? 1 : 0);
       vents = { rate: 1.5e6 * gap / 1e6, place: () => { for (let q = 0; q < 60; q++) { const x = r.between(-7e4, wide + 7e4), y = r.between(-7e4, SHEET.h + 7e4); if (Math.abs(distance(x, y) - line) < band / 2) return [x, y]; } } };
     }

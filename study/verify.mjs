@@ -1,6 +1,6 @@
-import {growLand,finish,SHEET,regionalCorrections} from '../src/world/land.mjs';
-import {raster} from '../src/world/raster.mjs';
-import {past} from '../src/world/settings.mjs';
+import {growLand,finish,SHEET,regionalCorrections} from './raw/full/src/world/land.mjs';
+import {raster} from './raw/full/src/world/raster.mjs';
+import {past} from './raw/full/src/world/settings.mjs';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 const place=JSON.parse(fs.readFileSync('src/world/places.json')).find(p=>p.key==='nz');

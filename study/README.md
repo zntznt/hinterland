@@ -2,6 +2,28 @@
 
 [Five finished lands beside real relief](finished.png) · [Bedrock experiment](rock.png) · [Lake floors](lake.png) · [Shore](shore.png)
 
+
+## Decision on the lake change
+
+**Keep the five accepted fixes. Hold the lake change for review.** The two original patches are clear at 604 m. Away from them real closed depressions still trigger the screen, and 548 has more nearly level ground. The strict whole-map condition is unmet. The changes also redraw prominent parts of both coasts.
+
+[Finished maps, trial and South Island](arms-final-lakes.png) · [Final floor measurements](arms-closed.csv) · [Parent controls](arms-lakes.csv) · [Locations](arms-residual.csv) · [Matched samples](arms-validation.csv) · [Replay](REPLAY.md)
+
+The first transverse test at f6f9ccf let a delta spread between arms at the same distance from the outlet even where land separated those arms. It passed the parent crop and failed on the final map. The largest near-flat patch grew to 7,352 centres on 548. The final candidate restricts the proximal fraction to a connected section at a single distance. Suspended sediment shares the connected pool. The header and table below refer to the final candidate. The six-method sheet farther down records the earlier screening experiment.
+
+|Measure|548 accepted → trial|311 accepted → trial|
+|---|---:|---:|
+|Isolated parent lows, full sheet|200 → 17|103 → 10|
+|Of those, capped by lake deposits|180 → 16|87 → 9|
+|Isolated parent lows in the original crop|16 → 0|2 → 0|
+|Deep closed lows on finished 604 m raster|811 → 171|345 → 76|
+|Same finished test in crop|2 → 0|0 → 0|
+|Largest connected near-flat patch on finished raster, centres|983 → 2,317|873 → 163|
+
+The 16 original 548 parent sites average 58.3 m below their neighbours originally and 1.6 m on the final trial. On 311 the two sites go from 38.9 m to 1.9 m. Neither crop contains a direct 604 m isolated low in the trial. Neither finished trial has a 3×3 positive neighbourhood flat within one millimetre. The one-metre test above detects gentler slopes across a larger area. It does not imply a whole patch has a single elevation.
+
+The direct check uses the same local screen on block-averaged 604 m heights, then requires water to rise over 30 m to reach a displayed frame edge by any eight-neighbour path. This is a diagnostic on the displayed topography. A closed basin can be natural. The numbers count individual low cells, not lakes. The separate matched check samples the 1,500 m lattice again on finished terrain, excluding incomplete edge rings. The larger spacing also catches draining valleys. Comparing like with like matters. The sediment imbalance summed across regional lake cells divided by total lake storage was below 9 × 10⁻¹⁵ at every regional step of both final trials, using a one cubic metre denominator floor.
+
 ## The five fresh maps
 
 The accepted local branch is at 251b391. I archived that revision to a private directory for the five regrowths and both controls for the bedrock comparison. The separate lake experiment is absent from these maps. All six runs account for the declared age to within two millionths of a year across 760 parent and 149 regional steps. No saved game, deployed code or remote branch changed.
@@ -43,7 +65,7 @@ The cross-section candidate retains the [Chen trapping form documented by HEC](h
 
 [Actual historical kernels](fixture.json) received the same 50,000 cubic metres on a five-cell floor starting at 5, 4, 3, 2 and 1 m. The historic leveller left three cells at 3.667 m. Commit 773a729 filled only the first to 10 m. The mixed floor retained a slope and gave every cell sediment. The full parent control changes placement to deepest-first at the current solver's retained volume for that step. As the topography diverges so do later loads. This isolates the placement choice at each solve without restoring the old spill algorithm.
 
-## Where the hole test passed and failed
+## Earlier lake screening at f6f9ccf
 
 [Six placements](lake.png) · [Parent measurements](lakes.csv) · [Residual locations](residual.csv) · [Finished comparison](final-lakes.png) · [Final screen](validation.csv)
 
@@ -60,7 +82,7 @@ Use the original screen on the 1,500 m parent grid. Count a positive cell below 
 
 The shared rule tries to retain suspended load anywhere with available room. It refills the plateau. The [Brune relation as printed by Lewis et al.](https://researchonline.jcu.edu.au/32193/1/Calculating%20sediment%20trapping%20efficiencies%20for%20reservoirs.pdf#page=2) was evaluated implicitly at remaining capacity. It still produced 1,338 connected near-flat centres on 548 at one metre. Both trials have been removed from the candidate solver.
 
-The retained option applies the depth distribution twice. The river path determines how much load is available in a transverse section. The proximal share spreads across that section by depth, then the distal share settles over the connected pool by remaining depth. Sections are bands of equal eight-neighbour water distance from the nearest outlet, an approximation to cross-sections in irregular lakes. The code never transfers sediment between different spill stages. Inflow minus storage plus signed lateral exchange gives routed outflow. Relative pool-wide balance residuals summed across the parent grid stayed below 6 × 10⁻¹⁵ in each step.
+The first transverse option applies the depth distribution twice. The river path determines how much load is available in a transverse section. The proximal share spreads across that section by depth, then the distal share settles over the connected pool by remaining depth. Sections are bands of equal eight-neighbour water distance from the nearest outlet, an approximation to cross-sections in irregular lakes. The code never transfers sediment between different spill stages. Inflow minus storage plus signed lateral exchange gives routed outflow. Relative pool-wide balance residuals summed across the parent grid stayed below 6 × 10⁻¹⁵ in each step.
 
 Every original parent low leaves the screen, including the 16 in 548's southern crop and the two in 311's southwestern crop. Other sites do enter it. Of 16 remaining on each parent, 12 on 548 and 13 on 311 have lake sediment on top. The densest approximately 48 km square on the interior goes from 32 to eight lows on 548 and 51 to five on 311. The largest one-metre flat patch is 66 centres on 548 and four on 311. This is a substantial improvement with visible residual texture, not evidence that every lake bed is correct.
 

@@ -6,3 +6,4 @@
 - Near-flat floor under storage-limited capture — test Van Rijn 2013 lateral distribution in submerged cross-sections. Keep path-limited Chen capture and apply the same depth rule to both proximal sections and distal pool.
 - Separate coastline position from straightness — the forward-only run creates most of the wedge. Reuse the same 311 finish and stage ledger for a targeted river plus marine interaction test.
 - Identify holes that remain visible after finishing — use the existing priority-flood principle on the displayed 604 m raster via SciPy minimum filters. Distinguish closed depressions from open valleys between the 1,500 m samples.
+- Equal-distance sections may cross dry headlands. Apply the existing D8 connectivity rule within each Van Rijn section before distributing the delta share, keeping fine sediment pool-wide.

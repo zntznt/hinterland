@@ -36,3 +36,5 @@ $P study/final-lakes.py
 ```
 
 The four rejected placement and capacity variants are archived in the 5ffd036 experiment snapshot. The remaining candidate takes lakeFloor set to 'sections' on both growLand and finish. It is inactive when omitted. The five corrected world runs and shore runs read 251b391 with no new lake option. Original fixture solvers are read from 773a729 and its parent. The visual scripts are Claude's. No drainage timing experiment, rock changes or tuning to a reference score.
+
+For the final headland check, also materialize f6f9ccf with git archive into study/raw/full (src/world only). The historical verify.mjs targets that snapshot. The current connected version is run by node study/arms.mjs. Then run the same Python environment on study/arms-check.py to repeat the measurements with the new inputs and render the same Claude layout.

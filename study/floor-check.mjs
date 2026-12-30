@@ -47,3 +47,13 @@ const d=new Float64Array(10);d[1]=1;
 m.settle(wet,stage,z,d);
 assert.equal(d[6]+d[7],0);
 console.log('Transverse deposition, spill isolation, capacity and sediment accounting passed');
+// Two submerged arms join at an outlet. They share only the distal load.
+{
+ const down=Int32Array.of(4,1,4,3,7,5,6,7,8);
+ const h=new Float64Array(9),stage=h.map(()=>10);
+ const lake=Uint8Array.of(1,0,1,0,1,0,0,0,0);
+ const d=h.slice();d[0]=2;
+ bottomsets(3,3,1,sections(3,3,down)).settle(lake,stage,h,d);
+ assert(d[0]>1 && d[2]>0 && d[2]===d[4]);
+ assert(Math.abs(d.reduce((a,b)=>a+b)-2)<1e-12);
+}

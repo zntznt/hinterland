@@ -1,9 +1,9 @@
 import {bottomsetShare} from './bottomsets.mjs';
 // Transverse sections approximated by equal D8 distance to a pool exit.
 // Compute distance in water, with no transfers across a dry divide.
-// The width belongs to the whole connected waterbody at that distance.
+// A dry headland can split one distance band into separate sections.
 export function sections(nx,ny,down){
- const group=new Int32Array(nx*ny),queue=new Int32Array(nx*ny);
+ const group=new Int32Array(nx*ny),queue=new Int32Array(nx*ny),band=new Int32Array(nx*ny);
  return function spread(cells,total,depth,h,d){
   let n=0;
   for(const i of cells)group[i]=-1;
@@ -22,14 +22,24 @@ export function sections(nx,ny,down){
   }
   if(n!==cells.length)throw Error('Disconnected pool');
   let remaining=0;
-  for(let start=0,end;start<n;start=end){
-   let mass=0,room=0;
-   for(end=start;end<n&&group[queue[end]]===group[queue[start]];end++){
-    const i=queue[end];mass+=d[i];room+=depth[i];
+  for(const start of cells){
+   const distance=group[start];
+   if(!distance)continue;
+   let mass=0,room=0,size=1;
+   band[0]=start;group[start]=0;
+   for(let j=0;j<size;j++){
+    const i=band[j],x=i%nx;
+    mass+=d[i];room+=depth[i];
+    for(let y=i-nx;y<=i+nx;y+=nx)for(let k=-1;k<=1;k++){
+     const b=y+k;
+     if(x+k>=0 && x+k<nx && group[b]===distance){
+      group[b]=0;band[size++]=b;
+     }
+    }
    }
    const f=room?(1-bottomsetShare)*mass/room:0;
-   for(let j=start;j<end;j++){
-    const i=queue[j];d[i]=depth[i]*f;remaining+=depth[i]-d[i];
+   for(let j=0;j<size;j++){
+    const i=band[j];d[i]=depth[i]*f;remaining+=depth[i]-d[i];
    }
   }
   const f=bottomsetShare*total/remaining;

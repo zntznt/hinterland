@@ -22,6 +22,6 @@ for k,s in sorted(samples.items()):
 rates=[r['median_mm_kyr'] for r in rows];med=[r['approx_median_years'] for r in rows]
 assert len(rows)==31 and round(st.median(rates))==69 and round(st.stdev(map(math.log,rates)),2)==1.23
 print(len(rows),sum(r['basins'] for r in rows),st.median(rates),min(med),st.median(med),max(med),sum(x<100000 for x in med))
-with open('column/times.csv','w') as f:
+with open('column/raw/times.csv','w') as f:
  w=csv.DictWriter(f,rows[0],lineterminator='\n');w.writeheader()
  for r in rows:w.writerow({k:round(x,2) if isinstance(x,float) else x for k,x in r.items()})

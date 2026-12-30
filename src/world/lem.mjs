@@ -1,3 +1,4 @@
+import { lakePools } from './pool.mjs';
 import { sections } from './lake-sections.mjs';
 import { bottomsets, taihu } from './bottomsets.mjs';
 // Running water on rising rock. Units: metres, years, cubic metres a year.
@@ -145,11 +146,12 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny
     for (let q = count - 1; q >= 0; q--) { const i = order[q]; if (down[i] !== i) { A[down[i]] += A[i]; Q[down[i]] += Q[i]; } }
   }
 
-  // Interception is local. Optional redistribution follows the converged solve.
+  // Shared pools reserve space within each solve, then distribute fines by remaining depth.
   if (projectedWet && !movingSills) throw new RangeError('Projected wetness needs moving sills');
   const projected = movingSills ? F64() : null;
-  if (lakeFloor !== undefined && lakeFloor !== 'sections') throw new RangeError('Unknown lake floor rule');
-  const mix = lakeFloor ? bottomsets(nx, ny, s, sections(nx,ny,down)) : null;
+  if (lakeFloor !== undefined && lakeFloor !== 'sections' && lakeFloor !== 'shared') throw new RangeError('Unknown lake floor rule');
+  const pool = lakeFloor === 'shared' ? lakePools(nx,ny,s) : null;
+  const mix = pool ?? (lakeFloor ? bottomsets(nx, ny, s, sections(nx,ny,down)) : null);
   const stage = mix ? projected ?? F64() : null;
   const lake = new Uint8Array(N), spill = F64(), deposit = F64();
 
@@ -195,6 +197,7 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny
       // Test the projected bed without the artificial flat-routing gradient.
       if (projectedWet && !wet[i] && b !== i && projected[i] - z > 1e-9) lake[i] = 1;
     }
+    pool?.prepare(lake, stage, h, rise);
     // With a fixed graph an implicit step can reverse a slope. The linear
     // erosion term would then manufacture deposit and send negative load
     // downstream. Solve again with incision disabled on those links.
@@ -202,6 +205,7 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny
     let out;
     sweeps = 0;
     for (;;) {
+      pool?.reset();
       for (let i = 0; i < N; i++) { P[i] = slid[i] / dt + (inflow ? inflow.P[i] : 0); R[i] = 0; sedIn[i] = 0; }
       out = 0;
       for (let q = count - 1; q >= 0; q--) {
@@ -210,7 +214,8 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny
         let q0, q1;
         if (lake[i]) {
           const room = Math.max(0, (stage ?? projected ?? fill)[i] - h[i] - rise[i]) * s;
-          const kept = lakeDeposit(P[i] * dt, Q[i], s, room, mix ? taihu : undefined);
+          const kept = pool ? pool.retain(i, lakeDeposit(P[i]*dt, Q[i], s, Infinity, taihu))
+            : lakeDeposit(P[i] * dt, Q[i], s, room, mix ? taihu : undefined);
           deposit[i] = kept / s;
           spill[i] = q0 = P[i] - kept / dt;
           D[i] = -2; a0[i] = rise[i]; q1 = F[i] = 0;

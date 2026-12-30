@@ -144,11 +144,13 @@ function belt(r, n, angle, off) {
   const c = Math.cos(angle), s = Math.sin(angle), x0 = SHEET.w / 2 + off * c, y0 = SHEET.h / 2 + off * s, k = r.normal() / 1.6e6, o = r.u() * 1e7;
   return (x, y) => { const a = (x - x0) * c + (y - y0) * s, v = -(x - x0) * s + (y - y0) * c; return [a + k * v * v + 34e3 * n(v + o, o, 1.7e5) + rough(n, v + o, a + o, 9e3, 5e4), v]; };
 }
+// The first setting draw on a planned active margin is its inherited age.
+export const marginYears=seed=>Math.min(140e6,M.edgeAge(stream(seed,'setting')));
 export function past(r, n, place, plan) {
   const cap=budget(stream(plan?.seed??r.seed,'belt budget'));
   const shortening=plan?.uncappedControl?null:(plan?.shortening??cap.rate);
   const marginAngle=plan?.margin?stream(plan.seed,'margin orientation').between(-.75,.75):undefined;
-  const turn = () => r.between(0, Math.PI), oldA = marginAngle ?? turn(), wide = SHEET.w, eps = [], years = Math.max(plan?.minimumYears ?? 0, Math.min(140e6, M.edgeAge(r))), names = [], widths = [];
+  const turn = () => r.between(0, Math.PI), oldA = marginAngle === undefined ? turn() : marginAngle + (plan.angles?.interior ?? 0)*Math.PI/180, wide = SHEET.w, eps = [], years = Math.max(plan?.minimumYears ?? 0, Math.min(140e6, M.edgeAge(r))), names = [], widths = [];
   // 1. the old belt, its folds and granites
   const OB = belt(r, n, oldA, (plan?.margin ? r.between(.05,.5) : r.between(-.45, .45)) * wide), oldW = H.oldWide(r), fL = 14.5e3 * r.between(.76, 1.24);
   const inOld = (x, y) => { const [a] = OB(x, y); return Math.abs(a) < oldW / 2 ? Math.min(1, (oldW / 2 - Math.abs(a)) / 15e3) : 0; };

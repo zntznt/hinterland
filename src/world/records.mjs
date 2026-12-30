@@ -10,20 +10,21 @@ export const totals={
 // Finite marker packages eligible across all six margin clocks. Null means no
 // measured cross-shore displacement geometry. Never splice fields from donors.
 export const coasts=[
- ['Peru',[[11,8],[7,5],[2.5,0]],1000,null,0],
- ['Central Chile',[[7.6,5.6]],1800,null,null],
- ['South Chile',[[10.9,3.6]],-1500,null,null],
- ['Crete',[[5,3]],600,null,null],
- ['Viqueque',[[3.35,0]],1550,null,null],
- ['Sumba',[[5.333,0]],700*5.333,null,null]
-].map(([name,windows,metres,width,offset])=>({name,windows,metres,width,offset}));
+ ['Peru',[[11,8],[7,5],[2.5,0]],0,1000],
+ ['South Chile',[[10.9,3.6]],0,-1500],
+ ['Crete',[[5,3]],-900,-300],
+ ['Viqueque',[[3.35,0]],-1500,50]
+].map(([name,windows,start,end])=>({name,windows,start,end,metres:end-start}));
 export const overlap=(a,b,start,end)=>Math.max(0,Math.min(b,end)-Math.max(a,start));
 export function attach(plan) {
  const {seed,older,younger,events}=plan;
- // One permutation for each consecutive six-land cohort. No replacement.
- const deck=coasts.slice(),slot=(seed-1)%deck.length,r=stream(seed-slot,'coastal chronology deck');
+ // Retain the old assignments where admissible. Redraw only ineligible slots.
+ const deck=['Peru','Central Chile','South Chile','Crete','Viqueque','Sumba'];
+ const slot=(seed-1)%deck.length,r=stream(seed-slot,'coastal chronology deck');
  for(let i=deck.length-1;i;i--){const j=Math.floor(r.u()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]];}
- const record=deck[slot];
+ const original=deck[slot], geo=stream(seed,'finite forearc footprint');
+ const selected=coasts.find(c=>c.name===original)??stream(seed,'replacement marker').pick(coasts);
+ const record={...selected,original,width:geo.between(25,75),length:geo.between(100,500),fraction:geo.u()};
  const active=record.windows.reduce((s,[a,b])=>s+a-b,0);
  for(const [a,b] of record.windows) {
   let last=b;

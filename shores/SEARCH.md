@@ -1,0 +1,3 @@
+Repositioning the shelf or reversing the broad swell could move an entire plain underwater. Existing growLand/finish can run both at 3,020 m. Use v26 unchanged except a reflection of one draw or sign and keep its random streams.
+For regional emergence checked published marine palaeodepths, forearc dimensions and published intrusion budgets. Reuse the finite marker, taper and supply ledger.
+To distinguish disconnected lowlands from a continuous plain, checked Hammond landform classes and the prior atlas measures. Reuse the locked round-trip networks and synthetic climate adapter instead of building a new accessibility model.

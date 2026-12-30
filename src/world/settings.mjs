@@ -288,10 +288,23 @@ export function past(r, n, place, plan) {
   }
   if(plan?.coastal){
     const q=plan.coastal;
-    // Missing geometry stays missing. On the synthetic margin only, taper
-    // from the inherited shore to the shelf edge and youngest volcanic front.
-    const reach=sources.at(-1).line;
-    const field=(x,y)=>{const u=inland(x,y);return q.metres/(q.active*1e6)*(1-smooth(0,u<0?80e3:reach,Math.abs(u)));};
+    // Centre on the segment of the inherited margin crossing the sheet.
+    // Sample along local strike, retaining the existing bends.
+    const along=(x,y)=>-(x-xs)*ss+(y-SHEET.h/2)*cs;
+    const candidates=[];
+    for(let y=0;y<=SHEET.h;y+=1000){
+      let best=Infinity,at=0;
+      for(let x=0;x<=SHEET.w;x+=1000){
+        const a=Math.abs(inland(x,y));
+        if(a<best){best=a;at=x;}
+      }
+      if(best<1500)candidates.push(along(at,y));
+    }
+    if(!candidates.length)throw Error('No inherited shore');
+    const centre=candidates[Math.floor(q.fraction*candidates.length)];
+    const field=(x,y)=>q.metres/(q.active*1e6)*
+      (1-smooth(0,500*q.width,Math.abs(inland(x,y))))*
+      (1-smooth(0,500*q.length,Math.abs(along(x,y)-centre)));
     for(const [old,young] of q.windows)
       eps.push({marker:true,from:years-old*1e6,to:years-young*1e6,U:field});
   }
@@ -311,6 +324,25 @@ export function past(r, n, place, plan) {
   S.widths = widths;
   S.cap = {rate:shortening,source:plan?.shortening ? plan.source??'specified' : shortening?cap.source:'control'};
   if(plan?.production && sources.length){
+    if(plan.coastal){
+      const q=plan.coastal,onset=years-q.windows[0][0]*1e6;
+      S.locate=(ground,g,h,t,dt)=>{
+        if(S.datum||t+dt<=onset||t>onset+1e-4)return false;
+        const u=ground.rises.find(e=>e.marker).U;
+        let k=-1,best=0;
+        for(let i=0;i<g.N;i++)if(Math.abs(u[i])>best){
+          best=Math.abs(u[i]);k=i;
+        }
+        if(k<0)throw Error('No marker footprint');
+        // Translate the block once without stripping the column. Keep local
+        // relief, and let ordinary load response and erosion resume.
+        const prior=h[k],shift=q.start-prior;
+        for(let i=0;i<g.N;i++)h[i]+=shift*(u[i]/u[k]);
+        S.datum={x:g.X[k],y:g.Y[k],prior,shift,start:h[k],dx:g.dx,
+          earlyYears:onset-t,forcing:u[k]*q.active*1e6};
+        return true;
+      };
+    }
     const res=reservoir(sources,plan.production);
     S.burst=res.burst;S.magma=res.ledger;S.reach=sources.at(-1).line;
   } else if (bursts.length) S.burst = (...args) => { for (const burst of bursts) burst(...args); };

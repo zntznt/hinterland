@@ -365,7 +365,8 @@ export function growLand(seed, place, setting, { log = () => {}, dx = CELL, step
     if (!S.alone) comeIn(stream(seed, 'rivers from beyond'), g, h, inner, [n / N, T / n, p / n], into, S.outside?.records); }
   let broad = null;
   for (let t = 0; t < stop; t++) {
-    const keep = t % every > 0;
+    const located=S.locate?.(L.ground,g,h,t*dt,dt);
+    const keep = !located && t % every > 0;
     // An edge that sinks under the sea lets it in, as the country beyond has sunk too; one that rises out of it is land again.
     if (!keep) { let turned = false; for (const i of edge) { const under = h[i] <= 0 && !inner[i] ? 1 : 0; if (under !== gate[i]) { gate[i] = under; turned = true; } } if (turned) { open.set(doors(g, h, gate)); for (const i of edge) if (inner[i]) open[i] = 0; } }
     if (t % (steps / 8) === 0) sky(h, g, L.ground, run);
@@ -478,7 +479,8 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets
     for (let t = 0; t < steps; t++) {
       const first = t % divisions === 0;
       if (first) epoch++;
-      const keep = routing === 'fixed' && !first;
+      const located=S.locate?.(L.ground,g,h,clock,dt);
+      const keep = !located && routing === 'fixed' && !first;
       if (!keep) refreshShore(sea);
       rising(L.ground, clock + dt / 2, now, g, broad, false, dt);
       for (let i = 0; i < N; i++) { if (open[i] || gate[i]) now[i] = 0; rock[i] = w.erode * L.kind(i).weak; rise[i] = (now[i] + bent[i]) * dt; before[i] = h[i]; }

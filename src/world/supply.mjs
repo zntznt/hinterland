@@ -2,7 +2,7 @@
 // strike length, not the long sampling line used by the vent RNG.
 import {overlap} from './records.mjs';
 export function reservoir(events,production){
- const ledger={supply:0,erupted:0,intruded:0,activeYears:0};
+ const ledger={supply:0,erupted:0,intruded:0,unused:0,activeYears:0};
  const cache=new WeakMap();
  function mask(e,g){
   let bands=cache.get(g);
@@ -40,7 +40,10 @@ export function reservoir(events,production){
     for(const v of cones.values())requested+=v*cell;
     const erupted=Math.min(supply,requested), f=requested?erupted/requested:0;
     for(const [i,v] of cones){h[i]+=v*f;lava[i]+=v*f;}
-    const intruded=supply-erupted;
+    // Net production is a ceiling, not a quota. At most nine retained
+    // intrusive volumes per erupted volume to date. Never bank unused supply.
+    const intruded=Math.min(supply-erupted,Math.max(0,9*(ledger.erupted+erupted)-ledger.intruded));
+    ledger.unused+=supply-erupted-intruded;
     const dz=intruded/(m.area*cell)*(3250-2800)/3250;
     for(let i=0;i<m.ids.length;i++)h[m.ids[i]]+=dz*m.weights[i];
     ledger.supply+=supply;ledger.erupted+=erupted;ledger.intruded+=intruded;

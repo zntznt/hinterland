@@ -1,0 +1,2121 @@
+[
+  {
+    "seed": 2101,
+    "older": "New Caledonia",
+    "younger": "Tonga",
+    "events": [
+      {
+        "id": "coast-arc-48",
+        "type": "arc",
+        "trace": "coast",
+        "start": 48,
+        "end": 32.5,
+        "strike": -15
+      },
+      {
+        "id": "interior-collision-38",
+        "type": "collision",
+        "trace": "interior",
+        "start": 38,
+        "end": 34,
+        "strike": -70,
+        "km": 40
+      },
+      {
+        "id": "coast-arc-32.5",
+        "type": "arc",
+        "trace": "coast",
+        "start": 32.5,
+        "end": 26,
+        "strike": -15
+      },
+      {
+        "id": "backarc-rift-32.5",
+        "type": "rift",
+        "trace": "backarc",
+        "start": 32.5,
+        "end": 26,
+        "strike": -15
+      },
+      {
+        "id": "coast-arc-26",
+        "type": "arc",
+        "trace": "coast",
+        "start": 26,
+        "end": 6,
+        "strike": -15
+      },
+      {
+        "id": "coast-arc-6",
+        "type": "arc",
+        "trace": "coast",
+        "start": 6,
+        "end": 0,
+        "strike": -15
+      },
+      {
+        "id": "backarc-rift-6",
+        "type": "rift",
+        "trace": "backarc",
+        "start": 6,
+        "end": 0,
+        "strike": -15
+      }
+    ],
+    "angles": {
+      "arc": -15,
+      "grain": "Chile",
+      "arm": "Chapala",
+      "interior": -70,
+      "backarc": -15
+    },
+    "unknown": [],
+    "hiatus": [],
+    "margin": true,
+    "shortening": 0.013,
+    "source": "Pamir",
+    "minimumYears": 48000000,
+    "arcYears": 48000000,
+    "coastal": {
+      "name": "Viqueque",
+      "windows": [
+        [
+          3.35,
+          0
+        ]
+      ],
+      "start": -1500,
+      "end": 50,
+      "metres": 1550,
+      "original": "Viqueque",
+      "width": 52.13171303039417,
+      "length": 104.47790008038282,
+      "fraction": 0.5604302843566984,
+      "active": 3.35
+    },
+    "belts": [
+      {
+        "name": "New Caledonia",
+        "trace": "interior",
+        "range": [
+          40,
+          40
+        ],
+        "km": 40,
+        "duration": 4
+      }
+    ],
+    "production": 44
+  },
+  {
+    "seed": 2102,
+    "older": "Patagonia",
+    "younger": "Honshu",
+    "events": [
+      {
+        "id": "coast-arc-130",
+        "type": "arc",
+        "trace": "coast",
+        "start": 130,
+        "end": 60,
+        "strike": 0
+      },
+      {
+        "id": "interior-collision-88",
+        "type": "collision",
+        "trace": "interior",
+        "start": 88,
+        "end": 80,
+        "strike": 67.5,
+        "km": 3.822626012919554
+      },
+      {
+        "id": "interior-collision-80",
+        "type": "collision",
+        "trace": "interior",
+        "start": 80,
+        "end": 28,
+        "strike": 67.5,
+        "km": 24.8470690839771
+      },
+      {
+        "id": "coast-arc-46",
+        "type": "arc",
+        "trace": "coast",
+        "start": 46,
+        "end": 15,
+        "strike": 0
+      },
+      {
+        "id": "backarc-rift-44",
+        "type": "rift",
+        "trace": "backarc",
+        "start": 44,
+        "end": 30,
+        "strike": -10
+      },
+      {
+        "id": "backarc-rift-24",
+        "type": "rift",
+        "trace": "backarc",
+        "start": 24,
+        "end": 15,
+        "strike": -10
+      },
+      {
+        "id": "interior-collision-21",
+        "type": "collision",
+        "trace": "interior",
+        "start": 21,
+        "end": 18,
+        "strike": 67.5,
+        "km": 1.4334847548448328
+      },
+      {
+        "id": "interior-collision-18",
+        "type": "collision",
+        "trace": "interior",
+        "start": 18,
+        "end": 14,
+        "strike": 67.5,
+        "km": 1.911313006459777
+      },
+      {
+        "id": "coast-arc-15",
+        "type": "arc",
+        "trace": "coast",
+        "start": 15,
+        "end": 12,
+        "strike": 0
+      },
+      {
+        "id": "backarc-collision-15",
+        "type": "collision",
+        "trace": "backarc",
+        "start": 15,
+        "end": 0,
+        "strike": -10,
+        "km": 11.325071354396641
+      },
+      {
+        "id": "coast-arc-13.5",
+        "type": "arc",
+        "trace": "coast",
+        "start": 13.5,
+        "end": 8,
+        "strike": 0
+      },
+      {
+        "id": "coast-arc-8",
+        "type": "arc",
+        "trace": "coast",
+        "start": 8,
+        "end": 1.7,
+        "strike": 0
+      },
+      {
+        "id": "coast-arc-1.7",
+        "type": "arc",
+        "trace": "coast",
+        "start": 1.7,
+        "end": 0,
+        "strike": 0
+      }
+    ],
+    "angles": {
+      "arc": 0,
+      "grain": "Mexico provinces",
+      "arm": "Sumisu west",
+      "interior": 67.5,
+      "backarc": -10
+    },
+    "unknown": [],
+    "hiatus": [
+      [
+        60,
+        46
+      ]
+    ],
+    "margin": true,
+    "shortening": 0.01,
+    "source": "Central Andes",
+    "minimumYears": 130000000,
+    "arcYears": 116000000,
+    "coastal": {
+      "name": "Peru",
+      "windows": [
+        [
+          11,
+          8
+        ],
+        [
+          7,
+          5
+        ],
+        [
+          2.5,
+          0
+        ]
+      ],
+      "start": 0,
+      "end": 1000,
+      "metres": 1000,
+      "original": "Peru",
+      "width": 62.71445949096233,
+      "length": 184.94162615388632,
+      "fraction": 0.3602953914087266,
+      "active": 7.5
+    },
+    "belts": [
+      {
+        "name": "Patagonia",
+        "trace": "interior",
+        "range": [
+          32,
+          40
+        ],
+        "km": 32.014492858201265,
+        "duration": 67
+      },
+      {
+        "name": "Honshu",
+        "trace": "backarc",
+        "range": [
+          4,
+          15
+        ],
+        "km": 11.325071354396641,
+        "duration": 15
+      }
+    ],
+    "production": 44
+  },
+  {
+    "seed": 2103,
+    "older": "Patagonia",
+    "younger": "Izu-Bonin",
+    "events": [
+      {
+        "id": "interior-collision-88",
+        "type": "collision",
+        "trace": "interior",
+        "start": 88,
+        "end": 80,
+        "strike": 45,
+        "km": 3.8296638847287023
+      },
+      {
+        "id": "interior-collision-80",
+        "type": "collision",
+        "trace": "interior",
+        "start": 80,
+        "end": 28,
+        "strike": 45,
+        "km": 24.892815250736565
+      },
+      {
+        "id": "coast-arc-52",
+        "type": "arc",
+        "trace": "coast",
+        "start": 52,
+        "end": 25,
+        "strike": 0
+      },
+      {
+        "id": "backarc-rift-25",
+        "type": "rift",
+        "trace": "backarc",
+        "start": 25,
+        "end": 15,
+        "strike": -10
+      },
+      {
+        "id": "interior-collision-21",
+        "type": "collision",
+        "trace": "interior",
+        "start": 21,
+        "end": 18,
+        "strike": 45,
+        "km": 1.4361239567732633
+      },
+      {
+        "id": "interior-collision-18",
+        "type": "collision",
+        "trace": "interior",
+        "start": 18,
+        "end": 14,
+        "strike": 45,
+        "km": 1.9148319423643512
+      },
+      {
+        "id": "coast-arc-15",
+        "type": "arc",
+        "trace": "coast",
+        "start": 15,
+        "end": 0,
+        "strike": 0
+      }
+    ],
+    "angles": {
+      "arc": 0,
+      "grain": "Mexico fold",
+      "arm": "Sumisu west",
+      "interior": 45,
+      "backarc": -10
+    },
+    "unknown": [
+      [
+        88,
+        52
+      ]
+    ],
+    "hiatus": [],
+    "margin": true,
+    "shortening": 0.013,
+    "source": "Pamir",
+    "minimumYears": 88000000,
+    "arcYears": 42000000,
+    "coastal": {
+      "name": "South Chile",
+      "windows": [
+        [
+          10.9,
+          3.6
+        ]
+      ],
+      "start": 0,
+      "end": -1500,
+      "metres": -1500,
+      "original": "Sumba",
+      "width": 70.13798353727907,
+      "length": 360.2282385341823,
+      "fraction": 0.6192907246295363,
+      "active": 7.300000000000001
+    },
+    "belts": [
+      {
+        "name": "Patagonia",
+        "trace": "interior",
+        "range": [
+          32,
+          40
+        ],
+        "km": 32.07343503460288,
+        "duration": 67
+      }
+    ],
+    "production": 44
+  },
+  {
+    "seed": 2104,
+    "older": "New Caledonia",
+    "younger": "East Java",
+    "events": [
+      {
+        "id": "coast-arc-45",
+        "type": "arc",
+        "trace": "coast",
+        "start": 45,
+        "end": 20,
+        "strike": 0
+      },
+      {
+        "id": "interior-collision-38",
+        "type": "collision",
+        "trace": "interior",
+        "start": 38,
+        "end": 34,
+        "strike": 67.5,
+        "km": 40
+      },
+      {
+        "id": "coast-arc-12",
+        "type": "arc",
+        "trace": "coast",
+        "start": 12,
+        "end": 0,
+        "strike": 0
+      }
+    ],
+    "angles": {
+      "arc": 0,
+      "grain": "Mexico provinces",
+      "arm": "Chapala",
+      "interior": 67.5,
+      "backarc": 0
+    },
+    "unknown": [],
+    "hiatus": [
+      [
+        20,
+        12
+      ]
+    ],
+    "margin": true,
+    "shortening": 0.005,
+    "source": "NE Japan",
+    "minimumYears": 45000000,
+    "arcYears": 37000000,
+    "coastal": {
+      "name": "South Chile",
+      "windows": [
+        [
+          10.9,
+          3.6
+        ]
+      ],
+      "start": 0,
+      "end": -1500,
+      "metres": -1500,
+      "original": "South Chile",
+      "width": 51.43999948631972,
+      "length": 189.51980900019407,
+      "fraction": 0.7937631921377033,
+      "active": 7.300000000000001
+    },
+    "belts": [
+      {
+        "name": "New Caledonia",
+        "trace": "interior",
+        "range": [
+          40,
+          40
+        ],
+        "km": 40,
+        "duration": 4
+      }
+    ],
+    "production": 18.5
+  },
+  {
+    "seed": 2105,
+    "older": "Sevier",
+    "younger": "Izu-Bonin",
+    "events": [
+      {
+        "id": "interior-collision-150",
+        "type": "collision",
+        "trace": "interior",
+        "start": 150,
+        "end": 100,
+        "strike": 60,
+        "km": 189.08571207430214
+      },
+      {
+        "id": "coast-arc-52",
+        "type": "arc",
+        "trace": "coast",
+        "start": 52,
+        "end": 25,
+        "strike": 15
+      },
+      {
+        "id": "backarc-rift-25",
+        "type": "rift",
+        "trace": "backarc",
+        "start": 25,
+        "end": 15,
+        "strike": 105
+      },
+      {
+        "id": "coast-arc-15",
+        "type": "arc",
+        "trace": "coast",
+        "start": 15,
+        "end": 0,
+        "strike": 15
+      }
+    ],
+    "angles": {
+      "arc": 15,
+      "grain": "Mexico fold",
+      "arm": "Colima",
+      "interior": 60,
+      "backarc": 105
+    },
+    "unknown": [
+      [
+        150,
+        52
+      ]
+    ],
+    "hiatus": [],
+    "margin": true,
+    "shortening": 0.01,
+    "source": "Central Andes",
+    "minimumYears": 150000000,
+    "arcYears": 42000000,
+    "coastal": {
+      "name": "Viqueque",
+      "windows": [
+        [
+          3.35,
+          0
+        ]
+      ],
+      "start": -1500,
+      "end": 50,
+      "metres": 1550,
+      "original": "Central Chile",
+      "width": 36.1906728358008,
+      "length": 372.43460500612855,
+      "fraction": 0.3973175862338394,
+      "active": 3.35
+    },
+    "belts": [
+      {
+        "name": "Sevier",
+        "trace": "interior",
+        "range": [
+          100,
+          200
+        ],
+        "km": 189.08571207430214,
+        "duration": 50
+      }
+    ],
+    "production": 44
+  },
+  {
+    "seed": 2106,
+    "older": "Brooks",
+    "younger": "Tonga",
+    "events": [
+      {
+        "id": "interior-collision-140",
+        "type": "collision",
+        "trace": "interior",
+        "start": 140,
+        "end": 120,
+        "strike": 67.5,
+        "km": 337.4681170763714
+      },
+      {
+        "id": "interior-collision-60",
+        "type": "collision",
+        "trace": "interior",
+        "start": 60,
+        "end": 45,
+        "strike": 67.5,
+        "km": 253.10108780727856
+      },
+      {
+        "id": "coast-arc-48",
+        "type": "arc",
+        "trace": "coast",
+        "start": 48,
+        "end": 32.5,
+        "strike": 0
+      },
+      {
+        "id": "coast-arc-32.5",
+        "type": "arc",
+        "trace": "coast",
+        "start": 32.5,
+        "end": 26,
+        "strike": 0
+      },
+      {
+        "id": "backarc-rift-32.5",
+        "type": "rift",
+        "trace": "backarc",
+        "start": 32.5,
+        "end": 26,
+        "strike": 22.5
+      },
+      {
+        "id": "coast-arc-26",
+        "type": "arc",
+        "trace": "coast",
+        "start": 26,
+        "end": 6,
+        "strike": 0
+      },
+      {
+        "id": "coast-arc-6",
+        "type": "arc",
+        "trace": "coast",
+        "start": 6,
+        "end": 0,
+        "strike": 0
+      },
+      {
+        "id": "backarc-rift-6",
+        "type": "rift",
+        "trace": "backarc",
+        "start": 6,
+        "end": 0,
+        "strike": 22.5
+      }
+    ],
+    "angles": {
+      "arc": 0,
+      "grain": "Mexico provinces",
+      "arm": "Tepic",
+      "interior": 67.5,
+      "backarc": 22.5
+    },
+    "unknown": [
+      [
+        140,
+        48
+      ]
+    ],
+    "hiatus": [],
+    "margin": true,
+    "shortening": 0.019,
+    "source": "Nepal Himalaya",
+    "minimumYears": 140000000,
+    "arcYears": 48000000,
+    "coastal": {
+      "name": "Crete",
+      "windows": [
+        [
+          5,
+          3
+        ]
+      ],
+      "start": -900,
+      "end": -300,
+      "metres": 600,
+      "original": "Crete",
+      "width": 68.5433718492277,
+      "length": 464.0869268216193,
+      "fraction": 0.2063246655743569,
+      "active": 2
+    },
+    "belts": [
+      {
+        "name": "Brooks",
+        "trace": "interior",
+        "range": [
+          500,
+          600
+        ],
+        "km": 590.56920488365,
+        "duration": 35
+      }
+    ],
+    "production": 44
+  },
+  {
+    "seed": 2107,
+    "older": "Brooks",
+    "younger": "Tonga",
+    "events": [
+      {
+        "id": "interior-collision-140",
+        "type": "collision",
+        "trace": "interior",
+        "start": 140,
+        "end": 120,
+        "strike": 30,
+        "km": 330.18625088568245
+      },
+      {
+        "id": "interior-collision-60",
+        "type": "collision",
+        "trace": "interior",
+        "start": 60,
+        "end": 45,
+        "strike": 30,
+        "km": 247.63968816426183
+      },
+      {
+        "id": "coast-arc-48",
+        "type": "arc",
+        "trace": "coast",
+        "start": 48,
+        "end": 32.5,
+        "strike": -15
+      },
+      {
+        "id": "coast-arc-32.5",
+        "type": "arc",
+        "trace": "coast",
+        "start": 32.5,
+        "end": 26,
+        "strike": -15
+      },
+      {
+        "id": "backarc-rift-32.5",
+        "type": "rift",
+        "trace": "backarc",
+        "start": 32.5,
+        "end": 26,
+        "strike": -5
+      },
+      {
+        "id": "coast-arc-26",
+        "type": "arc",
+        "trace": "coast",
+        "start": 26,
+        "end": 6,
+        "strike": -15
+      },
+      {
+        "id": "coast-arc-6",
+        "type": "arc",
+        "trace": "coast",
+        "start": 6,
+        "end": 0,
+        "strike": -15
+      },
+      {
+        "id": "backarc-rift-6",
+        "type": "rift",
+        "trace": "backarc",
+        "start": 6,
+        "end": 0,
+        "strike": -5
+      }
+    ],
+    "angles": {
+      "arc": -15,
+      "grain": "Mexico fold",
+      "arm": "Sumisu east",
+      "interior": 30,
+      "backarc": -5
+    },
+    "unknown": [
+      [
+        140,
+        48
+      ]
+    ],
+    "hiatus": [],
+    "margin": true,
+    "shortening": 0.01,
+    "source": "Central Andes",
+    "minimumYears": 140000000,
+    "arcYears": 48000000,
+    "coastal": {
+      "name": "Viqueque",
+      "windows": [
+        [
+          3.35,
+          0
+        ]
+      ],
+      "start": -1500,
+      "end": 50,
+      "metres": 1550,
+      "original": "Central Chile",
+      "width": 58.732254861388355,
+      "length": 376.66884241625667,
+      "fraction": 0.6028463495895267,
+      "active": 3.35
+    },
+    "belts": [
+      {
+        "name": "Brooks",
+        "trace": "interior",
+        "range": [
+          500,
+          600
+        ],
+        "km": 577.8259390499443,
+        "duration": 35
+      }
+    ],
+    "production": 44
+  },
+  {
+    "seed": 2108,
+    "older": "Tell–Rif",
+    "younger": "Western Mexico",
+    "events": [
+      {
+        "id": "coast-arc-90",
+        "type": "arc",
+        "trace": "coast",
+        "start": 90,
+        "end": 40,
+        "strike": 45
+      },
+      {
+        "id": "interior-collision-45",
+        "type": "collision",
+        "trace": "interior",
+        "start": 45,
+        "end": 35,
+        "strike": 67.5,
+        "km": 25.61912726261653
+      },
+      {
+        "id": "coast-arc-32",
+        "type": "arc",
+        "trace": "coast",
+        "start": 32,
+        "end": 28,
+        "strike": 45
+      },
+      {
+        "id": "backarc-rift-30",
+        "type": "rift",
+        "trace": "backarc",
+        "start": 30,
+        "end": 27,
+        "strike": 0
+      },
+      {
+        "id": "coast-arc-24",
+        "type": "arc",
+        "trace": "coast",
+        "start": 24,
+        "end": 20,
+        "strike": 45
+      },
+      {
+        "id": "backarc-rift-24",
+        "type": "rift",
+        "trace": "backarc",
+        "start": 24,
+        "end": 20,
+        "strike": 0
+      },
+      {
+        "id": "coast-arc-20",
+        "type": "arc",
+        "trace": "coast",
+        "start": 20,
+        "end": 10,
+        "strike": 0
+      },
+      {
+        "id": "backarc-rift-20",
+        "type": "rift",
+        "trace": "backarc",
+        "start": 20,
+        "end": 11,
+        "strike": 0
+      },
+      {
+        "id": "backarc-rift-12",
+        "type": "rift",
+        "trace": "backarc",
+        "start": 12,
+        "end": 6,
+        "strike": 0
+      },
+      {
+        "id": "coast-arc-11",
+        "type": "arc",
+        "trace": "coast",
+        "start": 11,
+        "end": 7,
+        "strike": 0
+      },
+      {
+        "id": "coast-arc-7.5",
+        "type": "arc",
+        "trace": "coast",
+        "start": 7.5,
+        "end": 3,
+        "strike": 0
+      },
+      {
+        "id": "backarc-rift-7.5",
+        "type": "rift",
+        "trace": "backarc",
+        "start": 7.5,
+        "end": 0,
+        "strike": 0
+      },
+      {
+        "id": "coast-arc-3",
+        "type": "arc",
+        "trace": "coast",
+        "start": 3,
+        "end": 0,
+        "strike": 0
+      }
+    ],
+    "angles": {
+      "arc": 0,
+      "grain": "Mexico provinces",
+      "arm": "Chapala",
+      "interior": 67.5,
+      "backarc": 0
+    },
+    "unknown": [
+      [
+        27,
+        24
+      ],
+      [
+        40,
+        32
+      ]
+    ],
+    "hiatus": [],
+    "margin": true,
+    "shortening": 0.005,
+    "source": "NE Japan",
+    "minimumYears": 90000000,
+    "arcYears": 78000000,
+    "coastal": {
+      "name": "Peru",
+      "windows": [
+        [
+          11,
+          8
+        ],
+        [
+          7,
+          5
+        ],
+        [
+          2.5,
+          0
+        ]
+      ],
+      "start": 0,
+      "end": 1000,
+      "metres": 1000,
+      "original": "Peru",
+      "width": 46.30082899238914,
+      "length": 496.4609513990581,
+      "fraction": 0.967034483095631,
+      "active": 7.5
+    },
+    "belts": [
+      {
+        "name": "Tell–Rif",
+        "trace": "interior",
+        "range": [
+          25,
+          26
+        ],
+        "km": 25.61912726261653,
+        "duration": 10
+      }
+    ],
+    "production": 18.5
+  },
+  {
+    "seed": 2109,
+    "older": "Brooks",
+    "younger": "Northland to Taupo",
+    "events": [
+      {
+        "id": "interior-collision-140",
+        "type": "collision",
+        "trace": "interior",
+        "start": 140,
+        "end": 120,
+        "strike": 82.5,
+        "km": 288.2609603128263
+      },
+      {
+        "id": "interior-collision-60",
+        "type": "collision",
+        "trace": "interior",
+        "start": 60,
+        "end": 45,
+        "strike": 82.5,
+        "km": 216.19572023461973
+      },
+      {
+        "id": "coast-arc-24",
+        "type": "arc",
+        "trace": "coast",
+        "start": 24,
+        "end": 15,
+        "strike": 105
+      },
+      {
+        "id": "coast-arc-18",
+        "type": "arc",
+        "trace": "coast",
+        "start": 18,
+        "end": 2,
+        "strike": 15
+      },
+      {
+        "id": "coast-arc-2",
+        "type": "arc",
+        "trace": "coast",
+        "start": 2,
+        "end": 0.34,
+        "strike": 15
+      },
+      {
+        "id": "backarc-rift-2",
+        "type": "rift",
+        "trace": "backarc",
+        "start": 2,
+        "end": 0,
+        "strike": 5
+      },
+      {
+        "id": "coast-arc-0.34",
+        "type": "arc",
+        "trace": "coast",
+        "start": 0.34,
+        "end": 0,
+        "strike": 15
+      }
+    ],
+    "angles": {
+      "arc": 15,
+      "grain": "Mexico provinces",
+      "arm": "Sumisu west",
+      "interior": 82.5,
+      "backarc": 5
+    },
+    "unknown": [
+      [
+        140,
+        24
+      ]
+    ],
+    "hiatus": [],
+    "margin": true,
+    "shortening": 0.013,
+    "source": "Pamir",
+    "minimumYears": 140000000,
+    "arcYears": 24000000,
+    "coastal": {
+      "name": "Viqueque",
+      "windows": [
+        [
+          3.35,
+          0
+        ]
+      ],
+      "start": -1500,
+      "end": 50,
+      "metres": 1550,
+      "original": "Sumba",
+      "width": 71.1150751565583,
+      "length": 492.25048711523414,
+      "fraction": 0.8358006947673857,
+      "active": 3.35
+    },
+    "belts": [
+      {
+        "name": "Brooks",
+        "trace": "interior",
+        "range": [
+          500,
+          600
+        ],
+        "km": 504.456680547446,
+        "duration": 35
+      }
+    ],
+    "production": 44
+  },
+  {
+    "seed": 2110,
+    "older": "Sevier",
+    "younger": "Northland to Taupo",
+    "events": [
+      {
+        "id": "interior-collision-150",
+        "type": "collision",
+        "trace": "interior",
+        "start": 150,
+        "end": 100,
+        "strike": 52.5,
+        "km": 143.38712284807116
+      },
+      {
+        "id": "coast-arc-24",
+        "type": "arc",
+        "trace": "coast",
+        "start": 24,
+        "end": 15,
+        "strike": 75
+      },
+      {
+        "id": "coast-arc-18",
+        "type": "arc",
+        "trace": "coast",
+        "start": 18,
+        "end": 2,
+        "strike": -15
+      },
+      {
+        "id": "coast-arc-2",
+        "type": "arc",
+        "trace": "coast",
+        "start": 2,
+        "end": 0.34,
+        "strike": -15
+      },
+      {
+        "id": "backarc-rift-2",
+        "type": "rift",
+        "trace": "backarc",
+        "start": 2,
+        "end": 0,
+        "strike": 75
+      },
+      {
+        "id": "coast-arc-0.34",
+        "type": "arc",
+        "trace": "coast",
+        "start": 0.34,
+        "end": 0,
+        "strike": -15
+      }
+    ],
+    "angles": {
+      "arc": -15,
+      "grain": "Mexico provinces",
+      "arm": "Colima",
+      "interior": 52.5,
+      "backarc": 75
+    },
+    "unknown": [
+      [
+        150,
+        24
+      ]
+    ],
+    "hiatus": [],
+    "margin": true,
+    "shortening": 0.01,
+    "source": "Central Andes",
+    "minimumYears": 150000000,
+    "arcYears": 24000000,
+    "coastal": {
+      "name": "South Chile",
+      "windows": [
+        [
+          10.9,
+          3.6
+        ]
+      ],
+      "start": 0,
+      "end": -1500,
+      "metres": -1500,
+      "original": "South Chile",
+      "width": 71.28102163551375,
+      "length": 251.073067355901,
+      "fraction": 0.32020868826657534,
+      "active": 7.300000000000001
+    },
+    "belts": [
+      {
+        "name": "Sevier",
+        "trace": "interior",
+        "range": [
+          100,
+          200
+        ],
+        "km": 143.38712284807116,
+        "duration": 50
+      }
+    ],
+    "production": 44
+  },
+  {
+    "seed": 2111,
+    "older": "Sevier",
+    "younger": "Northland to Taupo",
+    "events": [
+      {
+        "id": "interior-collision-150",
+        "type": "collision",
+        "trace": "interior",
+        "start": 150,
+        "end": 100,
+        "strike": 30,
+        "km": 188.0344208329916
+      },
+      {
+        "id": "coast-arc-24",
+        "type": "arc",
+        "trace": "coast",
+        "start": 24,
+        "end": 15,
+        "strike": 75
+      },
+      {
+        "id": "coast-arc-18",
+        "type": "arc",
+        "trace": "coast",
+        "start": 18,
+        "end": 2,
+        "strike": -15
+      },
+      {
+        "id": "coast-arc-2",
+        "type": "arc",
+        "trace": "coast",
+        "start": 2,
+        "end": 0.34,
+        "strike": -15
+      },
+      {
+        "id": "backarc-rift-2",
+        "type": "rift",
+        "trace": "backarc",
+        "start": 2,
+        "end": 0,
+        "strike": -5
+      },
+      {
+        "id": "coast-arc-0.34",
+        "type": "arc",
+        "trace": "coast",
+        "start": 0.34,
+        "end": 0,
+        "strike": -15
+      }
+    ],
+    "angles": {
+      "arc": -15,
+      "grain": "Mexico fold",
+      "arm": "Sumisu east",
+      "interior": 30,
+      "backarc": -5
+    },
+    "unknown": [
+      [
+        150,
+        24
+      ]
+    ],
+    "hiatus": [],
+    "margin": true,
+    "shortening": 0.013,
+    "source": "Pamir",
+    "minimumYears": 150000000,
+    "arcYears": 24000000,
+    "coastal": {
+      "name": "Viqueque",
+      "windows": [
+        [
+          3.35,
+          0
+        ]
+      ],
+      "start": -1500,
+      "end": 50,
+      "metres": 1550,
+      "original": "Viqueque",
+      "width": 28.178537962958217,
+      "length": 288.56050726026297,
+      "fraction": 0.23067431151866913,
+      "active": 3.35
+    },
+    "belts": [
+      {
+        "name": "Sevier",
+        "trace": "interior",
+        "range": [
+          100,
+          200
+        ],
+        "km": 188.0344208329916,
+        "duration": 50
+      }
+    ],
+    "production": 44
+  },
+  {
+    "seed": 2112,
+    "older": "New Caledonia",
+    "younger": "Western Mexico",
+    "events": [
+      {
+        "id": "coast-arc-90",
+        "type": "arc",
+        "trace": "coast",
+        "start": 90,
+        "end": 40,
+        "strike": 30
+      },
+      {
+        "id": "interior-collision-38",
+        "type": "collision",
+        "trace": "interior",
+        "start": 38,
+        "end": 34,
+        "strike": 30,
+        "km": 40
+      },
+      {
+        "id": "coast-arc-32",
+        "type": "arc",
+        "trace": "coast",
+        "start": 32,
+        "end": 28,
+        "strike": 30
+      },
+      {
+        "id": "backarc-rift-30",
+        "type": "rift",
+        "trace": "backarc",
+        "start": 30,
+        "end": 27,
+        "strike": -5
+      },
+      {
+        "id": "coast-arc-24",
+        "type": "arc",
+        "trace": "coast",
+        "start": 24,
+        "end": 20,
+        "strike": 30
+      },
+      {
+        "id": "backarc-rift-24",
+        "type": "rift",
+        "trace": "backarc",
+        "start": 24,
+        "end": 20,
+        "strike": -5
+      },
+      {
+        "id": "coast-arc-20",
+        "type": "arc",
+        "trace": "coast",
+        "start": 20,
+        "end": 10,
+        "strike": -15
+      },
+      {
+        "id": "backarc-rift-20",
+        "type": "rift",
+        "trace": "backarc",
+        "start": 20,
+        "end": 11,
+        "strike": -5
+      },
+      {
+        "id": "backarc-rift-12",
+        "type": "rift",
+        "trace": "backarc",
+        "start": 12,
+        "end": 6,
+        "strike": -5
+      },
+      {
+        "id": "coast-arc-11",
+        "type": "arc",
+        "trace": "coast",
+        "start": 11,
+        "end": 7,
+        "strike": -15
+      },
+      {
+        "id": "coast-arc-7.5",
+        "type": "arc",
+        "trace": "coast",
+        "start": 7.5,
+        "end": 3,
+        "strike": -15
+      },
+      {
+        "id": "backarc-rift-7.5",
+        "type": "rift",
+        "trace": "backarc",
+        "start": 7.5,
+        "end": 0,
+        "strike": -5
+      },
+      {
+        "id": "coast-arc-3",
+        "type": "arc",
+        "trace": "coast",
+        "start": 3,
+        "end": 0,
+        "strike": -15
+      }
+    ],
+    "angles": {
+      "arc": -15,
+      "grain": "Mexico fold",
+      "arm": "Sumisu east",
+      "interior": 30,
+      "backarc": -5
+    },
+    "unknown": [
+      [
+        27,
+        24
+      ],
+      [
+        40,
+        32
+      ]
+    ],
+    "hiatus": [],
+    "margin": true,
+    "shortening": 0.01,
+    "source": "Central Andes",
+    "minimumYears": 90000000,
+    "arcYears": 78000000,
+    "coastal": {
+      "name": "Crete",
+      "windows": [
+        [
+          5,
+          3
+        ]
+      ],
+      "start": -900,
+      "end": -300,
+      "metres": 600,
+      "original": "Crete",
+      "width": 35.39981034118682,
+      "length": 259.67752980068326,
+      "fraction": 0.42867680778726935,
+      "active": 2
+    },
+    "belts": [
+      {
+        "name": "New Caledonia",
+        "trace": "interior",
+        "range": [
+          40,
+          40
+        ],
+        "km": 40,
+        "duration": 4
+      }
+    ],
+    "production": 18.5
+  },
+  {
+    "seed": 2113,
+    "older": "New Caledonia",
+    "younger": "Central Andes",
+    "events": [
+      {
+        "id": "coast-arc-180",
+        "type": "arc",
+        "trace": "coast",
+        "start": 180,
+        "end": 120,
+        "strike": 15
+      },
+      {
+        "id": "coast-arc-110",
+        "type": "arc",
+        "trace": "coast",
+        "start": 110,
+        "end": 85,
+        "strike": 15
+      },
+      {
+        "id": "coast-arc-85",
+        "type": "arc",
+        "trace": "coast",
+        "start": 85,
+        "end": 65,
+        "strike": 15
+      },
+      {
+        "id": "coast-arc-65",
+        "type": "arc",
+        "trace": "coast",
+        "start": 65,
+        "end": 55,
+        "strike": 15
+      },
+      {
+        "id": "interior-collision-38",
+        "type": "collision",
+        "trace": "interior",
+        "start": 38,
+        "end": 34,
+        "strike": -40,
+        "km": 40
+      },
+      {
+        "id": "coast-arc-26",
+        "type": "arc",
+        "trace": "coast",
+        "start": 26,
+        "end": 0,
+        "strike": 15
+      }
+    ],
+    "angles": {
+      "arc": 15,
+      "grain": "Chile",
+      "arm": "Tepic",
+      "interior": -40,
+      "backarc": 37.5
+    },
+    "unknown": [
+      [
+        55,
+        26
+      ],
+      [
+        120,
+        110
+      ]
+    ],
+    "hiatus": [],
+    "margin": true,
+    "shortening": 0.005,
+    "source": "NE Japan",
+    "minimumYears": 180000000,
+    "arcYears": 141000000,
+    "coastal": {
+      "name": "Viqueque",
+      "windows": [
+        [
+          3.35,
+          0
+        ]
+      ],
+      "start": -1500,
+      "end": 50,
+      "metres": 1550,
+      "original": "Central Chile",
+      "width": 31.882792036049068,
+      "length": 205.43279852718115,
+      "fraction": 0.5695603324566036,
+      "active": 3.35
+    },
+    "belts": [
+      {
+        "name": "New Caledonia",
+        "trace": "interior",
+        "range": [
+          40,
+          40
+        ],
+        "km": 40,
+        "duration": 4
+      }
+    ],
+    "production": 18.5
+  },
+  {
+    "seed": 2114,
+    "older": "Mexican fold belt",
+    "younger": "East Java",
+    "events": [
+      {
+        "id": "interior-collision-93",
+        "type": "collision",
+        "trace": "interior",
+        "start": 93,
+        "end": 80,
+        "strike": 82.5,
+        "km": 77.38662478558365
+      },
+      {
+        "id": "interior-collision-75",
+        "type": "collision",
+        "trace": "interior",
+        "start": 75,
+        "end": 64,
+        "strike": 82.5,
+        "km": 65.48099020318617
+      },
+      {
+        "id": "interior-collision-55",
+        "type": "collision",
+        "trace": "interior",
+        "start": 55,
+        "end": 43,
+        "strike": 82.5,
+        "km": 71.4338074943849
+      },
+      {
+        "id": "coast-arc-45",
+        "type": "arc",
+        "trace": "coast",
+        "start": 45,
+        "end": 20,
+        "strike": 15
+      },
+      {
+        "id": "coast-arc-12",
+        "type": "arc",
+        "trace": "coast",
+        "start": 12,
+        "end": 0,
+        "strike": 15
+      }
+    ],
+    "angles": {
+      "arc": 15,
+      "grain": "Mexico provinces",
+      "arm": "Sumisu west",
+      "interior": 82.5,
+      "backarc": 5
+    },
+    "unknown": [
+      [
+        93,
+        45
+      ]
+    ],
+    "hiatus": [
+      [
+        20,
+        12
+      ]
+    ],
+    "margin": true,
+    "shortening": 0.013,
+    "source": "Pamir",
+    "minimumYears": 93000000,
+    "arcYears": 37000000,
+    "coastal": {
+      "name": "South Chile",
+      "windows": [
+        [
+          10.9,
+          3.6
+        ]
+      ],
+      "start": 0,
+      "end": -1500,
+      "metres": -1500,
+      "original": "Sumba",
+      "width": 25.991281832102686,
+      "length": 224.84549898654222,
+      "fraction": 0.7845513289794326,
+      "active": 7.300000000000001
+    },
+    "belts": [
+      {
+        "name": "Mexican fold belt",
+        "trace": "interior",
+        "range": [
+          146.66666666666666,
+          222.85714285714286
+        ],
+        "km": 214.3014224831547,
+        "duration": 36
+      }
+    ],
+    "production": 18.5
+  },
+  {
+    "seed": 2115,
+    "older": "Laramide",
+    "younger": "Northland to Taupo",
+    "events": [
+      {
+        "id": "interior-collision-70",
+        "type": "collision",
+        "trace": "interior",
+        "start": 70,
+        "end": 40,
+        "strike": -55,
+        "km": 41.8889973196201
+      },
+      {
+        "id": "coast-arc-24",
+        "type": "arc",
+        "trace": "coast",
+        "start": 24,
+        "end": 15,
+        "strike": 90
+      },
+      {
+        "id": "coast-arc-18",
+        "type": "arc",
+        "trace": "coast",
+        "start": 18,
+        "end": 2,
+        "strike": 0
+      },
+      {
+        "id": "coast-arc-2",
+        "type": "arc",
+        "trace": "coast",
+        "start": 2,
+        "end": 0.34,
+        "strike": 0
+      },
+      {
+        "id": "backarc-rift-2",
+        "type": "rift",
+        "trace": "backarc",
+        "start": 2,
+        "end": 0,
+        "strike": 10
+      },
+      {
+        "id": "coast-arc-0.34",
+        "type": "arc",
+        "trace": "coast",
+        "start": 0.34,
+        "end": 0,
+        "strike": 0
+      }
+    ],
+    "angles": {
+      "arc": 0,
+      "grain": "Chile",
+      "arm": "Sumisu east",
+      "interior": -55,
+      "backarc": 10
+    },
+    "unknown": [
+      [
+        70,
+        24
+      ]
+    ],
+    "hiatus": [],
+    "margin": true,
+    "shortening": 0.013,
+    "source": "Pamir",
+    "minimumYears": 70000000,
+    "arcYears": 24000000,
+    "coastal": {
+      "name": "Viqueque",
+      "windows": [
+        [
+          3.35,
+          0
+        ]
+      ],
+      "start": -1500,
+      "end": 50,
+      "metres": 1550,
+      "original": "Viqueque",
+      "width": 26.514407445210963,
+      "length": 434.04027884826064,
+      "fraction": 0.15979971224442124,
+      "active": 3.35
+    },
+    "belts": [
+      {
+        "name": "Laramide",
+        "trace": "interior",
+        "range": [
+          40,
+          50
+        ],
+        "km": 41.8889973196201,
+        "duration": 30
+      }
+    ],
+    "production": 44
+  },
+  {
+    "seed": 2116,
+    "older": "Sevier",
+    "younger": "Izu-Bonin",
+    "events": [
+      {
+        "id": "interior-collision-150",
+        "type": "collision",
+        "trace": "interior",
+        "start": 150,
+        "end": 100,
+        "strike": 82.5,
+        "km": 133.07574985083193
+      },
+      {
+        "id": "coast-arc-52",
+        "type": "arc",
+        "trace": "coast",
+        "start": 52,
+        "end": 25,
+        "strike": 15
+      },
+      {
+        "id": "backarc-rift-25",
+        "type": "rift",
+        "trace": "backarc",
+        "start": 25,
+        "end": 15,
+        "strike": 15
+      },
+      {
+        "id": "coast-arc-15",
+        "type": "arc",
+        "trace": "coast",
+        "start": 15,
+        "end": 0,
+        "strike": 15
+      }
+    ],
+    "angles": {
+      "arc": 15,
+      "grain": "Mexico provinces",
+      "arm": "Chapala",
+      "interior": 82.5,
+      "backarc": 15
+    },
+    "unknown": [
+      [
+        150,
+        52
+      ]
+    ],
+    "hiatus": [],
+    "margin": true,
+    "shortening": 0.013,
+    "source": "Pamir",
+    "minimumYears": 150000000,
+    "arcYears": 42000000,
+    "coastal": {
+      "name": "South Chile",
+      "windows": [
+        [
+          10.9,
+          3.6
+        ]
+      ],
+      "start": 0,
+      "end": -1500,
+      "metres": -1500,
+      "original": "South Chile",
+      "width": 68.97340045543388,
+      "length": 352.7846286073327,
+      "fraction": 0.06773628387600183,
+      "active": 7.300000000000001
+    },
+    "belts": [
+      {
+        "name": "Sevier",
+        "trace": "interior",
+        "range": [
+          100,
+          200
+        ],
+        "km": 133.07574985083193,
+        "duration": 50
+      }
+    ],
+    "production": 44
+  },
+  {
+    "seed": 2117,
+    "older": "Patagonia",
+    "younger": "East Java",
+    "events": [
+      {
+        "id": "interior-collision-88",
+        "type": "collision",
+        "trace": "interior",
+        "start": 88,
+        "end": 80,
+        "strike": -55,
+        "km": 4.401454887060977
+      },
+      {
+        "id": "interior-collision-80",
+        "type": "collision",
+        "trace": "interior",
+        "start": 80,
+        "end": 28,
+        "strike": -55,
+        "km": 28.60945676589635
+      },
+      {
+        "id": "coast-arc-45",
+        "type": "arc",
+        "trace": "coast",
+        "start": 45,
+        "end": 20,
+        "strike": 0
+      },
+      {
+        "id": "interior-collision-21",
+        "type": "collision",
+        "trace": "interior",
+        "start": 21,
+        "end": 18,
+        "strike": -55,
+        "km": 1.6505455826478663
+      },
+      {
+        "id": "interior-collision-18",
+        "type": "collision",
+        "trace": "interior",
+        "start": 18,
+        "end": 14,
+        "strike": -55,
+        "km": 2.2007274435304884
+      },
+      {
+        "id": "coast-arc-12",
+        "type": "arc",
+        "trace": "coast",
+        "start": 12,
+        "end": 0,
+        "strike": 0
+      }
+    ],
+    "angles": {
+      "arc": 0,
+      "grain": "Chile",
+      "arm": "Colima",
+      "interior": -55,
+      "backarc": 90
+    },
+    "unknown": [
+      [
+        88,
+        45
+      ]
+    ],
+    "hiatus": [
+      [
+        20,
+        12
+      ]
+    ],
+    "margin": true,
+    "shortening": 0.019,
+    "source": "Nepal Himalaya",
+    "minimumYears": 88000000,
+    "arcYears": 37000000,
+    "coastal": {
+      "name": "Peru",
+      "windows": [
+        [
+          11,
+          8
+        ],
+        [
+          7,
+          5
+        ],
+        [
+          2.5,
+          0
+        ]
+      ],
+      "start": 0,
+      "end": 1000,
+      "metres": 1000,
+      "original": "Peru",
+      "width": 58.05735195754096,
+      "length": 244.7128200903535,
+      "fraction": 0.5614623185247183,
+      "active": 7.5
+    },
+    "belts": [
+      {
+        "name": "Patagonia",
+        "trace": "interior",
+        "range": [
+          32,
+          40
+        ],
+        "km": 36.86218467913568,
+        "duration": 67
+      }
+    ],
+    "production": 18.5
+  },
+  {
+    "seed": 2118,
+    "older": "New Caledonia",
+    "younger": "Aleutian",
+    "events": [
+      {
+        "id": "coast-arc-47.8",
+        "type": "arc",
+        "trace": "coast",
+        "start": 47.8,
+        "end": 38,
+        "strike": -15
+      },
+      {
+        "id": "interior-collision-38",
+        "type": "collision",
+        "trace": "interior",
+        "start": 38,
+        "end": 34,
+        "strike": 30,
+        "km": 40
+      },
+      {
+        "id": "coast-arc-38",
+        "type": "arc",
+        "trace": "coast",
+        "start": 38,
+        "end": 27,
+        "strike": -15
+      },
+      {
+        "id": "coast-arc-27",
+        "type": "arc",
+        "trace": "coast",
+        "start": 27,
+        "end": 16,
+        "strike": -15
+      },
+      {
+        "id": "coast-arc-16",
+        "type": "arc",
+        "trace": "coast",
+        "start": 16,
+        "end": 11,
+        "strike": -15
+      },
+      {
+        "id": "coast-arc-11",
+        "type": "arc",
+        "trace": "coast",
+        "start": 11,
+        "end": 6,
+        "strike": -15
+      },
+      {
+        "id": "coast-arc-6",
+        "type": "arc",
+        "trace": "coast",
+        "start": 6,
+        "end": 0,
+        "strike": -15
+      }
+    ],
+    "angles": {
+      "arc": -15,
+      "grain": "Mexico fold",
+      "arm": "Sumisu east",
+      "interior": 30,
+      "backarc": -5
+    },
+    "unknown": [],
+    "hiatus": [],
+    "margin": true,
+    "shortening": 0.005,
+    "source": "NE Japan",
+    "minimumYears": 47800000,
+    "arcYears": 47800000,
+    "coastal": {
+      "name": "Crete",
+      "windows": [
+        [
+          5,
+          3
+        ]
+      ],
+      "start": -900,
+      "end": -300,
+      "metres": 600,
+      "original": "Crete",
+      "width": 49.406012950930744,
+      "length": 390.59852715581656,
+      "fraction": 0.30423279805108905,
+      "active": 2
+    },
+    "belts": [
+      {
+        "name": "New Caledonia",
+        "trace": "interior",
+        "range": [
+          40,
+          40
+        ],
+        "km": 40,
+        "duration": 4
+      }
+    ],
+    "production": 44
+  }
+]

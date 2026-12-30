@@ -1,0 +1,13 @@
+group,name,lat,lon,hot
+margin,BC interior,52,-123,1
+margin,Interior Alaska,64.5,-151,1
+margin,Patagonia,-44,-69,1
+margin,Great Basin,39,-116,1
+interior,Superior,51,-88,0
+interior,Yilgarn,-29,120,0
+interior,Siberian Platform,63,111,0
+interior,Baltic Shield,64,26,0
+plateau,Southern Tibet,29.5,91,0
+plateau,Qiangtang,34,89,1
+plateau,Western Tibet,31,81,0
+plateau,Central Iran,32,54,1

@@ -132,7 +132,7 @@ function belt(r, n, angle, off) {
   const c = Math.cos(angle), s = Math.sin(angle), x0 = SHEET.w / 2 + off * c, y0 = SHEET.h / 2 + off * s, k = r.normal() / 1.6e6, o = r.u() * 1e7;
   return (x, y) => { const a = (x - x0) * c + (y - y0) * s, v = -(x - x0) * s + (y - y0) * c; return [a + k * v * v + 34e3 * n(v + o, o, 1.7e5) + rough(n, v + o, a + o, 9e3, 5e4), v]; };
 }
-export function past(r, n) {
+export function past(r, n, place, plan) {
   const turn = () => r.between(0, Math.PI), oldA = turn(), wide = SHEET.w, eps = [], years = Math.min(140e6, M.edgeAge(r)), names = [];
   // 1. the old belt, its folds and granites
   const OB = belt(r, n, oldA, r.between(-.45, .45) * wide), oldW = H.oldWide(r), fL = 14.5e3 * r.between(.76, 1.24);
@@ -148,8 +148,8 @@ export function past(r, n) {
   pile(r, { limestone: 42, sandstone: 19, shale: 26 }, M.platformBed, r => 4000); M.platformAll(r);
   const cover = strata(own, 'flat', DEEPEST), swell = field(n, own, 'thick'), lid = (x, y) => sag(swell.share(swell.at(x, y)));
   // rifts: stretches set side by side, each a set of tilted blocks
-  const rift = (angle, off, from, to, label) => {
-    const B = belt(r, n, angle, off), F = [], w = H.riftWide(r); names.push(label);
+  const rift = (angle, off, from, to, label, random = r, axis) => {
+    const r = random, B = axis ?? belt(r, n, angle, off), F = [], w = H.riftWide(r); names.push(label);
     for (let v = -4e5; v < 4e5;) { const L = H.riftLong(r), step = r.normal() * 22e3, side = r.u() < .5 ? 1 : -1; for (let a = -w / 2; a < w / 2; a += Math.max(7e3, H.faultGap(r))) for (let q = 0; q < L;) { const l = Math.min(L, H.fault(r)); F.push([a + step, v + q + l / 2, l / 2, Math.min(H.slip(r), .03 * l ** .92 / (to - from)), side]); // a fault stops at the drop its length allows
       q += l * .9; } v += L; }
     eps.push({ faults: true, from, to, U: (x, y) => { const [a, v] = B(x, y); let s = 0; for (const [b, m, l, k, side] of F) { const e = (v - m) / l, d = (a - b) * side; if (Math.abs(e) < 1) s += k * fade(e) * (d > 0 ? .3 * Math.exp(-d / 9e3) : -.7 * Math.exp(d / 11e3)); } return s; } });
@@ -188,28 +188,70 @@ export function past(r, n) {
     breaks(t, Math.min(years, t + L), firm); t += L;
   }
   // 5. today
-  const draw = r.u(), act = draw < .66 ? 0 : draw < .66 + .34 * 4 / 10 ? .5 : .9, last = Math.min(years * .6, 25e6), begin = years - last; let vents = null, tag, volcanic = () => 0;
-  if (act < .4) { tag = 'quiet shore'; if (r.u() < .6) rift(turn(), r.between(-.1, .5) * wide, years - Math.min(last, 12e6), years, 'young faulted hills'); }
-  else if (act < .7) { // crusts colliding, inland of the shore, following the old grain where it can
-    tag = 'collision'; const B = belt(r, n, r.u() < .5 ? oldA + .3 * r.normal() : turn(), r.between(.05, .5) * wide), W = r.between(65e3, 200e3), U = M.lift(r), most = 1e3 * H.pushMeet(own), end = r.between(-2e5, 1.5e5), dir = r.u() < .5 ? 1 : -1;
-    for (let a = -W / 2; a < W / 2; a += Math.max(5e3, M.gap(r))) for (let v = -5e5; v < 5e5;) { const L = M.thrust(r); r.logn(1, M.liftWithin); v += L * .95; } // ponytail: the old draws are still made, so the rest of the land stays the same
-    const share = v => smooth(-6e4, 9e4, (v - end) * dir); // a belt ends somewhere
-    // Thrusts take turns. Each slips as far as its length allows, then it is spent and the push moves to new ones. How long a turn
-    // lasts is not chosen: it is what those slips lift, over the rise of the whole belt. That also shares out the rise unevenly.
-    const turnOf = () => { const F = []; for (let a = -W / 2 + 1e4 * own.u(); a < W / 2; a += Math.max(5e3, M.gap(own))) for (let v = -5e5 - 9e4 * own.u(); v < 5e5;) { const L = M.thrust(own); F.push([a, v + L / 2, L / 2, DIP * .03 * L ** .92]); v += L; } return F; };
-    const stack = (F, a, v) => { let s = 0; for (const [b, m, l, k] of F) { const d = (a - b) / 14e3; if (d <= -1 || d >= 4) continue; const e = (v - m) / l; if (e < 1 && e > -1) s += k * fade(e) * (d < 0 ? Math.exp(-((d / .25) ** 2)) : Math.exp(-d)); } return s; };
-    for (let t = begin; t < years;) {
-      const F = [turnOf()], mean = () => { let s = 0, c = 0; for (let a = -W / 2; a < W / 2; a += 6e3) for (let v = -4e5; v < 4e5; v += 2e4) { for (const f of F) s += stack(f, a, v); c++; } return s / c; };
-      let lifts = mean(); while (lifts / U < years / 200) { F.push(turnOf()); lifts = mean(); } // technical: turns shorter than the weather is redone go together
-      const T = lifts / U; eps.push({ held: most, from: t, to: Math.min(years, t + T), U: (x, y) => { const [a, v] = B(x, y), q = share(v); if (!q || Math.abs(a) > W) return 0; let s = 0; for (const f of F) s += stack(f, a, v); return q * s / T; } }); t += T;
+  const arcs = [], bursts = [];
+  function episode(r, own, act, begin, until, angle = shoreA, axis, last) {
+    let vents = null, tag;
+    if (act < .4) { tag = 'quiet shore'; if (r.u() < .6) rift(turn(), r.between(-.1, .5) * wide, years - Math.min(last, 12e6), years, 'young faulted hills'); }
+    else if (act < .7) { // crusts colliding, inland of the shore, following the old grain where it can
+      tag = 'collision'; const B = axis ?? belt(r, n, r.u() < .5 ? oldA + .3 * r.normal() : turn(), r.between(.05, .5) * wide), W = r.between(65e3, 200e3), U = M.lift(r), most = 1e3 * H.pushMeet(own), end = r.between(-2e5, 1.5e5), dir = r.u() < .5 ? 1 : -1;
+      for (let a = -W / 2; a < W / 2; a += Math.max(5e3, M.gap(r))) for (let v = -5e5; v < 5e5;) { const L = M.thrust(r); r.logn(1, M.liftWithin); v += L * .95; } // ponytail: the old draws are still made, so the rest of the land stays the same
+      const share = v => smooth(-6e4, 9e4, (v - end) * dir); // a belt ends somewhere
+      // Thrusts take turns. Each slips as far as its length allows, then it is spent and the push moves to new ones. How long a turn
+      // lasts is not chosen: it is what those slips lift, over the rise of the whole belt. That also shares out the rise unevenly.
+      const turnOf = () => { const F = []; for (let a = -W / 2 + 1e4 * own.u(); a < W / 2; a += Math.max(5e3, M.gap(own))) for (let v = -5e5 - 9e4 * own.u(); v < 5e5;) { const L = M.thrust(own); F.push([a, v + L / 2, L / 2, DIP * .03 * L ** .92]); v += L; } return F; };
+      const stack = (F, a, v) => { let s = 0; for (const [b, m, l, k] of F) { const d = (a - b) / 14e3; if (d <= -1 || d >= 4) continue; const e = (v - m) / l; if (e < 1 && e > -1) s += k * fade(e) * (d < 0 ? Math.exp(-((d / .25) ** 2)) : Math.exp(-d)); } return s; };
+      for (let t = begin; t < until;) {
+        const F = [turnOf()], mean = () => { let s = 0, c = 0; for (let a = -W / 2; a < W / 2; a += 6e3) for (let v = -4e5; v < 4e5; v += 2e4) { for (const f of F) s += stack(f, a, v); c++; } return s / c; };
+        let lifts = mean(); while (lifts / U < years / 200) { F.push(turnOf()); lifts = mean(); } // technical: turns shorter than the weather is redone go together
+        const T = lifts / U; eps.push({ held: most, from: t, to: Math.min(until, t + T), U: (x, y) => { const [a, v] = B(x, y), q = share(v); if (!q || Math.abs(a) > W) return 0; let s = 0; for (const f of F) s += stack(f, a, v); return q * s / T; } }); t += T;
+      }
+    } else { // sea floor going down under the shore
+      // Rotate the inherited margin about the map centre into the palaeo-arc frame.
+      const cs = Math.cos(angle), ss = Math.sin(angle), c = Math.cos(shoreA - angle), s = Math.sin(shoreA - angle);
+      const distance = angle === shoreA ? inland : (x, y) => {
+        const u = x - wide / 2, v = y - SHEET.h / 2;
+        return inland(wide / 2 + c * u - s * v, SHEET.h / 2 + s * u + c * v);
+      };
+      tag = 'volcanic coast'; const U = M.arcLift(r) * 2, most = 1e3 * H.pushArc(own), line = r.between(90e3, 190e3), ridge = r.between(15e3, 45e3), gap = M.vents(r), band = M.band(r);
+      eps.push({ held: most, from: begin, to: until, U: (x, y) => { const u = distance(x, y), w = x * -ss + y * cs, a = .9 + 1.1 * n(w, 1e5, 9e4), b = .9 + 1.1 * n(w, 7e5, 1.1e5); return U * (Math.max(0, a) * Math.exp(-(((u - ridge) / 17e3) ** 2)) + Math.max(0, b) * Math.exp(-(((u - line) / 42e3) ** 2)) - .25 * Math.exp(-(((u - (ridge + line) / 2) / 25e3) ** 2))); } });
+      arcs.push((x, y) => Math.abs(distance(x, y) - line) < band / 2 ? 1 : 0);
+      vents = { rate: 1.5e6 * gap / 1e6, place: () => { for (let q = 0; q < 60; q++) { const x = r.between(-7e4, wide + 7e4), y = r.between(-7e4, SHEET.h + 7e4); if (Math.abs(distance(x, y) - line) < band / 2) return [x, y]; } } };
     }
-  } else { // sea floor going down under the shore
-    tag = 'volcanic coast'; const U = M.arcLift(r) * 2, most = 1e3 * H.pushArc(own), line = r.between(90e3, 190e3), ridge = r.between(15e3, 45e3), gap = M.vents(r), band = M.band(r);
-    eps.push({ held: most, from: begin, to: years, U: (x, y) => { const u = inland(x, y), w = x * -ss + y * cs, a = .9 + 1.1 * n(w, 1e5, 9e4), b = .9 + 1.1 * n(w, 7e5, 1.1e5); return U * (Math.max(0, a) * Math.exp(-(((u - ridge) / 17e3) ** 2)) + Math.max(0, b) * Math.exp(-(((u - line) / 42e3) ** 2)) - .25 * Math.exp(-(((u - (ridge + line) / 2) / 25e3) ** 2))); } });
-    volcanic = (x, y) => Math.abs(inland(x, y) - line) < band / 2 ? 1 : 0;
-    vents = { rate: 1.5e6 * gap / 1e6, place: () => { for (let q = 0; q < 60; q++) { const x = r.between(-7e4, wide + 7e4), y = r.between(-7e4, SHEET.h + 7e4); if (Math.abs(inland(x, y) - line) < band / 2) return [x, y]; } } };
+    names.unshift(tag);
+    if (vents) {
+      let next = begin;
+      bursts.push((t, span, h, lava, g) => {
+        for (; next < t + span && (!plan || next < until); next += -Math.log(1 - r.u()) * vents.rate) {
+          const p = vents.place(); if (p) cone(r, p, h, lava, g);
+        }
+      });
+    }
   }
-  names.unshift(tag);
+  if (!plan) {
+    const draw = r.u(), act = draw < .66 ? 0 : draw < .66 + .34 * 4 / 10 ? .5 : .9, last = Math.min(years * .6, 25e6), begin = years - last;
+    episode(r, own, act, begin, years, shoreA, undefined, last);
+  } else {
+    // Ages in Ma before present. Separate streams keep the shared event identical
+    // when an earlier event is inserted. Equal axis names reuse one curved trace.
+    const axes = new Map(), ids = new Set();
+    let oldest = Infinity;
+    for (const { id, type, start, end, strike, trace = id } of plan.events) {
+      if (!id || ids.has(id) || !(start <= oldest && start > end && end >= 0 && start * 1e6 <= years) ||
+          !Number.isFinite(strike) || !['arc', 'collision', 'rift'].includes(type)) throw Error('Invalid episode ' + id);
+      ids.add(id); oldest = start;
+      const angle = strike * Math.PI / 180, begin = years - start * 1e6, until = years - end * 1e6;
+      const random = stream(plan.seed, 'event ' + id);
+      if (type !== 'arc' && !axes.has(trace)) {
+        const a = stream(plan.seed, 'axis ' + trace);
+        axes.set(trace, { angle, line: belt(a, n, angle, a.between(.05, .5) * wide) });
+      }
+      const axis = axes.get(trace);
+      if (axis && axis.angle !== angle) throw Error('Inconsistent trace ' + trace);
+      if (type === 'rift') rift(angle, 0, begin, until, id, random, axis.line);
+      else episode(random, stream(plan.seed, 'slip ' + id), type === 'collision' ? .5 : .9, begin, until, angle, axis?.line);
+    }
+  }
+  const volcanic = (x, y) => +arcs.some(test => test(x, y));
   const S = { name: names.join(', '), key: 'past', Te: r.between(18e3, 55e3), years, inland,
     // Flat beds were laid at sea level or just under it, so the land begins there, on whatever swell the mantle then held up.
     first: (x, y) => { const u = inland(x, y); return heave0(x, y) + (u < 0 ? sea(u) : H.oldStands * inOld(x, y) * smooth(-2e3, 2.5e4, u) + 12 + 25 * n(x, y, 2e4) * smooth(0, 3e4, u) + 6 * n(x, y, 5e3)); },
@@ -219,7 +261,7 @@ export function past(r, n) {
       const book = () => ({ cover: cover.list, fold: foldBeds.list, lid: lidT, fo, old, top, base, firm: Float32Array.from({ length: N }, (_, i) => firm(g.X[i], g.Y[i])), volcanic: Uint8Array.from({ length: N }, (_, i) => volcanic(g.X[i], g.Y[i])) }); // what lies where, for the search for ores
       return { rises: rises.filter(e => e.U), inland: inl, book, rock: (i, d) => d < lidT[i] ? cover(d) || ROCK.shale : d > top[i] ? ROCK.granite : old[i] > .1 && fo[i] + d < 8800 ? foldBeds(Math.max(0, fo[i] + d)) || base[i] : base[i] };
     } };
-  if (vents) { let next = begin; S.burst = (t, span, h, lava, g) => { for (; next < t + span; next += -Math.log(1 - r.u()) * vents.rate) { const p = vents.place(); if (p) cone(r, p, h, lava, g); } }; }
+  if (bursts.length) S.burst = (...args) => { for (const burst of bursts) burst(...args); };
   return S;
 }
 function cone(r, [x0, y0], h, lava, g) {

@@ -1,3 +1,5 @@
+> Historical experiment at 4e63254. The worldwide curve has been withdrawn from this worktree. Do not ship its products or use the former travel rankings. See [current study](../belt/README.md).
+
 # Longer histories changed the terrain more reliably than travel
 
 [Claude's comparison sheet](lands.png) · [Experimental design, chronology and sources](METHOD.md) · [Travel validation](../travel/README.md) · [All scores](times.csv) · [Separate effects](effects.csv) · [Width, supply and area audit](audit.csv) · [Local elevation archive](raw/lands.zip)

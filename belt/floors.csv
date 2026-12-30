@@ -1,0 +1,11 @@
+seed,mode,window,lows,closed30,flat_mm,flat_m
+13,capped,frame,1178,595,0,194
+13,capped,north,236,151,0,98
+13,capped,south,94,63,0,0
+13,fixed,frame,591,162,0,1196
+13,fixed,north,24,3,0,214
+13,fixed,south,19,3,0,759
+16,capped,frame,2000,1023,0,1692
+16,capped,east,217,199,0,64
+16,fixed,frame,945,245,8,4894
+16,fixed,east,0,0,0,19

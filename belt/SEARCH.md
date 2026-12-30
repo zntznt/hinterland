@@ -1,1 +1,5 @@
 Time check tests whether travel can distinguish high barriers independently of journey length. Reuse the frozen timecheck graph, crop and climate machinery and terrain tiles. No new mobility model.
+Overlapping belt forcing can raise artificial continuous ranges. Thompson and related Pamir syntheses, Schmidt et al. 2011, Frontiers 2022 967529 and geological Honshu rates inform a common shortening ceiling. Reuse the engine's finite thrust slip, dip and triangular along-strike taper. Never substitute horizontal speed for uplift.
+Pits affect plain traversability and drainage. Use existing stage callbacks and matched elevation, water, sediment and lava rasters to identify which operation introduces the texture before any fix.
+The test of fewer holes versus new flat plains reuses 16-lakes/study/closed.py and the exact e122883 kernel. No new lake design.
+For an original history, check GPlates, GPlately, Bradley, Hasterok, Macrostrat, GEOROC, GVP and regional episodes first. See PROPOSAL.md for roles and limits.

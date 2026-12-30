@@ -1,3 +1,4 @@
+import {section} from './shortening.mjs';
 // What each kind of crust does. A setting says how fast rock rises where and when, what lies under
 // the ground, and what the surface looked like when the story begins. It never says what the land looks like now.
 // Numbers marked gap are stand-ins until research/45-crust-numbers.md has them.
@@ -193,7 +194,7 @@ export function past(r, n, place, plan) {
     let vents = null, tag;
     if (act < .4) { tag = 'quiet shore'; if (r.u() < .6) rift(turn(), r.between(-.1, .5) * wide, years - Math.min(last, 12e6), years, 'young faulted hills'); }
     else if (act < .7) { // crusts colliding, inland of the shore, following the old grain where it can
-      tag = 'collision'; const B = axis ?? belt(r, n, r.u() < .5 ? oldA + .3 * r.normal() : turn(), r.between(.05, .5) * wide), W = plan && !plan.legacyWidth ? M.belt(r) : r.between(65e3, 200e3), U = M.lift(r), most = 1e3 * H.pushMeet(own), end = r.between(-2e5, 1.5e5), dir = r.u() < .5 ? 1 : -1;
+      tag = 'collision'; const B = axis ?? belt(r, n, r.u() < .5 ? oldA + .3 * r.normal() : turn(), r.between(.05, .5) * wide), W = M.belt(r), U = M.lift(r), most = 1e3 * H.pushMeet(own), end = r.between(-2e5, 1.5e5), dir = r.u() < .5 ? 1 : -1;
       widths.push(W);
       for (let a = -W / 2; a < W / 2; a += Math.max(5e3, M.gap(r))) for (let v = -5e5; v < 5e5;) { const L = M.thrust(r); r.logn(1, M.liftWithin); v += L * .95; } // ponytail: the old draws are still made, so the rest of the land stays the same
       const share = v => smooth(-6e4, 9e4, (v - end) * dir); // a belt ends somewhere
@@ -204,7 +205,9 @@ export function past(r, n, place, plan) {
       for (let t = begin; t < until;) {
         const F = [turnOf()], mean = () => { let s = 0, c = 0; for (let a = -W / 2; a < W / 2; a += 6e3) for (let v = -4e5; v < 4e5; v += 2e4) { for (const f of F) s += stack(f, a, v); c++; } return s / c; };
         let lifts = mean(); while (lifts / U < years / 200) { F.push(turnOf()); lifts = mean(); } // technical: turns shorter than the weather is redone go together
-        const T = lifts / U; eps.push({ held: most, from: t, to: Math.min(until, t + T), U: (x, y) => { const [a, v] = B(x, y), q = share(v); if (!q || Math.abs(a) > W) return 0; let s = 0; for (const f of F) s += stack(f, a, v); return q * s / T; } }); t += T;
+        const T = lifts / U, slip = plan?.shortening ? section(F,T,DIP) : null;
+        const heave = slip && ((x,y) => {const v=B(x,y)[1]; return share(v)*slip.at(v);});
+        eps.push({ heave, peak:slip?.peak, held: most, from: t, to: Math.min(until, t + T), U: (x, y) => { const [a, v] = B(x, y), q = share(v); if (!q || Math.abs(a) > W) return 0; let s = 0; for (const f of F) s += stack(f, a, v); return q * s / T; } }); t += T;
       }
     } else { // sea floor going down under the shore
       // Rotate the inherited margin about the map centre into the palaeo-arc frame.
@@ -252,15 +255,18 @@ export function past(r, n, place, plan) {
       else episode(random, stream(plan.seed, 'slip ' + id), type === 'collision' ? .5 : .9, begin, until, angle, axis?.line);
     }
   }
+  // For parallel traces belt() uses the same along-strike coordinate regardless of offset.
+  // For nonparallel belts use the sum of peak demands as a conservative bound.
+  const parallel = new Set(plan?.events.filter(e=>e.type==='collision').map(e=>e.strike)).size <= 1;
   const volcanic = (x, y) => +arcs.some(test => test(x, y));
   const S = { name: names.join(', '), key: 'past', Te: r.between(18e3, 55e3), years, inland,
     // Flat beds were laid at sea level or just under it, so the land begins there, on whatever swell the mantle then held up.
     first: (x, y) => { const u = inland(x, y); return heave0(x, y) + (u < 0 ? sea(u) : H.oldStands * inOld(x, y) * smooth(-2e3, 2.5e4, u) + 12 + 25 * n(x, y, 2e4) * smooth(0, 3e4, u) + 6 * n(x, y, 5e3)); },
     on: (g, still, since = 0) => { // still: the ground has finished moving; since: nothing that ended before is needed
-      const N = g.N, f = () => new Float64Array(N), lidT = f(), fo = f(), old = f(), top = f(), inl = f(), base = [], rises = eps.map((e, k) => ({ k, wide: e.wide, held: e.held, faults: e.faults, from: e.from, to: e.to, U: e.to < since ? null : f() }));
-      for (let i = 0; i < N; i++) { const x = g.X[i], y = g.Y[i]; lidT[i] = lid(x, y); fo[i] = fold(x, y); old[i] = inOld(x, y); top[i] = oldBody(x, y); inl[i] = inland(x, y); base[i] = bases[block(x, y)](x, y); if (!still) eps.forEach((e, k) => { if (rises[k].U) rises[k].U[i] = e.U(x, y); }); }
+      const N = g.N, f = () => new Float64Array(N), lidT = f(), fo = f(), old = f(), top = f(), inl = f(), base = [], rises = eps.map((e, k) => ({ k, peak:e.peak, rate:!still && parallel && e.heave && e.to>=since ? f() : null, wide: e.wide, held: e.held, faults: e.faults, from: e.from, to: e.to, U: e.to < since ? null : f() }));
+      for (let i = 0; i < N; i++) { const x = g.X[i], y = g.Y[i]; lidT[i] = lid(x, y); fo[i] = fold(x, y); old[i] = inOld(x, y); top[i] = oldBody(x, y); inl[i] = inland(x, y); base[i] = bases[block(x, y)](x, y); if (!still) eps.forEach((e, k) => { if (rises[k].U) rises[k].U[i] = e.U(x, y); if(rises[k].rate) rises[k].rate[i]=e.heave(x,y); }); }
       const book = () => ({ cover: cover.list, fold: foldBeds.list, lid: lidT, fo, old, top, base, firm: Float32Array.from({ length: N }, (_, i) => firm(g.X[i], g.Y[i])), volcanic: Uint8Array.from({ length: N }, (_, i) => volcanic(g.X[i], g.Y[i])) }); // what lies where, for the search for ores
-      return { rises: rises.filter(e => e.U), inland: inl, book, rock: (i, d) => d < lidT[i] ? cover(d) || ROCK.shale : d > top[i] ? ROCK.granite : old[i] > .1 && fo[i] + d < 8800 ? foldBeds(Math.max(0, fo[i] + d)) || base[i] : base[i] };
+      return { shortening:plan?.shortening, rises: rises.filter(e => e.U), inland: inl, book, rock: (i, d) => d < lidT[i] ? cover(d) || ROCK.shale : d > top[i] ? ROCK.granite : old[i] > .1 && fo[i] + d < 8800 ? foldBeds(Math.max(0, fo[i] + d)) || base[i] : base[i] };
     } };
   if (plan) S.widths = widths;
   if (bursts.length) S.burst = (...args) => { for (const burst of bursts) burst(...args); };

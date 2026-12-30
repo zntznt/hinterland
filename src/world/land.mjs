@@ -1,3 +1,4 @@
+import {allowance} from './shortening.mjs';
 // The land: crust, time, water and weather. Nothing here says where a mountain or a valley goes.
 // A setting raises rock at measured speeds; rivers fed by the drawn sky cut it; the crust bends
 // under what is left. Metres, years. Row 0 is the north edge.
@@ -242,7 +243,17 @@ function spreadOver(a, wide) { // mean over a square of that width
 const wider = (g, h) => spreadOver(toCoarse(g, h.map(v => Math.max(0, v))), NUM.crustDeep); // forces even out over about the depth of the crust
 function rising(ground, t, out, g, broad, wide) { // wide: only what moves the neighbouring country too
   if (!ground.rises) { out.set(ground.rise); return; }
-  out.fill(0); for (const e of ground.rises) if (t >= e.from && t <= e.to && (!wide || e.wide)) for (let i = 0; i < out.length; i++) if (e.U[i]) out[i] += e.held && broad ? e.U[i] * room(fromCoarse(broad, g.X[i], g.Y[i]), e.held) : e.U[i];
+  out.fill(0);
+  const active = ground.rises.filter(e => t >= e.from && t <= e.to && (!wide || e.wide));
+  const thrusts = ground.shortening ? active.filter(e => e.peak && t < e.to) : [];
+  for (const e of active) {
+    if (e.peak && t === e.to) continue;
+    for (let i = 0; i < out.length; i++) if (e.U[i]) {
+      const factor = e.peak ? allowance(thrusts,ground.shortening,i) : 1;
+      const lift = e.U[i]*factor;
+      out[i] += e.held && broad ? lift * room(fromCoarse(broad, g.X[i], g.Y[i]), e.held) : lift;
+    }
+  }
 }
 // Slip on a fault moves rock, it makes none: where a block drops, the crust is lighter and floats back up, its neighbours with it.
 // Over wide country the drops and climbs even out; how wide is up to the stiffness of the plate.
@@ -293,20 +304,6 @@ export function riverSupply([km2, mm, T, relief]) {
   if (!(mm > 0)) return null;
   return { A: km2 * 1e6, Q: mm * 1e3 * km2, P: mudOf(km2, mm, T, relief) };
 }
-// Experimental historical boundary. On the fine grid, keep the parent's
-// delivered flux at handoff and apply only subsequent relative changes.
-function incomingHistory(S, into, handoff) {
-  if (!S.outside || !into.list.length) return;
-  const [q0, p0] = S.outside.relative(handoff);
-  const base = into.list.map(i => [i, into.Q[i] / q0, into.P[i] / p0]);
-  return age => {
-    const [q, p] = S.outside.relative(age);
-    for (const [i, water, mud] of base) {
-      into.Q[i] = water * q;
-      into.P[i] = mud * p;
-    }
-  };
-}
 function comeIn(r, g, h, inner, like, into, analogue) {
   const near = INTO.map(w => [((w[0] - like[0]) / .2) ** 2 + ((w[1] - like[1]) / 5) ** 2 + (Math.log((w[2] + 50) / (like[2] + 50)) / .4) ** 2, w]).sort((a, b) => a[0] - b[0]).slice(0, 50), rivers = analogue ?? r.pick(near)[1][3];
   const side = []; for (let i = 0; i < g.N; i++) if (inner[i]) side.push(i); if (!side.length) return; const reach = 45e3;
@@ -351,10 +348,8 @@ export function growLand(seed, place, setting, { log = () => {}, dx = CELL, step
   }
   { sky(h, g, L.ground, run); const P = rain(toCoarse(g, h), year, 1)[0]; let n = 0, T = 0, p = 0; for (let i = 0; i < N; i++) if (h[i] > 0) { n++; p += fromCoarse(P, g.X[i], g.Y[i]); for (let m = 0; m < 12; m++) T += (seaLevelTemp(place, L.ground.inland[i] / 1e3, m) - lapse(place, m) * h[i] / 1e3) / 12; }
     if (!S.alone) comeIn(stream(seed, 'rivers from beyond'), g, h, inner, [n / N, T / n, p / n], into, S.outside?.records); }
-  const supplyAt = incomingHistory(S, into, 0);
   let broad = null;
   for (let t = 0; t < stop; t++) {
-    supplyAt?.(S.years - (t + .5) * dt);
     const keep = t % every > 0;
     // An edge that sinks under the sea lets it in, as the country beyond has sunk too; one that rises out of it is land again.
     if (!keep) { let turned = false; for (const i of edge) { const under = h[i] <= 0 && !inner[i] ? 1 : 0; if (under !== gate[i]) { gate[i] = under; turned = true; } } if (turned) { open.set(doors(g, h, gate)); for (const i of edge) if (inner[i]) open[i] = 0; } }
@@ -457,7 +452,6 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets
     const is = sag(), move = is.map((v, i) => (was[i] - v) / since); was = is; since = 0; broad = wider(g, h);
     for (let i = 0; i < N; i++) { bent[i] = fromCoarse(move, g.X[i], g.Y[i]); }
   };
-  const supplyAt = incomingHistory(S, into, S.years - begin);
   const outlets = ring;
   let delivered = 0, eroded = 0;
   // One random field per original fine interval, including each sea-level
@@ -467,7 +461,6 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets
   let mud; const act = (years, steps, sea, divisions) => {
     const dt = years / steps;
     for (let t = 0; t < steps; t++) {
-      supplyAt?.(S.years - clock - dt / 2);
       const first = t % divisions === 0;
       if (first) epoch++;
       const keep = routing === 'fixed' && !first;

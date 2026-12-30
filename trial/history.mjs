@@ -43,24 +43,15 @@ export const histories=[
   e('island-arc','arc',1.7,0,22.5)
  ]
 ];
-export function scale(table,age){
- const t=Math.max(0,age/1e6);
- const j=table.findIndex(([k])=>k>=t);
- if(j<0)throw Error('outside sediment record');
- if(!j)return table[0].slice(1);
- const a=table[j-1],b=table[j],f=(t-a[0])/(b[0]-a[0]);
- return [1,2].map(i=>a[i]+(b[i]-a[i])*f);
-}
-export function scenario(seed,version){
+export function scenario(seed,version="capped"){
+ if(!['open','capped'].includes(version)) throw Error('Archived factorial study. Use 19-time at 4e63254 for its methods.');
+ // Whole-belt horizontal shortening in m/yr. Sources and extrapolation in belt/README.md.
  const group=Math.floor((seed-11)/2),events=histories[group];
- const plan={seed,events,legacyWidth:['base','river'].includes(version),minimumYears:events[0].start*1e6};
+ const plan={seed,events,shortening:version==='capped'?([null,0.013,0.005][group]):null,minimumYears:events[0].start*1e6};
  const place=['ws','or','nz'][group];
  const setting=(r,n,p)=>{
   const S=past(r,n,p,plan);
-  if(['river','both'].includes(version)){
-   const table=JSON.parse(fs.readFileSync('trial/flux.json'));
-   S.outside={records:JSON.parse(fs.readFileSync('trial/donors.json'))[seed].record[3],relative:age=>scale(table,age)};
-  }
+  S.outside={records:JSON.parse(fs.readFileSync('trial/donors.json'))[seed].record[3]};
   return S;
  };
  return {place,setting};

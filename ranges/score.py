@@ -56,7 +56,7 @@ if __name__=='__main__':
  from collect import collect
  stage=sys.argv[1]
  names=collect(stage)
- target=Path('ranges/'+('stages' if stage!='all' else 'results')+'.csv')
+ target=Path('ranges/'+('isolated' if stage=='isolated' else 'stages' if stage!='all' else 'results')+'.csv')
  rows={r['name']:r for r in csv.DictReader(target.open())} if target.exists() else {}
  for n in names+([] if stage!='all' else real):
   if str(n) in rows:continue

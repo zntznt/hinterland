@@ -10,7 +10,7 @@ def collect(stage):
  for key in (['0','6','12'] if stage=='all' else [stage]):
   with zipfile.ZipFile(raw/(jobs[key]+'.zip')) as z:
    paths={Path(p).name:p for p in z.namelist()}
-   for seed in (range(2101+int(key),2107+int(key)) if stage=='all' else [2113,2118,2104]):
+   for seed in (range(2101+int(key),2107+int(key)) if stage=='all' else [2113] if stage=='isolated' else [2113,2118,2104]):
     name=('' if stage=='all' else stage+'-')+str(seed)
     names.append(name)
     h=gzip.decompress(z.read(paths[name+'.h.gz']))

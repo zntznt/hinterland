@@ -1,0 +1,394 @@
+[
+  {
+    "plan": {
+      "seed": 2101,
+      "older": "Mexican fold belt",
+      "younger": "Taupo",
+      "events": [
+        {
+          "id": "interior-collision-93",
+          "type": "collision",
+          "trace": "interior",
+          "start": 93,
+          "end": 80,
+          "strike": 0
+        },
+        {
+          "id": "interior-collision-75",
+          "type": "collision",
+          "trace": "interior",
+          "start": 75,
+          "end": 64,
+          "strike": 0
+        },
+        {
+          "id": "interior-collision-55",
+          "type": "collision",
+          "trace": "interior",
+          "start": 55,
+          "end": 43,
+          "strike": 0
+        },
+        {
+          "id": "coast-arc-2",
+          "type": "arc",
+          "trace": "coast",
+          "start": 2,
+          "end": 0.34,
+          "strike": 0
+        },
+        {
+          "id": "coast-arc-0.34",
+          "type": "arc",
+          "trace": "coast",
+          "start": 0.34,
+          "end": 0,
+          "strike": 0
+        }
+      ],
+      "margin": true,
+      "shortening": 0.013,
+      "source": "Pamir",
+      "minimumYears": 93000000
+    },
+    "line": "fold 93–80, fold 75–64, fold 55–43, arc 2–0.34, arc 0.34–0 Ma",
+    "donor": 15,
+    "place": "nz",
+    "years": 92999999.99999985,
+    "widths": [
+      324042.0650516171,
+      293709.7729346715,
+      301462.783185998
+    ],
+    "rivers": 0
+  },
+  {
+    "plan": {
+      "seed": 2102,
+      "older": "Mexican fold belt",
+      "younger": "Izu-Bonin",
+      "events": [
+        {
+          "id": "interior-collision-93",
+          "type": "collision",
+          "trace": "interior",
+          "start": 93,
+          "end": 80,
+          "strike": 0
+        },
+        {
+          "id": "interior-collision-75",
+          "type": "collision",
+          "trace": "interior",
+          "start": 75,
+          "end": 64,
+          "strike": 0
+        },
+        {
+          "id": "interior-collision-55",
+          "type": "collision",
+          "trace": "interior",
+          "start": 55,
+          "end": 43,
+          "strike": 0
+        },
+        {
+          "id": "coast-arc-52",
+          "type": "arc",
+          "trace": "coast",
+          "start": 52,
+          "end": 25,
+          "strike": 0
+        },
+        {
+          "id": "backarc-rift-25",
+          "type": "rift",
+          "trace": "backarc",
+          "start": 25,
+          "end": 15,
+          "strike": 0
+        },
+        {
+          "id": "coast-arc-15",
+          "type": "arc",
+          "trace": "coast",
+          "start": 15,
+          "end": 0,
+          "strike": 0
+        }
+      ],
+      "margin": true,
+      "shortening": 0.01,
+      "source": "Central Andes",
+      "minimumYears": 93000000
+    },
+    "line": "fold 93–80, fold 75–64, fold 55–43, arc 52–25, rift 25–15, arc 15–0 Ma",
+    "donor": 11,
+    "place": "ws",
+    "years": 139999999.9999998,
+    "widths": [
+      172748.39276680723,
+      292486.21017788537,
+      247044.06669945456
+    ],
+    "rivers": 0
+  },
+  {
+    "plan": {
+      "seed": 2103,
+      "older": "Mexican fold belt",
+      "younger": "Aleutian",
+      "events": [
+        {
+          "id": "interior-collision-93",
+          "type": "collision",
+          "trace": "interior",
+          "start": 93,
+          "end": 80,
+          "strike": 0
+        },
+        {
+          "id": "interior-collision-75",
+          "type": "collision",
+          "trace": "interior",
+          "start": 75,
+          "end": 64,
+          "strike": 0
+        },
+        {
+          "id": "interior-collision-55",
+          "type": "collision",
+          "trace": "interior",
+          "start": 55,
+          "end": 43,
+          "strike": 0
+        },
+        {
+          "id": "coast-arc-47.8",
+          "type": "arc",
+          "trace": "coast",
+          "start": 47.8,
+          "end": 0,
+          "strike": 0
+        }
+      ],
+      "margin": true,
+      "shortening": 0.013,
+      "source": "Pamir",
+      "minimumYears": 93000000
+    },
+    "line": "fold 93–80, fold 75–64, fold 55–43, arc 47.8–0 Ma",
+    "donor": 11,
+    "place": "ws",
+    "years": 110990276.87151444,
+    "widths": [
+      110903.0729427468,
+      295039.41628616303,
+      139434.05486177653
+    ],
+    "rivers": 0
+  },
+  {
+    "plan": {
+      "seed": 2104,
+      "older": "Mexican fold belt",
+      "younger": "Taupo",
+      "events": [
+        {
+          "id": "interior-collision-93",
+          "type": "collision",
+          "trace": "interior",
+          "start": 93,
+          "end": 80,
+          "strike": 0
+        },
+        {
+          "id": "interior-collision-75",
+          "type": "collision",
+          "trace": "interior",
+          "start": 75,
+          "end": 64,
+          "strike": 0
+        },
+        {
+          "id": "interior-collision-55",
+          "type": "collision",
+          "trace": "interior",
+          "start": 55,
+          "end": 43,
+          "strike": 0
+        },
+        {
+          "id": "coast-arc-2",
+          "type": "arc",
+          "trace": "coast",
+          "start": 2,
+          "end": 0.34,
+          "strike": 0
+        },
+        {
+          "id": "coast-arc-0.34",
+          "type": "arc",
+          "trace": "coast",
+          "start": 0.34,
+          "end": 0,
+          "strike": 0
+        }
+      ],
+      "margin": true,
+      "shortening": 0.005,
+      "source": "NE Japan",
+      "minimumYears": 93000000
+    },
+    "line": "fold 93–80, fold 75–64, fold 55–43, arc 2–0.34, arc 0.34–0 Ma",
+    "donor": 16,
+    "place": "nz",
+    "years": 139999999.9999998,
+    "widths": [
+      165256.4905548934,
+      170914.42470438778,
+      69292.86745027639
+    ],
+    "rivers": 1
+  },
+  {
+    "plan": {
+      "seed": 2105,
+      "older": "Brooks",
+      "younger": "Izu-Bonin",
+      "events": [
+        {
+          "id": "interior-collision-140",
+          "type": "collision",
+          "trace": "interior",
+          "start": 140,
+          "end": 120,
+          "strike": 0
+        },
+        {
+          "id": "interior-collision-60",
+          "type": "collision",
+          "trace": "interior",
+          "start": 60,
+          "end": 45,
+          "strike": 0
+        },
+        {
+          "id": "coast-arc-52",
+          "type": "arc",
+          "trace": "coast",
+          "start": 52,
+          "end": 25,
+          "strike": 0
+        },
+        {
+          "id": "backarc-rift-25",
+          "type": "rift",
+          "trace": "backarc",
+          "start": 25,
+          "end": 15,
+          "strike": 0
+        },
+        {
+          "id": "coast-arc-15",
+          "type": "arc",
+          "trace": "coast",
+          "start": 15,
+          "end": 0,
+          "strike": 0
+        }
+      ],
+      "margin": true,
+      "shortening": 0.01,
+      "source": "Central Andes",
+      "minimumYears": 140000000
+    },
+    "line": "fold 140–120, fold 60–45, arc 52–25, rift 25–15, arc 15–0 Ma",
+    "donor": 12,
+    "place": "ws",
+    "years": 139999999.9999998,
+    "widths": [
+      319262.13333848864,
+      267543.64512860775
+    ],
+    "rivers": 3
+  },
+  {
+    "plan": {
+      "seed": 2106,
+      "older": "Brooks",
+      "younger": "Trans-Mexican",
+      "events": [
+        {
+          "id": "interior-collision-140",
+          "type": "collision",
+          "trace": "interior",
+          "start": 140,
+          "end": 120,
+          "strike": 0
+        },
+        {
+          "id": "interior-collision-60",
+          "type": "collision",
+          "trace": "interior",
+          "start": 60,
+          "end": 45,
+          "strike": 0
+        },
+        {
+          "id": "coast-arc-20",
+          "type": "arc",
+          "trace": "coast",
+          "start": 20,
+          "end": 10,
+          "strike": 0
+        },
+        {
+          "id": "coast-arc-11",
+          "type": "arc",
+          "trace": "coast",
+          "start": 11,
+          "end": 7,
+          "strike": 0
+        },
+        {
+          "id": "coast-arc-7.5",
+          "type": "arc",
+          "trace": "coast",
+          "start": 7.5,
+          "end": 3,
+          "strike": 0
+        },
+        {
+          "id": "backarc-rift-7.5",
+          "type": "rift",
+          "trace": "backarc",
+          "start": 7.5,
+          "end": 0,
+          "strike": 0
+        },
+        {
+          "id": "coast-arc-3",
+          "type": "arc",
+          "trace": "coast",
+          "start": 3,
+          "end": 0,
+          "strike": 0
+        }
+      ],
+      "margin": true,
+      "shortening": 0.019,
+      "source": "Nepal Himalaya",
+      "minimumYears": 140000000
+    },
+    "line": "fold 140–120, fold 60–45, arc 20–10, arc 11–7, arc 7.5–3, rift 7.5–0, arc 3–0 Ma",
+    "donor": 11,
+    "place": "ws",
+    "years": 139999999.9999998,
+    "widths": [
+      298804.8106781207,
+      78742.56974086165
+    ],
+    "rivers": 0
+  }
+]

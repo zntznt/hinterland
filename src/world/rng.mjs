@@ -4,7 +4,7 @@ export function stream(seed, name) {
   let s = h >>> 0;
   const u = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   const normal = () => Math.sqrt(-2 * Math.log(1 - u())) * Math.cos(2 * Math.PI * u());
-  return { u, normal, between: (a, b) => a + (b - a) * u(), logn: (median, sigma) => median * Math.exp(sigma * normal()), pick: a => a[a.length * u() | 0] };
+  return { seed, u, normal, between: (a, b) => a + (b - a) * u(), logn: (median, sigma) => median * Math.exp(sigma * normal()), pick: a => a[a.length * u() | 0] };
 }
 // Smooth bumps fixed to the ground, not to the cells. cell: metres between bumps.
 export function bumps(seed) {

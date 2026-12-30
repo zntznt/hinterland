@@ -1,3 +1,5 @@
+import { sections } from './lake-sections.mjs';
+import { bottomsets, taihu } from './bottomsets.mjs';
 // Running water on rising rock. Units: metres, years, cubic metres a year.
 //
 //   dh/dt = U - K (Q^theta S)^n + G (sediment leaving) / area
@@ -78,7 +80,7 @@ export function lakeDeposit(load, discharge, area, room, speed = NUM.lakeFall) {
   return Math.min(room, load * fraction);
 }
 
-export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny, dx, keys).far, gate, bed, inflow, outletStage, movingSills = false, projectedWet = false, forwardOnly = false, initial }) {
+export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny, dx, keys).far, gate, bed, inflow, outletStage, movingSills = false, projectedWet = false, forwardOnly = false, lakeFloor, initial }) {
   // inflow: rivers from beyond the grid, per cell: Q water, A land drained, P rock carried, m3 a year.
   // gate: cells at the edge where the ocean may enter. Low ground it cannot reach is a hollow, not sea.
   const N = nx * ny, s = dx * dx, wet = new Uint8Array(N), stack = new Int32Array(N);
@@ -143,9 +145,12 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny
     for (let q = count - 1; q >= 0; q--) { const i = order[q]; if (down[i] !== i) { A[down[i]] += A[i]; Q[down[i]] += Q[i]; } }
   }
 
-  // A submerged cell can intercept only the sediment routed through it.
+  // Interception is local. Optional redistribution follows the converged solve.
   if (projectedWet && !movingSills) throw new RangeError('Projected wetness needs moving sills');
   const projected = movingSills ? F64() : null;
+  if (lakeFloor !== undefined && lakeFloor !== 'sections') throw new RangeError('Unknown lake floor rule');
+  const mix = lakeFloor ? bottomsets(nx, ny, s, sections(nx,ny,down)) : null;
+  const stage = mix ? projected ?? F64() : null;
   const lake = new Uint8Array(N), spill = F64(), deposit = F64();
 
   // One step of dt years. rise: metres of rock uplift in the step, per cell. rock: K per cell.
@@ -176,6 +181,10 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny
     else for (let q = 0; q < count; q++) { const i = order[q], b = down[i]; fill[i] = b === i ? terminal(i,h[i],sea) : Math.max(h[i], fill[b] + 1e-6); }
     for (let i = 0; i < N; i++)
       lake[i] = !wet[i] && down[i] !== i && fill[i] > h[i] + 1e-3;
+    if (mix && !projected) for(let q=0;q<count;q++) {
+      const i=order[q], b=down[i];
+      stage[i]=b===i ? terminal(i,h[i],sea) : Math.max(h[i],stage[b]);
+    }
     // Project the spill along the current path after vertical ground
     // motion. An ocean outlet stays at sea level. Ignore the tiny random
     // slopes used for routing. Erosion and a new path wait for rerouting.
@@ -200,8 +209,8 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny
         if (b === i) { D[i] = -1; X[i] = 0; sedIn[i] = P[i] * dt; out += P[i] * dt; continue; }
         let q0, q1;
         if (lake[i]) {
-          const room = Math.max(0, (projected ?? fill)[i] - h[i] - rise[i]) * s;
-          const kept = lakeDeposit(P[i] * dt, Q[i], s, room);
+          const room = Math.max(0, (stage ?? projected ?? fill)[i] - h[i] - rise[i]) * s;
+          const kept = lakeDeposit(P[i] * dt, Q[i], s, room, mix ? taihu : undefined);
           deposit[i] = kept / s;
           spill[i] = q0 = P[i] - kept / dt;
           D[i] = -2; a0[i] = rise[i]; q1 = F[i] = 0;
@@ -278,6 +287,7 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny
     mustRoute = false;
     slid.fill(0);
     for (let q = 0; q < count; q++) { const i = order[q]; if (down[i] === i) h[i] += rise[i]; else { h[i] += X[i]; built[i] = Math.max(0, built[i] + X[i] - rise[i]); } }
+    mix?.settle(lake, stage, h, deposit);
     for (let i = 0; i < N; i++) if (lake[i]) h[i] += deposit[i];
     beforeSlides?.();
     // slopes too steep to stand come down; the river below carries the fall away from the next step on
@@ -295,6 +305,10 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny
   const balance = (i, rise, dt) => {
     const incoming = (P[i] + R[i] * X[i]) * dt;
     const stored = down[i] === i ? 0 : s * (lake[i] ? deposit[i] : X[i] - rise[i]);
+    if (mix) {
+      const lateral = mix.lateral[i];
+      return { incoming, lateral, outgoing: incoming - stored + lateral, stored, nextSlide: slid[i] };
+    }
     return { incoming, outgoing: incoming - stored, stored, nextSlide: slid[i] };
   };
   // Fork at a routing boundary. A replay must route its first step.
@@ -304,7 +318,7 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny
     Q.set(initial.Q); A.set(initial.A); turn = initial.turn;
   }
   const fork = ({bounded = forwardOnly, rewet = projectedWet} = {}) => makeLem({
-    nx, ny, dx, n, G, keys, far, gate, bed, inflow, outletStage, movingSills, forwardOnly:bounded, projectedWet:rewet,
+    nx, ny, dx, n, G, keys, far, gate, bed, inflow, outletStage, movingSills, lakeFloor, forwardOnly:bounded, projectedWet:rewet,
     initial:{steep, slid, built, Q, A, turn}});
   return { nx, ny, dx, N, step, route, sent, balance, fork, get G() { return G; }, get stats() { return stats; }, get sweeps() { return sweeps; }, wet, reached: done, lake, fill, Q, A, down, len, order, sedIn, get count() { return count; },
     // which rivers are about to leave their beds: without it a land read back would not route its water the same way

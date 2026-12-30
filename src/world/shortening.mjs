@@ -31,3 +31,13 @@ export function allowance(active,limit,i) {
   for (const e of active) demand+=e.rate ? e.rate[i] : e.peak;
   return demand>limit ? limit/demand : 1;
 }
+
+// Reported upper ends of geological rates for cross-belt transects,
+// mm/yr. Each belt gets one vote. See margin/SOURCES.md for intervals.
+export const belts = [
+ ['Pamir',13], ['NE Japan',5], ['Central Andes',10], ['Nepal Himalaya',19]
+];
+export function budget(r){
+ const [source,mm]=r.pick(belts);
+ return {source,rate:mm/1000};
+}

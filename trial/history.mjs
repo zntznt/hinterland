@@ -47,7 +47,7 @@ export function scenario(seed,version="capped"){
  if(!['open','capped'].includes(version)) throw Error('Archived factorial study. Use 19-time at 4e63254 for its methods.');
  // Whole-belt horizontal shortening in m/yr. Sources and extrapolation in belt/README.md.
  const group=Math.floor((seed-11)/2),events=histories[group];
- const plan={seed,events,shortening:version==='capped'?([null,0.013,0.005][group]):null,minimumYears:events[0].start*1e6};
+ const plan={seed,events,uncappedControl:version==="open",shortening:version==='capped'?([null,0.013,0.005][group]):null,minimumYears:events[0].start*1e6};
  const place=['ws','or','nz'][group];
  const setting=(r,n,p)=>{
   const S=past(r,n,p,plan);

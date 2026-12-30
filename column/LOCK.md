@@ -1,0 +1,9 @@
+# Acceptance decision fixed before calculating the crustal test
+
+Test one isolated two-dimensional mass budget on central Mexico (19.4 N 98 W), central Honshu (36.1 N 138 E) and the Central Andean plateau (20 S 67 W, Bolivian transect). Same 483.2 × 302 km frames as the geology studies, north up. Use the overlap of CRUST1.0 one-degree cell centres and dry ground, weighting each column once. Use solid thickness including sediments from surface to Moho, excluding water/ice, and independent Mapzen land elevations averaged over each intersecting one-degree cell. Report both reference distributions, units km.
+
+One forward prediction per region. Start with published pre-deformation thickness or a published reference column, never the observed target thickness or height. Use regional shortening and extension from literature, published arc additions per km of strike limited by production and active duration, remove erosional export, and apply the same Airy density/reference convention everywhere. Freeze the inputs and calculation separately before extracting target values. No fitted offset, parameter scan or per-region calibration. Do not add empirical uplift to the mass calculation.
+
+Require BOTH predicted thickness and predicted height to fall inside the central 68 percent (16th–84th percentiles, linear interpolation as in report 45) of the corresponding regional columns, in ALL THREE regions. This is spatial spread, not a confidence interval. Missing coverage or unresolved units cannot count as a pass. Report mismatches without revising the threshold or inputs. Check mass conservation, dimensional signs and invariance to artificial timestep splits first.
+
+The earlier control batch tests hypotheses 1–2 only and uses unchanged 35eaa2c clocks. After the standalone result, a failure stops the investigation. No new clock application, integrated ledger or six-seed regrowth on failure. Keep the controls and Claude's comparison sheet.

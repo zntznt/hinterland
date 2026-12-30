@@ -31,6 +31,9 @@ if(process.argv[2]==='list'){
  const w=growLand(seed,place,setting,{log:console.log});
  const f=finish(w,604,{log:console.log,...regionalCorrections});
  assert(Math.abs(w.S.years-f.elapsed)<.001&&w.S.cap.rate===plan.shortening);
+ const {supply,erupted,intruded,activeYears}=w.S.magma;
+ assert(supply>0 && erupted>0 && intruded>=0 && Math.abs(supply-erupted-intruded)<1e-9*supply);
+ assert(Math.abs(activeYears-plan.arcYears)<.01);
  const z=raster(f.g,f.h,2400,1500,SHEET.w,SHEET.h),out=new Float32Array(400000);
  for(let i=0;i<out.length;i++){
   const j=Math.floor(i/800)*7200+i%800*3;
@@ -39,5 +42,5 @@ if(process.argv[2]==='list'){
  }
  assert(out.every(Number.isFinite));
  fs.writeFileSync('fleet-results/'+seed+'.h.gz',gzipSync(Buffer.from(out.buffer)));
- fs.writeFileSync('fleet-results/'+seed+'.json',JSON.stringify({plan,line,donor,place:place.key,years:f.elapsed,widths:w.S.widths,rivers:w.into.list.length},null,2));
+ fs.writeFileSync('fleet-results/'+seed+'.json',JSON.stringify({plan,line,donor,place:place.key,years:f.elapsed,widths:w.S.widths,rivers:w.into.list.length,magma:w.S.magma,reach:w.S.reach},null,2));
 }

@@ -241,17 +241,32 @@ function spreadOver(a, wide) { // mean over a square of that width
   return a;
 }
 const wider = (g, h) => spreadOver(toCoarse(g, h.map(v => Math.max(0, v))), NUM.crustDeep); // forces even out over about the depth of the crust
-function rising(ground, t, out, g, broad, wide) { // wide: only what moves the neighbouring country too
+export function rising(ground, t, out, g, broad, wide, dt) { // wide: only what moves the neighbouring country too
   if (!ground.rises) { out.set(ground.rise); return; }
   out.fill(0);
-  const active = ground.rises.filter(e => t >= e.from && t <= e.to && (!wide || e.wide));
-  const thrusts = ground.shortening ? active.filter(e => e.peak && t < e.to) : [];
-  for (const e of active) {
-    if (e.peak && t === e.to) continue;
-    for (let i = 0; i < out.length; i++) if (e.U[i]) {
-      const factor = e.peak ? allowance(thrusts,ground.shortening,i) : 1;
-      const lift = e.U[i]*factor;
-      out[i] += e.held && broad ? lift * room(fromCoarse(broad, g.X[i], g.Y[i]), e.held) : lift;
+  const lo=t-dt/2,hi=t+dt/2;
+  const active=ground.rises.filter(e=>(!wide||e.wide)&&
+    ((e.peak||e.marker)?e.from<hi&&e.to>lo:t>=e.from&&t<=e.to));
+  // Integrate only the dated thrust and coastal budgets at exact boundaries.
+  // The existing feedback state stays fixed over this solver step.
+  const endpoints=[lo,hi];
+  for(const e of active)if(e.peak||e.marker){
+    if(e.from>lo)endpoints.push(e.from);
+    if(e.to<hi)endpoints.push(e.to);
+  }
+  endpoints.sort((a,b)=>a-b);
+  for(let j=1;j<endpoints.length;j++){
+    const a=endpoints[j-1],b=endpoints[j];
+    if(b<=a)continue;
+    const slice=active.filter(e=>!(e.peak||e.marker)||(e.from<=a&&e.to>=b));
+    const thrusts=slice.filter(e=>e.peak);
+    for(const e of slice){
+      const weight=(b-a)/dt;
+      for(let i=0;i<out.length;i++)if(e.U[i]){
+        const factor=e.peak?allowance(thrusts,ground.shortening,i):1;
+        const lift=e.U[i]*factor*weight;
+        out[i]+=e.held&&broad?lift*room(fromCoarse(broad,g.X[i],g.Y[i]),e.held):lift;
+      }
     }
   }
 }
@@ -355,7 +370,7 @@ export function growLand(seed, place, setting, { log = () => {}, dx = CELL, step
     if (!keep) { let turned = false; for (const i of edge) { const under = h[i] <= 0 && !inner[i] ? 1 : 0; if (under !== gate[i]) { gate[i] = under; turned = true; } } if (turned) { open.set(doors(g, h, gate)); for (const i of edge) if (inner[i]) open[i] = 0; } }
     if (t % (steps / 8) === 0) sky(h, g, L.ground, run);
     if (!keep) for (let i = 0; i < N; i++) rock[i] = erode * L.kind(i).weak;
-    rising(L.ground, (t + .5) * dt, U, g, broad); rising(L.ground, (t + .5) * dt, W, g, null, true);
+    rising(L.ground, (t + .5) * dt, U, g, broad, false, dt); rising(L.ground, (t + .5) * dt, W, g, null, true, dt);
     for (let i = 0; i < N; i++) if (gate[i]) U[i] = W[i]; else if (open[i]) U[i] = leave(h[i], W[i], rock[i] / (1 + G), lem.Q[i], dt) / dt; // the way out rises with the country around it and is cut down by its river
     for (let i = 0; i < N; i++) { rise[i] = U[i] * dt + bent[i]; before[i] = h[i]; }
     lem.step(h, dt, { rise, rock, runoff: run, keep, open });
@@ -465,7 +480,7 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets
       if (first) epoch++;
       const keep = routing === 'fixed' && !first;
       if (!keep) refreshShore(sea);
-      rising(L.ground, clock + dt / 2, now, g, broad);
+      rising(L.ground, clock + dt / 2, now, g, broad, false, dt);
       for (let i = 0; i < N; i++) { if (open[i] || gate[i]) now[i] = 0; rock[i] = w.erode * L.kind(i).weak; rise[i] = (now[i] + bent[i]) * dt; before[i] = h[i]; }
       // Live views, valid only for this callback. Never reroute to observe.
       const note = record && (stage => record({stage, epoch, part:t % divisions, divisions,

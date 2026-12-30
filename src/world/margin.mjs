@@ -1,6 +1,6 @@
 import {stream} from './rng.mjs';
 import {budget} from './shortening.mjs';
-import {marginYears} from './settings.mjs';
+import {attach} from './records.mjs';
 // Observational windows in Ma, see angle/SOURCES.md. These are chronologies,
 // not polygons, and durations do not specify eruption or shortening rates.
 export const interior=[
@@ -50,7 +50,7 @@ export function history(seed){
  const [older,pulses]=stream(seed,'inland shortening').pick(interior);
  const [younger,arcs,rifts,inversion,hiatus]=stream(seed,'active coast').pick(margins);
  const cap=budget(stream(seed,'belt budget')),angles=directions(seed);
- const span=Math.max(marginYears(seed)/1e6,pulses[0][0],arcs[0][0]);
+ const span=Math.max(...[...pulses,...arcs,...rifts,...inversion].map(e=>e[0]));
  const events=[];
  function add(type,trace,pairs,strike,analogue){
   for(const [start,end,rotation=0] of pairs){
@@ -63,20 +63,6 @@ export function history(seed){
  add('rift','backarc',rifts,angles.backarc);
  add('collision','backarc',inversion,angles.backarc);
  const unknown=missing(span,[...arcs,...rifts,...inversion,...hiatus]);
- // Conditional on an active setting, use a contemporaneous arc analogue
- // across unknown time. Clip each borrowing to the documented window.
- // Never treat the borrowed episode as observed at the recipient margin.
- for(const [start,end] of unknown){
-  const r=stream(seed,'unrecorded margin '+end);
-  let t=end;
-  while(t<start){
-   const candidates=margins.flatMap(([name,dates])=>dates.filter(([a,b])=>b<=t&&t<a).map(([a,,turn=0])=>[name,a,turn]));
-   if(!candidates.length)throw Error('No documented analogue at '+t+' Ma');
-   const [name,a,turn]=r.pick(candidates),until=Math.min(a,start);
-   add('arc','coast',[[until,t,turn]],angles.arc,name);
-   t=until;
-  }
- }
  events.sort((a,b)=>b.start-a.start);
- return {seed,older,younger,events,angles,unknown,hiatus,margin:true,shortening:cap.rate,source:cap.source,minimumYears:span*1e6};
+ return attach({seed,older,younger,events,angles,unknown,hiatus,margin:true,shortening:cap.rate,source:cap.source,minimumYears:span*1e6});
 }

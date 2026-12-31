@@ -1,0 +1,4 @@
+old 12 high 1 rugged [ 3.7 14.5 21.2 45.5 81.3] height [ 314.  427.  548.  689. 1323.] land 59.7 rho -0.783 missing 0
+rain 12 high 1 rugged [ 7.9 22.  24.8 45.6 79.3] height [ 318.  459.  590.  713. 1265.] land 62.1 rho -0.727 missing 0
+storm 12 high 1 rugged [ 5.4 19.8 26.5 44.  79.5] height [ 260.  383.  517.  651. 1272.] land 56.2 rho -0.727 missing 0
+both 12 high 1 rugged [ 8.7 24.9 30.8 42.2 78.6] height [ 262.  443.  564.  609. 1235.] land 58.3 rho -0.657 missing 0

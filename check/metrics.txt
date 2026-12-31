@@ -1,0 +1,11 @@
+reported 7 7 149 40 1 1
+original 12 high 1 rugged [ 8.7 24.9 30.8 42.2 78.6] height [ 262.  443.  564.  609. 1235.] land 58.3 rho -0.657 missing 0
+rain split [(4, np.float64(50.61)), (8, np.float64(26.03))]
+new 12 high 0 rugged [ 1.9 18.  21.4 24.4 64.4] height [126. 352. 403. 525. 895.] land 60.9 rho -0.364 missing 0
+rain split [(1, np.float64(64.39)), (11, np.float64(20.84))]
+all 24 high 1 rugged [ 1.9 20.6 24.8 34.6 78.6] height [ 126.  389.  470.  580. 1235.] land 59.1 rho -0.533 missing 0
+rain split [(5, np.float64(57.82)), (19, np.float64(22.43))]
+majority 14 high 0 rugged [ 6.5 20.  22.2 26.2 41.8] height [262. 395. 472. 569. 728.] land 69.6 rho -0.174 missing 0
+rain split [(1, np.float64(41.76)), (13, np.float64(21.9))]
+real 127 high 25 rugged [ 0.  14.7 25.5 35.4 72.2] height [  24.  277.  433.  800. 3573.] land 44.9 rho -0.283 missing 0
+rain split [(11, np.float64(30.44)), (116, np.float64(25.07))]

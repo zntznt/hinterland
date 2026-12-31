@@ -1,0 +1,14 @@
+185 attempted
+all 127 high 25 rugged [ 0.  14.7 25.5 35.4 72.2] height [  24.  277.  433.  800. 3573.] land 44.9 rho -0.283 missing 0
+majority 57 high 25 rugged [ 1.1 22.  30.4 39.  72.2] height [ 227.  539.  879. 1340. 3573.] land 75.5 rho -0.117 missing 0
+no sam 106 high 8 rugged [ 0.  12.3 22.5 32.5 72.2] height [  24.  247.  381.  513. 1434.] land 40.2 rho -0.188 missing 0
+rain available 127 high 25 rugged [ 0.  14.7 25.5 35.4 72.2] height [  24.  277.  433.  800. 3573.] land 44.9 rho -0.283 missing 0
+median solid 44.40623400783289 missing 0 slabs cam cam cam cam cam cas cas hel sam sam sam sam sam sam sam sam sam sam sam sam sam sam sam sam sam
+median solid 32.76037301151948 missing 17 slabs alu alu alu alu alu alu alu alu cal cal cam cam cam cam cam cam car car car car cas cas cot hel hel hel hel hel hel jap jap jap jap jap jap jap jap jap ker ker mak mak mak man man man mue mue pan pan phi phi phi phi phi phi png png png png puy puy ryu ryu ryu sam sam sam sam sol sol sol sol sol sol sol sul sul sum sum sum sum sum sum sum sum sum sum sum sum sum sum sum sum sum sum sum sum sum sum van van
+owner 75 high 23 rugged [ 0.3 16.7 31.2 41.3 71.7] height [ 129.  379.  653. 1094. 3200.] land 66.1 rho -0.123 missing 0
+high owner lat/lon [[  -5.5  -35.   -32.   -29.   -26.   -23.   -20.   -17.   -15.   -12.
+    -9.    -6.    -3.     0.     2.5    5.    17.    17.5   18.7   20.5
+    41.5   50.5   36.7]
+ [ 145.   -71.   -70.5  -70.   -69.5  -69.   -69.   -71.   -74.   -76.
+   -77.5  -79.5  -79.5  -79.   -77.5  -76.   -97.  -100.  -103.  -104.5
+  -123.  -125.5   33. ]]

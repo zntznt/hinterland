@@ -1,0 +1,17 @@
+PET,law,band,n,median_ratio,median_absolute_log_error,typical_factor
+local,30,dry,96,0.01454,4.23277,68.908
+local,30,middle,1517,0.24956,1.53243,4.629
+local,30,wet,129,0.82913,1.17049,3.224
+local,30,400–2000,1409,0.29175,1.41701,4.125
+local,ST7,dry,96,0.05111,2.97397,19.569
+local,ST7,middle,1517,0.43809,1.13866,3.123
+local,ST7,wet,129,0.608,1.24594,3.476
+local,ST7,400–2000,1409,0.48238,1.06931,2.913
+sensitivity,30,dry,96,0.01801,4.01687,55.527
+sensitivity,30,middle,1517,0.25479,1.57127,4.813
+sensitivity,30,wet,129,0.94847,1.10238,3.011
+sensitivity,30,400–2000,1409,0.29563,1.43659,4.206
+sensitivity,ST7,dry,96,0.062,2.78078,16.132
+sensitivity,ST7,middle,1517,0.45515,1.14227,3.134
+sensitivity,ST7,wet,129,0.60299,1.21522,3.371
+sensitivity,ST7,400–2000,1409,0.49876,1.06028,2.887

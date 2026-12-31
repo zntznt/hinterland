@@ -81,7 +81,7 @@ export function lakeDeposit(load, discharge, area, room, speed = NUM.lakeFall) {
   return Math.min(room, load * fraction);
 }
 
-export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny, dx, keys).far, gate, bed, inflow, outletStage, inlandSpill, movingSills = false, projectedWet = false, forwardOnly = false, lakeFloor, initial }) {
+export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny, dx, keys).far, gate, bed, inflow, outletStage, inlandSpill, storm, movingSills = false, projectedWet = false, forwardOnly = false, lakeFloor, initial }) {
   // inflow: rivers from beyond the grid, per cell: Q water, A land drained, P rock carried, m3 a year.
   // gate: cells at the edge where the ocean may enter. Low ground it cannot reach is a hollow, not sea.
   const N = nx * ny, s = dx * dx, wet = new Uint8Array(N), stack = new Int32Array(N);
@@ -258,7 +258,7 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny
             }
           } else if (!sweeps) {
             const Qm = Math.pow(Q[i], THETA), hb = Math.max(h[b], fill[b]), S = Math.max((h[i] - hb) / len[i], 1e-7);
-            let ke = rock[i] * Math.pow(Math.max(Qm * S, 1e-3), n - 1);
+            let ke = storm ? (1+G)*storm(rock[i]/(NUM.K*(1+G)),Qm*S) : rock[i] * Math.pow(Math.max(Qm * S, 1e-3), n - 1);
             // Diagnostic overrides run once per active reach, outside retries.
             if (coefficient) ke = coefficient(i, ke, steep[i], dt);
             else if (steep[i] > 0) ke = Math.sqrt(ke * steep[i]);
@@ -350,7 +350,7 @@ export function makeLem({ nx, ny, dx, n = 2.3, G = 1, keys, far = scatter(nx, ny
     Q.set(initial.Q); A.set(initial.A); turn = initial.turn;
   }
   const fork = ({bounded = forwardOnly, rewet = projectedWet} = {}) => makeLem({
-    nx, ny, dx, n, G, keys, far, gate, bed, inflow, outletStage, inlandSpill, movingSills, lakeFloor, forwardOnly:bounded, projectedWet:rewet,
+    nx, ny, dx, n, G, keys, far, gate, bed, inflow, outletStage, inlandSpill, storm, movingSills, lakeFloor, forwardOnly:bounded, projectedWet:rewet,
     initial:{steep, slid, built, Q, A, turn}});
   return { nx, ny, dx, N, step, route, sent, balance, fork, get G() { return G; }, get stats() { return stats; }, get sweeps() { return sweeps; }, wet, exits, reached: done, lake, fill, Q, A, down, len, order, sedIn, get count() { return count; },
     // which rivers are about to leave their beds: without it a land read back would not route its water the same way

@@ -335,7 +335,7 @@ function comeIn(r, g, h, inner, like, into, analogue) {
 // A river leaving over a land edge still has to reach the sea. Its bed at the edge: raised by u a year, cut by the river's own law with
 // the fall spread evenly over the way that is left. Solved for the new height, so it stands at any length of step.
 const OUT = num('way from a land edge to the sea', SHEET.w, 'm', 'gap', 'as far again as the sheet is wide');
-function leave(h, u, K, Q, dt) { const f = z => z - h - u * dt + dt * K * Math.pow(Math.pow(Q, THETA) * z / OUT, N_EXP); let a = 0, b = Math.max(1, h + u * dt); if (h + u * dt <= 0) return u * dt; /* sunk under the sea */ for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (f(m) > 0) b = m; else a = m; } return b - h; }
+function leave(h, u, K, Q, dt, storm) { const f = z => {const p=Math.pow(Q, THETA)*z/OUT; return z-h-u*dt+dt*(storm?storm(K/NUM.K,p)*p:K*Math.pow(p,N_EXP));}; let a = 0, b = Math.max(1, h + u * dt); if (h + u * dt <= 0) return u * dt; /* sunk under the sea */ for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (f(m) > 0) b = m; else a = m; } return b - h; }
 
 const iceYears = (SEA.length - 1) * 1000;
 // Dry inland rims compete with the ocean drainage path by default.
@@ -354,7 +354,7 @@ export function growLand(seed, place, setting, { log = () => {}, dx = CELL, step
   inspect?.(0, {g, h});
   const inner = landward(g, L.ground.inland), open = doors(g, h, gate), into = noInflow(N), edge = []; for (let i = 0; i < N; i++) if (inner[i]) open[i] = 0;
   for (let i = 0; i < N; i++) { const x = i % nx, y = i / nx | 0; if (x === 0 || y === 0 || x === nx - 1 || y === ny - 1) edge.push(i); }
-  const lem = makeLem({ keys:g.keys, nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into, inlandSpill:inlandBoundary(S,g,inner), lakeFloor:'shared', forwardOnly }), spread = makeSea(g, gate, into);
+  const lem = makeLem({ keys:g.keys, nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into, storm:S.storm,inlandSpill:inlandBoundary(S,g,inner), lakeFloor:'shared', forwardOnly }), spread = makeSea(g, gate, into);
   const W = F64(N), rise = F64(N), rock = F64(N), run = F64(N).fill(.5), before = F64(N), bent = F64(N), first = Float64Array.from(h), brought = F64(N);
   const rain = makeRain(CN, CDX), year = yearly(place.classes), bend = makeBend(S.Te), dt = S.years / steps, erode = NUM.K * (1 + G), last = F64(CN * CN), move = F64(CN * CN);
 
@@ -384,7 +384,7 @@ export function growLand(seed, place, setting, { log = () => {}, dx = CELL, step
     if (t % (steps / 8) === 0) sky(h, g, L.ground, run);
     if (!keep) for (let i = 0; i < N; i++) rock[i] = erode * L.kind(i).weak;
     rising(L.ground, (t + .5) * dt, U, g, broad, false, dt); rising(L.ground, (t + .5) * dt, W, g, null, true, dt);
-    for (let i = 0; i < N; i++) if (gate[i]) U[i] = W[i]; else if (open[i]) U[i] = leave(h[i], W[i], rock[i] / (1 + G), lem.Q[i], dt) / dt; // the way out rises with the country around it and is cut down by its river
+    for (let i = 0; i < N; i++) if (gate[i]) U[i] = W[i]; else if (open[i]) U[i] = leave(h[i], W[i], rock[i] / (1 + G), lem.Q[i], dt, S.storm) / dt; // the way out rises with the country around it and is cut down by its river
     for (let i = 0; i < N; i++) { rise[i] = U[i] * dt + bent[i]; before[i] = h[i]; }
     lem.step(h, dt, { rise, rock, runoff: run, keep, open });
     L.settle(h, before, rise, (t + 1) * dt, lem.lake);
@@ -473,7 +473,7 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets
     // inland during low water. Prefer the lowest non-inlet on the rim.
     if (!drains && lowest >= 0) { fallback = lowest; open[lowest] = 1; }
   };
-  const lem = makeLem({ keys:g.keys, nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into, inlandSpill:inlandBoundary(S,g,inner), lakeFloor:'shared', movingSills, projectedWet, forwardOnly }), spread = makeSea(g, gate, into, inner, marineLimit), brought = F64(N);
+  const lem = makeLem({ keys:g.keys, nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into, storm:S.storm,inlandSpill:inlandBoundary(S,g,inner), lakeFloor:'shared', movingSills, projectedWet, forwardOnly }), spread = makeSea(g, gate, into, inner, marineLimit), brought = F64(N);
   // the crust goes on answering here as it did in growth: the push fades under a heavy belt, and the ground bends under the change in load
   const bend = makeBend(S.Te), sag = () => Float64Array.from(bend(toCoarse(g, h.map(weigh)))), bent = F64(N); let was = sag(), since = 0, clock = begin, broad = w.broad;
   const answer = () => {
@@ -511,7 +511,7 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets
         if (!open[i] || lem.wet[i]) continue;
         delivered += lem.sedIn[i];
         if (!inciseOutlets || h[i] <= sea || lem.Q[i] <= 0) continue;
-        const cut = Math.max(0, -leave(h[i] - sea, 0, rock[i] / (1 + G), lem.Q[i], dt));
+        const cut = Math.max(0, -leave(h[i] - sea, 0, rock[i] / (1 + G), lem.Q[i], dt, S.storm));
         h[i] -= cut;
         eroded += cut * dx * dx;
       }

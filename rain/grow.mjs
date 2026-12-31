@@ -18,7 +18,7 @@ function spec(id){
  const test=controls.includes(id),seed=test?83000:Number(id);
  assert(test||seeds.includes(seed));
  const run=coast(seed,library,test?{weather:key(id),donor:key('in')}:undefined);
- const original=run.setting;
+ const original=coast(seed,library,{weather:run.place.sea==='E'?key(run.place.key):run.place,donor:key(run.donor),storm:false,supply:false}).setting;
  run.setting=(...a)=>{
   const S=original(...a);
   if(arm==='storm'||arm==='both')S.storm=stormFactor;

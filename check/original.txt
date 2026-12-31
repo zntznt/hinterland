@@ -1,0 +1,27 @@
+min/quartile/median/quartile/max. Relief in 9 km blocks at 1.8 km sampling
+REAL active coasts                 n=75 rugged 0 / 17 / 31 / 41 / 72 | hilly 13 / 51 / 62 / 73 / 90 | flat 0 / 8 / 15 / 23 / 67 | height 129 / 379 / 653 / 1094 / 3200 | land 18 / 45 / 66 / 74 / 93
+  dry <500                         n= 9 rugged 0 / 20 / 33 / 50 / 58 | hilly 19 / 44 / 67 / 80 / 86 | flat 1 / 2 / 10 / 30 / 33 | height 523 / 1883 / 2976 / 3170 / 3200 | land 63 / 71 / 74 / 77 / 79
+  500-1500                         n=27 rugged 10 / 24 / 34 / 39 / 65 | hilly 44 / 57 / 66 / 76 / 90 | flat 0 / 7 / 13 / 15 / 24 | height 225 / 472 / 799 / 1094 / 2844 | land 21 / 51 / 68 / 74 / 93
+  1500-2500                        n=21 rugged 5 / 16 / 34 / 43 / 72 | hilly 28 / 55 / 61 / 75 / 90 | flat 1 / 8 / 19 / 21 / 43 | height 264 / 378 / 615 / 779 / 1292 | land 18 / 41 / 54 / 73 / 85
+  over 2500                        n=18 rugged 1 / 12 / 25 / 35 / 58 | hilly 13 / 34 / 51 / 66 / 77 | flat 6 / 18 / 24 / 37 / 67 | height 129 / 253 / 420 / 580 / 1293 | land 24 / 41 / 50 / 63 / 82
+real: rank correlation rain vs rugged SignificanceResult(statistic=np.float64(-0.12281650071123754), pvalue=np.float64(0.2938386278583365))
+GENERATED old                      n=12 rugged 4 / 14 / 21 / 46 / 81 | hilly 28 / 45 / 54 / 66 / 96 | flat 0 / 12 / 17 / 23 / 29 | height 314 / 427 / 548 / 689 / 1323 | land 42 / 45 / 60 / 74 / 93
+  dry <500                         n= 4 rugged 45 / 46 / 56 / 69 / 81 | hilly 63 / 69 / 79 / 89 / 96 | flat 0 / 1 / 7 / 13 / 17 | height 636 / 746 / 785 / 920 / 1323 | land 42 / 43 / 44 / 51 / 73
+  wetter                           n= 8 rugged 4 / 14 / 16 / 20 / 28 | hilly 28 / 38 / 48 / 52 / 65 | flat 10 / 16 / 21 / 25 / 29 | height 314 / 367 / 464 / 519 / 658 | land 45 / 57 / 64 / 77 / 93
+  rank corr SignificanceResult(statistic=np.float64(-0.7832167832167832), pvalue=np.float64(0.00258621483336259))
+GENERATED both                     n=12 rugged 9 / 25 / 31 / 42 / 79 | hilly 27 / 49 / 63 / 66 / 95 | flat 0 / 10 / 16 / 21 / 35 | height 262 / 443 / 564 / 609 / 1235 | land 30 / 46 / 58 / 74 / 93
+  dry <500                         n= 4 rugged 42 / 43 / 51 / 63 / 79 | hilly 64 / 65 / 74 / 86 / 95 | flat 0 / 2 / 8 / 15 / 18 | height 590 / 647 / 697 / 854 / 1235 | land 43 / 44 / 46 / 55 / 75
+  wetter                           n= 8 rugged 9 / 22 / 26 / 30 / 39 | hilly 27 / 46 / 50 / 64 / 66 | flat 10 / 11 / 20 / 24 / 35 | height 262 / 423 / 470 / 562 / 576 | land 30 / 55 / 63 / 75 / 93
+  rank corr SignificanceResult(statistic=np.float64(-0.6573426573426573), pvalue=np.float64(0.0201854985098541))
+83001 rain 302 land 75 height 728 rugged 42 hilly 66 flat 14 | share of real coasts smoother: 75%
+83002 rain 2179 land 30 height 446 rugged 33 hilly 63 flat 11 | share of real coasts smoother: 52%
+83003 rain 762 land 73 height 393 rugged 22 hilly 46 flat 31 | share of real coasts smoother: 33%
+83004 rain 2217 land 59 height 433 rugged 26 hilly 50 flat 20 | share of real coasts smoother: 37%
+83005 rain 1529 land 47 height 494 rugged 39 hilly 66 flat 11 | share of real coasts smoother: 72%
+83006 rain 2163 land 81 height 262 rugged 9 hilly 27 flat 35 | share of real coasts smoother: 7%
+83007 rain 179 land 43 height 1235 rugged 79 hilly 95 flat 0 | share of real coasts smoother: 100%
+83008 rain 842 land 93 height 576 rugged 21 hilly 49 flat 22 | share of real coasts smoother: 31%
+83009 rain 239 land 44 height 590 rugged 43 hilly 64 flat 18 | share of real coasts smoother: 79%
+83010 rain 1301 land 67 height 561 rugged 29 hilly 66 flat 10 | share of real coasts smoother: 43%
+83011 rain 232 land 48 height 666 rugged 58 hilly 82 flat 3 | share of real coasts smoother: 92%
+83012 rain 1556 land 58 height 566 rugged 26 hilly 46 flat 21 | share of real coasts smoother: 39%

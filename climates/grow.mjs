@@ -49,7 +49,7 @@ if(batch==='list'){
  const name='fleet-results/'+arg;
  const save=(suffix,a)=>fs.writeFileSync(name+'.'+suffix+'.gz',gzipSync(Buffer.from(a.buffer)));
  save('h',heights);
- const rain=makeRain(CN,CDX)(toCoarse(f.g,f.h),place.classes);
+ const rain=w.S.weather(toCoarse(f.g,f.h),place.classes);
  const wet=new Float32Array(12*CN*CN);
  rain.forEach((a,i)=>wet.set(a,i*CN*CN));
  assert(wet.every(x=>Number.isFinite(x)&&x>=0));

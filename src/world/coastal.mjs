@@ -1,3 +1,6 @@
+import {stormFactor} from './storm.mjs';
+import {atmosphere} from './transect.mjs';
+import sources from './supply-weather.json' with {type:'json'};
 // The solver works with the sea on the left. Reflect east-side wind vectors
 // into that frame, then reflect all output layers back for north-up display.
 import {history} from './margin.mjs';
@@ -13,7 +16,13 @@ export function coast(seed,library,control={}){
  const place=east?{...record,classes:record.classes.map(([m,d,...a])=>[m,(360-d)%360,...a]),
    wind:record.wind.map(a=>a.map((_,i)=>a[(8-i)%8]))}:record;
  const plan=history(seed);
- const setting=(r,n,p)=>Object.assign(past(r,n,p,plan),{outside:{records:donor.records}});
+ const setting=(r,n,p)=>{
+   const S=past(r,n,p,plan);
+   S.outside={records:donor.records};
+   if(control.storm!==false)S.storm=stormFactor;
+   if(control.supply!==false)S.weather=atmosphere(sources[record.key],S.inland);
+   return S;
+ };
  return {plan,place,donor:donor.key,setting,east};
 }
 export function orient(a,east,width=800){

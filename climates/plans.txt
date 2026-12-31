@@ -1,0 +1,16 @@
+in 83000 in in Mexican fold belt Northland to Taupo
+na 83000 na in Mexican fold belt Northland to Taupo
+cl 83000 cl in Mexican fold belt Northland to Taupo
+no 83000 no in Mexican fold belt Northland to Taupo
+83001 83001 cl cl Tell–Rif Izu-Bonin
+83002 83002 vn vn New Caledonia Izu-Bonin
+83003 83003 pt pt New Caledonia Izu-Bonin
+83004 83004 in in Laramide Honshu
+83005 83005 mx mx Southern Tibet Tonga
+83006 83006 vn vn Tell–Rif East Java
+83007 83007 pe pe Southern Tibet Honshu
+83008 83008 ru ru New Caledonia Izu-Bonin
+83009 83009 na na Southern Tibet East Java
+83010 83010 or or Laramide East Java
+83011 83011 pe pe Sevier Izu-Bonin
+83012 83012 ca ca Patagonia Northland to Taupo

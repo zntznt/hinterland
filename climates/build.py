@@ -75,7 +75,7 @@ for r in coasts:
  # Frame centre one quarter sheet inland, no search for large rivers.
  lo=shore+sign*483.2/4/scale
  exec('for _ in [0]:\n'+crossings)
- assert Z[point(q,float(r['offshore']))]!=Z[point(q,float(r['offshore']))],r
+ assert np.isnan(Z[point(q,float(r['offshore']))]),r
  years=json.load(open(root/(r['key']+'.air')))
  km=[10,30,50,80,125,175,250,390]
  i,j=point(q,shore)
@@ -83,7 +83,10 @@ for r in coasts:
  # Stop at the first other sea instead of borrowing another continent's winter.
  start=xs[np.argmin(abs(xs-j))]
  last=start
- while 0<=last+sign<W and np.isfinite(Z[i,last+sign]):last+=sign
+ # Cross mainland fjords and offshore islands at the native forcing scale.
+ if r['key'] in ('nz','jp','mg'):
+  while 0<=last+sign<W and np.isfinite(Z[i,last+sign]):last+=sign
+ else:last=int(xs[-1] if sign==1 else xs[0])
  pts=[(i//3,int(np.clip(point(q,shore+sign*dist/scale)[1],min(start,last),max(start,last)))//3) for dist in km]
  vals=lambda field:[field[ix].round(3).tolist() for ix in pts]
  p=dict(key=r['key'],name=r['name'],lat=q,sea=r['sea'],km=km,temp=vals(sl),range=vals(dtr),lapse=[6.5]*12,**years,records=out[-1][3])

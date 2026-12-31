@@ -1,6 +1,5 @@
-import heapq
 """Reduce the observation decade to game inputs. See SOURCES.md."""
-import csv,json,sys
+import heapq,csv,json,sys
 from pathlib import Path
 import numpy as np
 from netCDF4 import Dataset

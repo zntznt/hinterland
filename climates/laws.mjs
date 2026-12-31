@@ -21,7 +21,12 @@ function measure(h){
   k.push(a.A[i]**.45*(h[i]-a.fill[a.down[i]])/a.len[i]);
  return [median(rel),median(k)];
 }
-const rows=[];
+const verify=process.argv.includes('--check-rain');
+const area=verify?(await import('./area.mjs')).makeLem:makeLem;
+const rows=verify?fs.readFileSync('climates/river.csv','utf8').trim().split('\n').slice(1).filter(x=>x.includes(',current,')).map(x=>{
+ const fields=fs.readFileSync('climates/river.csv','utf8').split('\n')[0].split(',');
+ return Object.fromEntries(x.split(',').map((v,i)=>[fields[i],isNaN(+v)?v:+v]));
+}):[];
 for(const [key,lat,rock,u] of [['taiwan',23.7,'slate',5],['akaishi',35.65,'sandstone',4],['ardennes',50.2,'slate',.06],['ardennes',50.2,'slate',.2]]){
  const path='climates/raw/'+key;
  const initial=new Float64Array(fs.readFileSync(path+'.h').buffer);
@@ -29,12 +34,13 @@ for(const [key,lat,rock,u] of [['taiwan',23.7,'slate',5],['akaishi',35.65,'sands
  const observed=measure(initial),P=mean(rain)*12;
  const R=initial.map(z=>runoff(P,temp.reduce((e,t,i)=>e+thirst(t-6.5*z/1000,range[i],lat,i),0))/1000);
  for(const [law,n,K] of [['current',2.3,NUM.K],['A2',1.63,.07e-6],['A4',1,1.4e-6]]){
+  if(verify&&law==='current')continue;
   const h=initial.slice(),rise=h.map((_,i)=>gate[i]?0:u);
-  const lem=makeLem({nx,ny,dx,n,G:1,far,gate,lakeFloor:'shared'});
+  const lem=area({nx,ny,dx,n,G:1,far,gate,lakeFloor:'shared'});
   const coeff=h.map(()=>K*2*ROCK[rock].weak);
   let events=0,pre;
   for(let j=0;j<119;j++){
-   lem.step(h,1000,{rise,rock:coeff,runoff:law==='current'?R:null,open:gate,beforeSlides:()=>{pre=h.slice()}});
+   lem.step(h,1000,{rise,rock:coeff,runoff:verify||law==='current'?R:null,open:gate,beforeSlides:()=>{pre=h.slice()}});
    for(let i=0;i<N;i++)if(h[i]<pre[i])events++;
   }
   assert(h.every(Number.isFinite));
@@ -50,4 +56,4 @@ for(const law of ['current','A2','A4']){
  scores.push({law,err,avg:mean(err),worst:Math.max(...err),pass});
 }
 console.log(scores);
-fs.writeFileSync('climates/river.csv',[Object.keys(rows[0]),...rows.map(r=>Object.values(r).map(v=>typeof v==='number'?+v.toFixed(6):v))].join('\n')+'\n');
+fs.writeFileSync(verify?'climates/river-rain.csv':'climates/river.csv',[Object.keys(rows[0]),...rows.map(r=>Object.values(r).map(v=>typeof v==='number'?+v.toFixed(6):v))].join('\n')+'\n');

@@ -1,3 +1,6 @@
 base fleet-8e539128b9f64083
 paired fleet-58a5342d31ab4dec
 isolated fleet-c7640de16b7e44b8
+0 fleet-107eb8e272ef48b8
+6 fleet-b7904f5e1b6b4aa8
+12 fleet-ec7be46fa26f4d27

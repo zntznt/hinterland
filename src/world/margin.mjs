@@ -71,6 +71,7 @@ export function history(seed,recent=true){
    for(const [start,end,rate] of bolivia){
      add('collision','backarc',[[start,end]],angles.arc);
      events.at(-1).km=(start-end)*rate;
+     events.at(-1).datedRate=rate;
    }
  }
  const unknown=missing(span,[...arcs,...rifts,...inversion,...hiatus]);

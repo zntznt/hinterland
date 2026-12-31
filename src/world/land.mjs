@@ -262,11 +262,11 @@ export function rising(ground, t, out, g, broad, wide, dt) { // wide: only what 
     const a=endpoints[j-1],b=endpoints[j];
     if(b<=a)continue;
     const slice=active.filter(e=>!(e.peak||e.marker)||(e.from<=a&&e.to>=b));
-    const thrusts=slice.filter(e=>e.peak);
+    const thrusts=slice.filter(e=>e.peak&&!e.dated);
     for(const e of slice){
       const weight=(b-a)/dt;
       for(let i=0;i<out.length;i++)if(e.U[i]){
-        const factor=e.peak?allowance(thrusts,ground.shortening,i):1;
+        const factor=e.peak&&!e.dated?allowance(thrusts,ground.shortening,i):1;
         const lift=e.U[i]*factor*weight;
         out[i]+=e.held&&broad?lift*room(fromCoarse(broad,g.X[i],g.Y[i]),e.held):lift;
       }
@@ -345,7 +345,7 @@ export function growLand(seed, place, setting, { log = () => {}, dx = CELL, step
   inspect?.(0, {g, h});
   const inner = landward(g, L.ground.inland), open = doors(g, h, gate), into = noInflow(N), edge = []; for (let i = 0; i < N; i++) if (inner[i]) open[i] = 0;
   for (let i = 0; i < N; i++) { const x = i % nx, y = i / nx | 0; if (x === 0 || y === 0 || x === nx - 1 || y === ny - 1) edge.push(i); }
-  const lem = makeLem({ keys:g.keys, nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into, lakeFloor:'shared', forwardOnly }), spread = makeSea(g, gate, into);
+  const lem = makeLem({ keys:g.keys, nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into, inlandSpill:S.spill&&{indices:perimeter(g).filter(i=>inner[i]),stats:S.spill[g.dx]}, lakeFloor:'shared', forwardOnly }), spread = makeSea(g, gate, into);
   const W = F64(N), rise = F64(N), rock = F64(N), run = F64(N).fill(.5), before = F64(N), bent = F64(N), first = Float64Array.from(h), brought = F64(N);
   const rain = makeRain(CN, CDX), year = yearly(place.classes), bend = makeBend(S.Te), dt = S.years / steps, erode = NUM.K * (1 + G), last = F64(CN * CN), move = F64(CN * CN);
 
@@ -464,7 +464,7 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets
     // inland during low water. Prefer the lowest non-inlet on the rim.
     if (!drains && lowest >= 0) { fallback = lowest; open[lowest] = 1; }
   };
-  const lem = makeLem({ keys:g.keys, nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into, lakeFloor:'shared', movingSills, projectedWet, forwardOnly }), spread = makeSea(g, gate, into, inner, marineLimit), brought = F64(N);
+  const lem = makeLem({ keys:g.keys, nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into, inlandSpill:S.spill&&{indices:perimeter(g).filter(i=>inner[i]),stats:S.spill[g.dx]}, lakeFloor:'shared', movingSills, projectedWet, forwardOnly }), spread = makeSea(g, gate, into, inner, marineLimit), brought = F64(N);
   // the crust goes on answering here as it did in growth: the push fades under a heavy belt, and the ground bends under the change in load
   const bend = makeBend(S.Te), sag = () => Float64Array.from(bend(toCoarse(g, h.map(weigh)))), bent = F64(N); let was = sag(), since = 0, clock = begin, broad = w.broad;
   const answer = () => {

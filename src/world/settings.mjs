@@ -272,7 +272,7 @@ export function past(r, n, place, plan) {
     // when an earlier event is inserted. Equal axis names reuse one curved trace.
     const axes = new Map(), ids = new Set();
     let oldest = Infinity;
-    for (const { id, type, start, end, strike, km, trace = id } of plan.events) {
+    for (const { id, type, start, end, strike, km, datedRate, trace = id } of plan.events) {
       if (!id || ids.has(id) || !(start <= oldest && start > end && end >= 0 && start * 1e6 <= years) ||
           !Number.isFinite(strike) || !['arc', 'collision', 'rift'].includes(type)) throw Error('Invalid episode ' + id);
       ids.add(id); oldest = start;
@@ -286,6 +286,7 @@ export function past(r, n, place, plan) {
       if (axis && axis.angle !== angle) throw Error('Inconsistent trace ' + trace);
       if (type === 'rift') rift(angle, 0, begin, until, id, random, axis.line);
       else episode(random, stream(plan.seed, 'slip ' + id), type === 'collision' ? .5 : .9, begin, until, angle, axis?.line, undefined, km);
+      if(type==='collision' && plan.useDated!==false && datedRate)eps.at(-1).dated=true;
     }
   }
   let locate;
@@ -332,7 +333,7 @@ export function past(r, n, place, plan) {
     // Flat beds were laid at sea level or just under it, so the land begins there, on whatever swell the mantle then held up.
     first: (x, y) => { const u = inland(x, y); return heave0(x, y) + (u < 0 ? sea(u) : H.oldStands * inOld(x, y) * smooth(-2e3, 2.5e4, u) + 12 + 25 * n(x, y, 2e4) * smooth(0, 3e4, u) + 6 * n(x, y, 5e3)); },
     on: (g, still, since = 0) => { // still: the ground has finished moving; since: nothing that ended before is needed
-      const N = g.N, f = () => new Float64Array(N), lidT = f(), fo = f(), old = f(), top = f(), inl = f(), base = [], rises = eps.map((e, k) => ({ k, marker:e.marker, peak:e.peak, rate:!still && parallel && e.heave && e.to>=since ? f() : null, wide: e.wide, held: e.held, faults: e.faults, from: e.from, to: e.to, U: e.to < since ? null : f() }));
+      const N = g.N, f = () => new Float64Array(N), lidT = f(), fo = f(), old = f(), top = f(), inl = f(), base = [], rises = eps.map((e, k) => ({ k, marker:e.marker, dated:e.dated, peak:e.peak, rate:!still && parallel && e.heave && e.to>=since ? f() : null, wide: e.wide, held: e.held, faults: e.faults, from: e.from, to: e.to, U: e.to < since ? null : f() }));
       for (let i = 0; i < N; i++) { const x = g.X[i], y = g.Y[i]; lidT[i] = lid(x, y); fo[i] = fold(x, y); old[i] = inOld(x, y); top[i] = oldBody(x, y); inl[i] = inland(x, y); base[i] = bases[block(x, y)](x, y); if (!still) eps.forEach((e, k) => { if (rises[k].U) rises[k].U[i] = e.U(x, y); if(rises[k].rate) rises[k].rate[i]=e.heave(x,y); }); }
       const book = () => ({ cover: cover.list, fold: foldBeds.list, lid: lidT, fo, old, top, base, firm: Float32Array.from({ length: N }, (_, i) => firm(g.X[i], g.Y[i])), volcanic: Uint8Array.from({ length: N }, (_, i) => volcanic(g.X[i], g.Y[i])) }); // what lies where, for the search for ores
       return { shortening, rises: rises.filter(e => e.U), inland: inl, book, rock: (i, d) => d < lidT[i] ? cover(d) || ROCK.shale : d > top[i] ? ROCK.granite : old[i] > .1 && fo[i] + d < 8800 ? foldBeds(Math.max(0, fo[i] + d)) || base[i] : base[i] };

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {gzipSync} from 'node:zlib';
+import {atmosphere} from '../src/world/transect.mjs';
 const library=JSON.parse(fs.readFileSync('src/world/coasts.json'));
 import {stormFactor} from '../src/world/storm.mjs';
 const [batch,arg]=process.argv.slice(2);
@@ -18,7 +19,15 @@ function spec(id){
  assert(test||seeds.includes(seed));
  const run=coast(seed,library,test?{weather:key(id),donor:key('in')}:undefined);
  const original=run.setting;
- run.setting=(...a)=>Object.assign(original(...a),{storm:arm==='storm'||arm==='both'?stormFactor:undefined});
+ run.setting=(...a)=>{
+  const S=original(...a);
+  if(arm==='storm'||arm==='both')S.storm=stormFactor;
+  if(arm==='rain'||arm==='both'){
+   const sites=JSON.parse(fs.readFileSync('src/world/supply-weather.json'))[run.place.key];
+   S.weather=atmosphere(sites,S.inland);
+  }
+  return S;
+ };
  return {seed,...run};
 }
 if(batch==='list'){
@@ -53,7 +62,7 @@ if(batch==='list'){
  const name='fleet-results/'+arm+'-'+arg;
  const save=(suffix,a)=>fs.writeFileSync(name+'.'+suffix+'.gz',gzipSync(Buffer.from(a.buffer)));
  save('h',heights);
- const rain=makeRain(CN,CDX)(toCoarse(f.g,f.h),place.classes);
+ const rain=(w.S.weather??makeRain(CN,CDX))(toCoarse(f.g,f.h),place.classes);
  const wet=new Float32Array(12*CN*CN);
  rain.forEach((a,i)=>wet.set(a,i*CN*CN));
  assert(wet.every(x=>Number.isFinite(x)&&x>=0));

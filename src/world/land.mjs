@@ -356,7 +356,7 @@ export function growLand(seed, place, setting, { log = () => {}, dx = CELL, step
   for (let i = 0; i < N; i++) { const x = i % nx, y = i / nx | 0; if (x === 0 || y === 0 || x === nx - 1 || y === ny - 1) edge.push(i); }
   const lem = makeLem({ keys:g.keys, nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into, storm:S.storm,inlandSpill:inlandBoundary(S,g,inner), lakeFloor:'shared', forwardOnly }), spread = makeSea(g, gate, into);
   const W = F64(N), rise = F64(N), rock = F64(N), run = F64(N).fill(.5), before = F64(N), bent = F64(N), first = Float64Array.from(h), brought = F64(N);
-  const rain = makeRain(CN, CDX), year = yearly(place.classes), bend = makeBend(S.Te), dt = S.years / steps, erode = NUM.K * (1 + G), last = F64(CN * CN), move = F64(CN * CN);
+  const rain = S.weather ?? makeRain(CN, CDX), year = yearly(place.classes), bend = makeBend(S.Te), dt = S.years / steps, erode = NUM.K * (1 + G), last = F64(CN * CN), move = F64(CN * CN);
 
   // Hand off on a completed marine update. The last sea-level intervals
   // occupy part of the fine pass, inside the declared age of the landscape.

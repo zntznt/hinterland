@@ -12,7 +12,7 @@ const moistLapse = (T, p) => { const r = .622 * es(T) / (p - es(T)); return GR *
 export function makeRain(n, dx) {
   const fft = makeFft(n), k = waves(n, dx), l = waves(n, dx).map(v => -v); // rows run south
   const N = n * n, hr = new Float64Array(N), hi = new Float64Array(N), pr = new Float64Array(N), pi = new Float64Array(N), I = new Float64Array(N);
-  return function rain(h, classes, months = 12) {
+  return function rain(h, classes, months = 12, signed, component) {
     const out = Array.from({ length: months }, () => new Float64Array(N));
     for (const [mo, dir, hours, U, W, T0, lapse, P0] of classes) {
       const gam = lapse / 1000, u = -U * Math.sin(dir * Math.PI / 180), v = -U * Math.cos(dir * Math.PI / 180);
@@ -31,6 +31,10 @@ export function makeRain(n, dx) {
         const nr = -hi[q], ni = hr[q]; pr[q] = z * (nr * er + ni * ei); pi[q] = z * (ni * er - nr * ei);
       }
       fft(pr, pi, true);
+      // For source downscaling, expose the untruncated terrain anomaly
+      // at the coarse cell before adding background precipitation.
+      if (signed) { signed(pr, mo, dir, hours); continue; }
+      const sideSum=component && dir>0 && dir<180 ? component[mo%months] : null;
       // spend the vapour while walking downwind
       const flux = W * U * 3600, swap = Math.abs(v) > Math.abs(u), main = swap ? -v : u, side = swap ? u : -v; // grid steps: x east, y south
       const at = swap ? (a, b) => a * n + b : (a, b) => b * n + a, fwd = main > 0, sl = side / Math.abs(main), step = dx * Math.hypot(1, sl), sum = out[mo % months];
@@ -40,10 +44,11 @@ export function makeRain(n, dx) {
           const q = at(a, b); let lost = 0; // water lost upwind, beyond what the height alone has already taken
           if (j) {
             const src = Math.min(n - 1, Math.max(0, b - sl)), i0 = Math.min(src | 0, n - 2), w = src - i0, q0 = at(prev, i0), q1 = at(prev, i0 + 1);
-            const e = z => I[z] + Math.max(0, Math.max(pr[z] * 3600 + P0, 0) - P0) * step;
+            const e = z => I[z] + Math.max(0, Math.max(pr[z] * 3600 + P0, 0) - Math.max(P0,0)) * step;
             lost = e(q0) * (1 - w) + e(q1) * w;
           }
-          I[q] = lost; sum[q] += Math.max(pr[q] * 3600 + P0, 0) * Math.min(1, Math.exp(Math.max(h[q], 0) / Hw - lost / flux)) * hours;
+          I[q] = lost; const amount = Math.max(pr[q] * 3600 + P0, 0) * Math.min(1, Math.exp(Math.max(h[q], 0) / Hw - lost / flux)) * hours;
+          sum[q]+=amount; if(sideSum) sideSum[q]+=amount;
         }
       }
     }

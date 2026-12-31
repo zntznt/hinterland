@@ -1,0 +1,15 @@
+seed,dated,event,median_km,max_km
+2113,false,recent,90,96.24698393996097
+2113,false,interior-collision-38,0,20
+2113,false,backarc-collision-25,38.235352138005,40
+2113,false,backarc-collision-17,7.283145719038357,30
+2113,false,backarc-collision-11,25,25
+2113,false,backarc-collision-5,17.5,17.5
+2113,false,backarc-collision-1.5,7.500000000000001,7.500000000000001
+2113,true,recent,183.79999999999998,191.28913318732575
+2113,true,interior-collision-38,0,20
+2113,true,backarc-collision-25,64.23539159184838,67.2
+2113,true,backarc-collision-17,10.196404006653701,42
+2113,true,backarc-collision-11,77,77
+2113,true,backarc-collision-5,21,21
+2113,true,backarc-collision-1.5,18.6,18.6

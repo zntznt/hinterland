@@ -1,0 +1,3 @@
+seed,dated,source,rate,active,ceiling,median,maximum,demand
+2113,false,NE Japan,5,28,140,92.064822,115.628562,230.572404
+2113,true,NE Japan,5,28,245.8,184.444642,210.900205,230.572404

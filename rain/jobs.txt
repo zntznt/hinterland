@@ -1,1 +1,6 @@
 storm-0 fleet-8d0dc7ae199f4b2a
+storm-8 fleet-7949e68030ee448b
+rain-0 fleet-62fbba2d24f34faa
+rain-8 fleet-0cce84366e72476d
+both-0 fleet-8843f330bb5c4f4e
+both-8 fleet-17f110f6e15d49b7

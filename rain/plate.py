@@ -26,7 +26,8 @@ MORE = [('land', 'land', S.pct), ('flat', 'high flat', S.pct), ('zones', 'climat
 S.HERE, S.TABLE, S.STATS, S.source = HERE, HERE/'results.csv', [MAIN, MORE], lambda kind, land: f'{kind}-{land}'
 
 SIZE = S.SIZE+'one pixel per cell.'
-NOTES = ['Yearly rain is the average over land. Mean height averages dry ground only.',
+NOTES = ['Rain supply uses NASA POWER daily data for 1991–2020. Original weather uses 2011–2020.',
+         'Yearly rain is the average over land. Mean height averages dry ground only.',
          'Ruggedness is the share of 8 × 8 cell blocks, each 4.8 km across, that hold at least 600 m of dry relief.',
          'Only blocks more than 60% dry are counted.',
          'River steepness is ksn, which allows for drainage area. A higher number means steeper rivers for their size.']

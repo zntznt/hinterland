@@ -1,0 +1,21 @@
+key,name,lat,lon,sea,offshore
+ec,Ecuador,0,-80.1,W,-81.5
+pe,Peru,-12,-77.1,W,-78.5
+in,Konkan,17,73.2,W,72
+na,Namibia,-23,14.5,W,13
+cl,Central Chile,-33,-71.6,W,-73
+pt,Portugal,39,-9.4,W,-11
+or,Oregon,44.4,-124.1,W,-126
+nz,Westland,-43.5,169.7,W,168
+ca,British Columbia,52,-128.5,W,-130.5
+no,Western Norway,60,5,W,3
+br,Bahia,-14,-38.9,E,-37.5
+vn,Vietnam,16,108.3,E,110
+mg,Madagascar,-18,49.4,E,51
+mx,Veracruz,19.2,-96.1,E,-94.7
+za,KwaZulu-Natal,-30,30.9,E,32.5
+au,New South Wales,-34,151.2,E,153
+jp,Pacific Honshu,36,140.6,E,142
+us,New Jersey,40,-74,E,-72.5
+ru,Primorye,44,135.5,E,137
+lb,Labrador,55,-59,E,-57

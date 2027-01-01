@@ -239,6 +239,34 @@ const weigh = v => v > 0 ? v : v * (1 - NUM.water / NUM.crust); // ground under 
 // How fast each point rises at this moment: the sum of everything then going on.
 // A belt pushed up grows heavy: its rise fades as the weight of its broad height nears the force that pushes it.
 const room = (z, most) => Math.max(0, 1 - Math.max(0, z) / most);
+// Spectral response to one metre of lower crust replacing mantle.
+// Subtract its own displacement from subsequent surface loads. The fine
+// pass inherits the accumulated displacement in its initial reference.
+function rootSupport(S,g,bend,ground,open,gate){
+  if(!S.root)return null;
+  const load=F64(CN*CN);
+  for(let i=0;i<load.length;i++){
+    const x=(i%CN+.5-CN/2)*CDX+SHEET.w/2,y=((i/CN|0)+.5-CN/2)*CDX+SHEET.h/2;
+    if(S.root.inside(x,y))load[i]=(NUM.mantle-NUM.crust)/NUM.crust;
+  }
+  const field=bend(load),unit=Float64Array.from(g.X,(x,i)=>fromCoarse(field,x,g.Y[i]));
+  let added=0;
+  return {
+    step(t,dt,broad,rise){
+      const dz=S.root.advance(t,dt,ground.rises,e=>{
+        let allowed=0,requested=0;
+        for(let i=0;i<g.N;i++)if(e.U[i]){
+          requested+=e.U[i];
+          if(!open[i]&&!gate[i])allowed+=e.U[i]*(broad?room(fromCoarse(broad,g.X[i],g.Y[i]),e.held):1);
+        }
+        return requested>0?allowed/requested:0;
+      });
+      if(dz)for(let i=0;i<g.N;i++)rise[i]+=unit[i]*dz;
+      added+=dz;
+    },
+    displacement:i=>unit[i]*added
+  };
+}
 function spreadOver(a, wide) { // mean over a square of that width
   const r = Math.max(1, Math.round(wide / CDX / 2)); for (const [p, q] of [[1, CN], [CN, 1]]) { const o = Float64Array.from(a); for (let y = 0; y < CN; y++) for (let x = 0; x < CN; x++) { let s = 0; for (let d = -r; d <= r; d++) s += o[y * q + ((x + d + CN) % CN) * p]; a[y * q + x * p] = s / (2 * r + 1); } }
   return a;
@@ -360,6 +388,7 @@ export function growLand(seed, place, setting, { log = () => {}, dx = CELL, step
 
   // Hand off on a completed marine update. The last sea-level intervals
   // occupy part of the fine pass, inside the declared age of the landscape.
+  const support=rootSupport(S,g,bend,L.ground,open,gate);
   stop ??= Math.floor(Math.min(steps * (1 - NUM.polish), (S.years - iceYears) / dt) / every) * every;
   if (!Number.isInteger(stop) || stop <= 0 || stop > steps) throw new RangeError('Invalid coarse history length');
   const back = float(L.ground.rises || [], g, bend); settleFaults(L.ground.rises || [], back, g);
@@ -386,6 +415,7 @@ export function growLand(seed, place, setting, { log = () => {}, dx = CELL, step
     rising(L.ground, (t + .5) * dt, U, g, broad, false, dt); rising(L.ground, (t + .5) * dt, W, g, null, true, dt);
     for (let i = 0; i < N; i++) if (gate[i]) U[i] = W[i]; else if (open[i]) U[i] = leave(h[i], W[i], rock[i] / (1 + G), lem.Q[i], dt, S.storm) / dt; // the way out rises with the country around it and is cut down by its river
     for (let i = 0; i < N; i++) { rise[i] = U[i] * dt + bent[i]; before[i] = h[i]; }
+    support?.step(t*dt,dt,broad,rise);
     lem.step(h, dt, { rise, rock, runoff: run, keep, open });
     L.settle(h, before, rise, (t + 1) * dt, lem.lake);
     for (let i = 0; i < N; i++) if (lem.wet[i]) brought[i] += lem.sedIn[i];
@@ -395,7 +425,7 @@ export function growLand(seed, place, setting, { log = () => {}, dx = CELL, step
       for (const i of edge) if (gate[i]) { const x = i % nx, y = i / nx | 0, j = Math.min(ny - 2, Math.max(1, y)) * nx + Math.min(nx - 2, Math.max(1, x)); h[i] = Math.min(.01, h[i] + h[j] - before[j]); } // the sea bed beyond fills as the bed just inside does
       L.settle(h, before, null, (t + 1) * dt); brought.fill(0);
       if (S.burst) L.burst((t + 1 - every) * dt, dt * every, h);
-      const load = toCoarse(g, h.map((v, i) => weigh(v) - weigh(first[i]))), sunk = bend(load); // ground under water is partly held up by it
+      const load = toCoarse(g, h.map((v, i) => weigh(v) - weigh(first[i]) - (support?.displacement(i)??0))), sunk = bend(load); // ground under water is partly held up by it
       for (let i = 0; i < CN * CN; i++) { move[i] = -(sunk[i] - last[i]) / every; last[i] = sunk[i]; }
       for (let i = 0; i < N; i++) bent[i] = fromCoarse(move, g.X[i], g.Y[i]);
       broad = wider(g, h);
@@ -475,7 +505,7 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets
   };
   const lem = makeLem({ keys:g.keys, nx, ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into, storm:S.storm,inlandSpill:inlandBoundary(S,g,inner), lakeFloor:'shared', movingSills, projectedWet, forwardOnly }), spread = makeSea(g, gate, into, inner, marineLimit), brought = F64(N);
   // the crust goes on answering here as it did in growth: the push fades under a heavy belt, and the ground bends under the change in load
-  const bend = makeBend(S.Te), sag = () => Float64Array.from(bend(toCoarse(g, h.map(weigh)))), bent = F64(N); let was = sag(), since = 0, clock = begin, broad = w.broad;
+  const bend = makeBend(S.Te), support=rootSupport(S,g,bend,L.ground,open,gate), sag = () => Float64Array.from(bend(toCoarse(g, support?h.map((v,i)=>weigh(v)-support.displacement(i)):h.map(weigh)))), bent = F64(N); let was = sag(), since = 0, clock = begin, broad = w.broad;
   const answer = () => {
     const is = sag(), move = is.map((v, i) => (was[i] - v) / since); was = is; since = 0; broad = wider(g, h);
     for (let i = 0; i < N; i++) { bent[i] = fromCoarse(move, g.X[i], g.Y[i]); }
@@ -496,6 +526,7 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets
       if (!keep) refreshShore(sea);
       rising(L.ground, clock + dt / 2, now, g, broad, false, dt);
       for (let i = 0; i < N; i++) { if (open[i] || gate[i]) now[i] = 0; rock[i] = w.erode * L.kind(i).weak; rise[i] = (now[i] + bent[i]) * dt; before[i] = h[i]; }
+      support?.step(clock,dt,broad,rise);
       // Live views, valid only for this callback. Never reroute to observe.
       const note = record && (stage => record({stage, epoch, part:t % divisions, divisions,
         clock, dt, sea, h, rise, rock, bent, lem, L, open, gate, fallback, into, g}));

@@ -1,0 +1,5 @@
+Nagano end SWE [0 0 0 0 0 0 0 0 0 0 0 0]
+jp ('temp_error', 1.69) ('temp_flat', 7.465) ('precip_error', 63.735) ('precip_flat', 34.06) ('months_agree', 10.5)
+mx ('temp_error', 0.84) ('temp_flat', 1.9900000000000002) ('precip_error', 37.58) ('precip_flat', 99.055) ('months_agree', 11.0)
+Alsea 861.695392 865.056028852224 5871.681230627344
+records 360 obs [91.7 76.9 67.1 46.2 23.1 12.9  5.6  3.2  3.4  9.7 41.4 90.9] modeled [50.2 48.7 38.7 26.5 12.9  6.7  3.2  1.6  0.8  0.9 18.9 41.8] r 0.9827842725323139

@@ -25,7 +25,7 @@ if(batch==='list'){
  assert(['before','trial','comb'].includes(arm));
  fs.mkdirSync('fleet-results',{recursive:true});
  console.log(process.version,process.platform);
- const todo=arm==='comb'?[84004]:seeds.slice(0,arm==='before'?10:9);
+ const todo=arm==='comb'?[84004,86011]:seeds.slice(0,arm==='before'?10:9);
  async function work(){
   while(todo.length){
    const id=todo.shift();
@@ -71,7 +71,7 @@ if(batch==='list'){
  const name='fleet-results/'+arm+'-'+arg;
  const save=(suffix,a)=>fs.writeFileSync(name+'.'+suffix+'.gz',gzipSync(Buffer.from(a.buffer)));
  save('h',heights);
- if(arm==='trial'&&seed===86011){
+ if(arm!=='before'&&seed===86011){
   const grid=shift?{...f.g,X:f.g.X.map(x=>x-shift)}:f.g;
   const ids=orient(nearest(grid,Uint32Array.from({length:grid.N},(_,i)=>i),800,500,483200,302000),east);
   const out=new Float32Array(12*5*100000);

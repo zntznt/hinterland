@@ -9,3 +9,7 @@ iid P(X<=1) 0.23360858797795547
 85002 Western Mexico 446.269
 85006 Western Mexico 403.034
 pin604,1812,nearest [213.  100.5   0. ]
+worlds outside South America, land > 50 25 444
+worlds outside South America, land > 75 10 430
+real outside South America, land > 50 36 624
+real outside South America, land > 75 18 791

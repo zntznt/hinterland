@@ -20,3 +20,7 @@ for r in boxes('worlds'):
  vals.append([pin(h),pin(z),pin(np.repeat(np.repeat(z,3,0),3,1))])
  if r['margin'] in ['Central Andes','Western Mexico']:print(r['seed'],r['margin'],r['mean'])
 print('pin604,1812,nearest',np.median(vals,axis=0))
+for src in ['worlds','real']:
+ for limit in [50,25]:
+  subset=[r for r in boxes(src) if (src=='real' or r['arm']=='all') and float(r['sea'])<limit and r['arm']!='sam' and r.get('margin')!='Central Andes']
+  print(src,'outside South America, land >',100-limit,len(subset),round(np.median([float(r['mean']) for r in subset])))

@@ -24,3 +24,14 @@ print('Alsea',g['area'],g['target'],g['offset'])
 q=np.array([line.split()[-3:] for line in open('year/raw/river') if line.startswith('USGS')],float)
 p=np.array(g['pred']);obs=np.array([q[q[:,1]==m,2].mean() for m in range(1,13)])*.3048**3
 print('records',len(q),'obs',obs.round(1),'modeled',p.round(1),'r',np.corrcoef(obs,p)[0,1])
+assert len(q)==360
+for key in ('jp','mx'):
+ country=[r for r in rows if r['key']==key]
+ for j in ('temp','precip'):
+  print(key,j,sum(r[j+'_error'] for r in country)<sum(r[j+'_flat'] for r in country))
+ print(key,'growing',sum(r['months_agree'] for r in country)>6*len(country))
+print('range',np.ptp(d['Mito_47629']['pred']['temp'])>np.ptp(d['Veracruz_76692']['pred']['temp']))
+winter=[11,0,1];summer=[5,6,7]
+snow=np.array(d['Nagano_47610']['pred']['snow'])
+print('snow',snow[winter].mean()>0 and snow[summer].max()==0)
+print('flow',np.corrcoef(obs,p)[0,1]>0 and all(v[winter].mean()>v[summer].mean() for v in [p,obs]))

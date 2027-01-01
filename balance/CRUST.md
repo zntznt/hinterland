@@ -1,0 +1,15 @@
+# Shortening · gate not passed
+
+[Rule before extraction](LOCK.md) · [Owner script output](reproduction.txt) · [Calculations](gate.py)
+
+Ten phases on five worlds give 9.4–10.3 km² per horizontal kilometre. The strike taper cancels between section and stack. Integrating the two truncated flanks gives 9.72 km equivalent thickness before clipping or limiting. At 35 km that leaves about 72% outside the surface term. The sixth seed has nonparallel phases, so the script's rate-array filter skips it. This is a kinematic proxy for vertical displacement. It has no conserved lower crust and no sink accounting.
+
+**The gate did not establish a transferable retained area.** None of the three yielded an independent closed budget meeting the rule. This is insufficient evidence for the correction, not evidence that crust vanishes.
+
+* [Tien Shan, Methods and Fig. 2](https://doi.org/10.1038/s41467-022-30795-6). Imaged 24,200 km² less 475 km × 40 km gives 5,200 km² excess. The 85 km minimum from Moho length implies at least 3,400 km². It is compatible but neither a surface restoration nor an upper bound. The 130 km value is precisely 5,200/40. Using it again as input guarantees agreement. Strain is dispersed in the interior and localized at the margins.
+* [West-central Pyrenees, Teixell Fig. 9 and text](https://webs.uab.cat/ateixell/wp-content/uploads/sites/96/2016/09/26.-Teixell98Pyr.pdf). The 75–80 km restorations of a previously thinned margin give basement area 5,040–5,105 km² versus 4,200 in the two plates and prism. The 840–905 km² deficit is used to infer a subducted lower-crustal continuation. Reflection imaging only traces part of that continuation. The deficit is not independent measurement of loss. It also is not the full added area.
+* [NW Zagros, sections 4–6](https://www.cambridge.org/core/journals/geological-magazine/article/crustalscale-crosssections-across-the-nw-zagros-belt-implications-for-the-arabian-margin-reconstruction/CA917CAAF9F7548DD8F86A7BFA9269AA). Foreland Moho 42 ± 2 km, maximum 56 ± 2 km beneath the internal side. The 149 km basement estimate comes from area restoration, 180 km from a different cover pin. The independent 21 km fold restoration spans only the outer belt. Multiplying the 31 km discrepancy by foreland thickness would introduce 1,240–1,364 km² before any bending.
+
+[Simões et al. Taiwan](https://doi.org/10.1029/2006JB004824) model two interior underplating windows and about 76% of incoming material subducting, retaining the equivalent of about the upper 7 km. This regional model is not a universal loss percentage. Neither the old 14 km scale nor a universal deep width follows from these sections.
+
+No root or force-limit change. The current rate allowance reduces requested shortening before stacking. The separate height-dependent room multiplier attenuates the surface term without booking its difference. Do not count either as known loss. A future ledger would first separate requested and permitted slip, then book all permitted area as shallow, deep or measured export. No deep placement, density or retained fraction was fitted. No height table was used.

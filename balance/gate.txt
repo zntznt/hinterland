@@ -1,0 +1,4 @@
+vertical area / horizontal km 9.725681933352483 unrepresented at 35 0.7221233733327862
+Tien Shan 5200 equivalent 130.0 Moho lower bound 3400
+Pyrenees residuals [840, 905]
+Zagros cover vs basement discrepancy at foreland T [1240, 1364]

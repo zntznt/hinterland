@@ -17,7 +17,7 @@ export function coast(seed,library,control={}){
    wind:record.wind.map(a=>a.map((_,i)=>a[(8-i)%8]))}:record;
  const plan=history(seed);
  const setting=(r,n,p)=>{
-   const S=past(r,n,p,plan);
+   const S=past(r,n,p,plan,control.distances);
    S.outside={records:donor.records};
    if(control.storm!==false)S.storm=stormFactor;
    if(control.supply!==false)S.weather=atmosphere(sources[record.key],S.inland);

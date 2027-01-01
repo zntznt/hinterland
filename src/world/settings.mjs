@@ -1,3 +1,4 @@
+import {metricLine} from './distance.mjs';
 import {matchMarker} from './marker.mjs';
 import {buildCone} from './edifice.mjs';
 import {totals} from './records.mjs';
@@ -6,7 +7,7 @@ import {section,budget} from './shortening.mjs';
 // What each kind of crust does. A setting says how fast rock rises where and when, what lies under
 // the ground, and what the surface looked like when the story begins. It never says what the land looks like now.
 // Numbers marked gap are stand-ins until research/45-crust-numbers.md has them.
-import { SHEET } from './land.mjs';
+import { SHEET, CN, CDX } from './land.mjs';
 import { ROCK, NUM, num } from './numbers.mjs';
 import { stream } from './rng.mjs';
 import { strata, field, sag, floor, DEEPEST } from './beds.mjs';
@@ -155,7 +156,7 @@ function belt(r, n, angle, off) {
 }
 // The first setting draw on a planned active margin is its inherited age.
 export const marginYears=seed=>Math.min(140e6,M.edgeAge(stream(seed,'setting')));
-export function past(r, n, place, plan) {
+export function past(r, n, place, plan, distances=plan?.coastal?'all':'legacy') {
   const cap=budget(stream(plan?.seed??r.seed,'belt budget'));
   const shortening=plan?.uncappedControl?null:(plan?.shortening??cap.rate);
   const marginAngle=plan?.margin?stream(plan.seed,'margin orientation').between(-.75,.75):undefined;
@@ -183,11 +184,15 @@ export function past(r, n, place, plan) {
   };
   // 4. the sea tears open, along stretches of rift thrown sideways from each other
   const shoreA = marginAngle ?? r.between(-.75, .75), xs = r.between(.1, .42) * wide, cs = Math.cos(shoreA), ss = Math.sin(shoreA), cuts = []; { let v = -6e5; while (v < 6e5) { const L = H.riftLong(r) * r.between(.4, 1); cuts.push([v, r.normal() * 26e3, r.normal() * .16]); v += L; } }
-  const inland = (x, y) => {
+  const label = (x, y) => {
     const a = (x - xs) * cs + (y - SHEET.h / 2) * ss, v = -(x - xs) * ss + (y - SHEET.h / 2) * cs + 9e3 * n(x, y, 4e4); let k = 0; while (k < cuts.length - 1 && cuts[k + 1][0] < v) k++;
     const at = q => { const c = cuts[Math.max(0, Math.min(cuts.length - 1, q))]; return c[1] + (v - c[0]) * c[2]; }, e = k < cuts.length - 1 ? smooth(cuts[k + 1][0] - 14e3, cuts[k + 1][0], v) : 0;
     return a - (at(k) * (1 - e) + at(k + 1) * e) + rough(n, x, y, 10e3, 6e4);
   };
+  // The zero line is inherited. Only its metric, not the random draws,
+  // changes. Extend the line past both the land and the weather grid.
+  const shore = distances==='all' ? metricLine(label,wide/2,SHEET.h/2,CN*CDX,604,0) : null;
+  const inland = !shore ? label : (x,y)=>Math.sign(label(x,y))*shore(x,y);
   M.edgeHigh(r); // ponytail: old draw kept, so the rest of the land stays the same
   if (!plan?.margin) rift(oldA + .35 * r.normal(), r.between(-.1, .55) * wide, years * .02, Math.min(years * .8, 32e6), 'a failed rift'); // rifts follow old belts
   // Crust under strain breaks into blocks: faults of measured length and spacing, each dropping or lifting as much as its length allows,
@@ -306,10 +311,10 @@ export function past(r, n, place, plan) {
     }
     if(!candidates.length)throw Error('No inherited shore');
     const centre=candidates[Math.floor(q.fraction*candidates.length)];
-    let anchor;
+    let anchor,cross;
     const onset=years-q.windows[0][0]*1e6;
     const field=(x,y)=>!anchor?0:(q.end-anchor.start)/(q.active*1e6)*
-      (1-smooth(0,500*q.width,Math.abs(inland(x,y)-anchor.u)))*
+      (1-smooth(0,500*q.width,cross(x,y)))*
       (1-smooth(0,500*q.length,Math.abs(along(x,y)-anchor.v)));
     locate=(ground,g,h,t,dt)=>{
       if(S.datum||t+dt<=onset||t>onset+1e-4)return false;
@@ -317,6 +322,11 @@ export function past(r, n, place, plan) {
         (x,y)=>Math.hypot(inland(x,y)/q.width,(along(x,y)-centre)/q.length));
       if(!anchor){S.datum={omitted:true};return false;}
       anchor.u=inland(anchor.x,anchor.y);anchor.v=along(anchor.x,anchor.y);
+      // Follow the actual inherited contour through the matched point.
+      // Its along coordinate remains a projection on the unit strike.
+      cross=distances==='legacy' ? (x,y)=>Math.abs(label(x,y)-anchor.u)
+        : metricLine(label,anchor.x,anchor.y,Math.hypot(SHEET.w,SHEET.h)+500*q.width);
+      S.bandDistance=cross;
       for(const e of ground.rises)if(e.marker)
         for(let i=0;i<g.N;i++)e.U[i]=field(g.X[i],g.Y[i]);
       S.datum={...anchor,dx:g.dx,earlyYears:onset-t,forcing:field(anchor.x,anchor.y)*q.active*1e6};
@@ -329,7 +339,7 @@ export function past(r, n, place, plan) {
   // For nonparallel belts use the sum of peak demands as a conservative bound.
   const parallel = new Set(plan?.events.filter(e=>e.type==='collision').map(e=>e.strike)).size <= 1;
   const volcanic = (x, y) => +arcs.some(test => test(x, y));
-  const S = { name: names.join(', '), key: 'past', Te: r.between(18e3, 55e3), years, inland,
+  const S = { name: names.join(', '), key: 'past', Te: r.between(18e3, 55e3), years, inland, marginLabel:label,
     // Flat beds were laid at sea level or just under it, so the land begins there, on whatever swell the mantle then held up.
     first: (x, y) => { const u = inland(x, y); return heave0(x, y) + (u < 0 ? sea(u) : H.oldStands * inOld(x, y) * smooth(-2e3, 2.5e4, u) + 12 + 25 * n(x, y, 2e4) * smooth(0, 3e4, u) + 6 * n(x, y, 5e3)); },
     on: (g, still, since = 0) => { // still: the ground has finished moving; since: nothing that ended before is needed

@@ -3,7 +3,7 @@ import { makeRain, thirst, seaLevelTemp, lapse, runoff, snowy, melts } from './c
 import { NUM } from './numbers.mjs';
 import { CN, CDX, toCoarse, fromCoarse, channelDepth } from './land.mjs';
 export function water(f) {
-  const { g, h, L, place, lem } = f, N = g.N, F = () => new Float64Array(N), rainM = makeRain(CN, CDX)(toCoarse(g, h), place.classes, 12);
+  const { g, h, L, place, lem } = f, N = g.N, F = () => new Float64Array(N), rainM = (f.S?.weather ?? makeRain(CN, CDX))(toCoarse(g, h), place.classes, 12);
   const rain = F(), temp = F(), E = F(), run = F(), lake = F(), warm = F(), firn = F();
   const months = Array.from({ length: 36 }, F); // rain, thirst of the air, warmth
   for (let i = 0; i < N; i++) {

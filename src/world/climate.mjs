@@ -61,7 +61,7 @@ export function yearly(classes) {
   for (const c of classes) { const a = by.get(c[1]) || [0, c[1], 0, 0, 0, 0, 0, 0], h = c[2]; a[2] += h; for (let k = 3; k < 8; k++) a[k] += c[k] * h; by.set(c[1], a); }
   return [...by.values()].map(a => a.map((v, k) => k > 2 ? v / a[2] : v));
 }
-const DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31], MID = [17, 47, 75, 105, 135, 162, 198, 228, 258, 288, 318, 344];
+export const DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31], MID = [17, 47, 75, 105, 135, 162, 198, 228, 258, 288, 318, 344];
 // Sunlight at the top of the air, mm of evaporation a day (FAO 56).
 export function sun(lat, m) {
   const p = lat * Math.PI / 180, j = MID[m], dr = 1 + .033 * Math.cos(2 * Math.PI * j / 365), d = .409 * Math.sin(2 * Math.PI * j / 365 - 1.39);

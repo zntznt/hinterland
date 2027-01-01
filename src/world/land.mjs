@@ -1,3 +1,4 @@
+import {seasons} from './seasons.mjs';
 import {allowance} from './shortening.mjs';
 // The land: crust, time, water and weather. Nothing here says where a mountain or a valley goes.
 // A setting raises rock at measured speeds; rivers fed by the drawn sky cut it; the crust bends
@@ -457,6 +458,21 @@ export function externalSupply(w, inIt) {
 }
 
 // The last act at a finer grain: valleys the coarse grid could not hold, then the ice-age sea falls and returns.
+// Allocate monthly maps on first access. Both a fresh world and a restored
+// one use the same supply as growth, even if water() has not been called.
+function withYear(f){
+ let saved;
+ Object.defineProperty(f,'seasons',{get(){
+  if(saved)return saved;
+  const {S,place,g,h,L}=f;
+  const P=(S.weather??makeRain(CN,CDX))(toCoarse(g,h),place.classes,12);
+  saved=seasons({...f,dx:g.dx,km:i=>L.ground.inland[i]/1000,
+   latitude:i=>place.lat+(SHEET.h/2-g.Y[i])/111320,
+   precip:(m,i)=>fromCoarse(P[m],g.X[i],g.Y[i])});
+  return saved;
+ }});
+ return f;
+}
 export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets = true, drainExposed = true, normalRim = false, southRows = 0, padding, substeps = 1, iceSubsteps = substeps, routing = 'interval', feedback = 'interval', movingSills = false, projectedWet = false, forwardOnly = false, nonlinear, inspect, beforeSolve, record, marineLimit = 'off' } = {}) {
   // Diagnostic runs must stay inside the coarse interpolation domain.
   if (!Number.isSafeInteger(southRows) || southRows < 0) throw new RangeError('Invalid south extension');
@@ -568,7 +584,7 @@ export function finish(w, dx = 604, { log = () => {}, polish = 30, inciseOutlets
   refreshShore(0);
   w.sky(h, g, L.ground, run); lem.route(h, 0, run, open);
   log(`finished at ${dx} m in ${Date.now() - T0} ms`);
-  return { g, h, run, L, lem, S, place, open, gate, broad, worn, into, elapsed: clock, outletM3: { delivered, eroded }, marineM3: spread.ledger };
+  return withYear({ g, h, run, L, lem, S, place, open, gate, broad, worn, into, elapsed: clock, outletM3: { delivered, eroded }, marineM3: spread.ledger });
 }
 // A finished land takes a minute to grow and a moment to read back: these few layers are all of it.
 export const KEPT = ['h', 'run', 'open', 'gate', 'worn', 'gone', 'loose', 'lava'];
@@ -612,7 +628,7 @@ export function revive(seed, place, setting, dx, kept) {
     L.surface(i);
   }
   const lem = makeLem({ keys:g.keys, nx: g.nx, ny: g.ny, dx, n: N_EXP, G, far: g.far, gate, bed: channelDepth, inflow: into }); lem.route(h, 0, run, open); lem.memory = kept.memory;
-  return { g, h, run, L, lem, S, place, open, gate, worn, into };
+  return withYear({ g, h, run, L, lem, S, place, open, gate, worn, into });
 }
 export { climb, THETA };
 

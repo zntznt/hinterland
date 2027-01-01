@@ -1,3 +1,3 @@
 band-0 fleet-acf119cea4df456b
 band-12 fleet-4efa9447edca4b6f
-all-0 fleet-54c8c86cd11c4979 pending-status
+all-0 fleet-54c8c86cd11c4979

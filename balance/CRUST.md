@@ -2,7 +2,7 @@
 
 [Rule before extraction](LOCK.md) · [Owner script output](reproduction.txt) · [Calculations](gate.py)
 
-Ten phases on five worlds give 9.4–10.3 km² per horizontal kilometre. The strike taper cancels between section and stack. Integrating the two truncated flanks gives 9.72 km equivalent thickness before clipping or limiting. At 35 km that leaves about 72% outside the surface term. The sixth seed has nonparallel phases, so the script's rate-array filter skips it. This is a kinematic proxy for vertical displacement. It has no conserved lower crust and no sink accounting.
+Ten phases on five worlds give 9.4–10.3 km² per horizontal kilometre. The strike taper cancels between section and stack. Integrating the two truncated flanks gives 9.73 km equivalent thickness before clipping or limiting. At 35 km that leaves about 72% outside the surface term. The sixth seed has nonparallel phases, so the script's rate-array filter skips it. This is a kinematic proxy for vertical displacement. It has no conserved lower crust and no sink accounting.
 
 **The gate did not establish a transferable retained area.** None of the three yielded an independent closed budget meeting the rule. This is insufficient evidence for the correction, not evidence that crust vanishes.
 

@@ -1,6 +1,7 @@
 import {coast} from '../src/world/coastal.mjs';
 import {growLand,finish,regionalCorrections,CN,CDX,toCoarse} from '../src/world/land.mjs';
-import {frame} from '../src/world/coastal.mjs';
+import {nearest} from '../src/world/raster.mjs';
+import {frame,orient} from '../src/world/coastal.mjs';
 import {makeRain} from '../src/world/climate.mjs';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
@@ -24,7 +25,7 @@ if(batch==='list'){
  assert(['before','trial','comb'].includes(arm));
  fs.mkdirSync('fleet-results',{recursive:true});
  console.log(process.version,process.platform);
- const start=Number(batch.split('-')[1]);const todo=arm==='comb'?[84004]:seeds.slice(0,arm==='before'?10:9);
+ const todo=arm==='comb'?[84004]:seeds.slice(0,arm==='before'?10:9);
  async function work(){
   while(todo.length){
    const id=todo.shift();
@@ -70,6 +71,26 @@ if(batch==='list'){
  const name='fleet-results/'+arm+'-'+arg;
  const save=(suffix,a)=>fs.writeFileSync(name+'.'+suffix+'.gz',gzipSync(Buffer.from(a.buffer)));
  save('h',heights);
+ if(arm==='trial'&&seed===86011){
+  const grid=shift?{...f.g,X:f.g.X.map(x=>x-shift)}:f.g;
+  const ids=orient(nearest(grid,Uint32Array.from({length:grid.N},(_,i)=>i),800,500,483200,302000),east);
+  const out=new Float32Array(12*5*100000);
+  let p=0;
+  for(const month of f.seasons.months)for(const key of ['temperature','rain','snow','flow','growing']){
+   const a=month[key];
+   assert(a.every(Number.isFinite));
+   for(let y=0;y<500;y+=2)for(let x=0;x<800;x+=2){
+    let sum=0,n=0;
+    for(const j of [0,1,800,801]){
+     const i=ids[y*800+x+j];
+     if(f.lem.wet[i])continue;
+     sum=key==='flow'?Math.max(sum,a[i]):sum+a[i];n++;
+    }
+    out[p++]=n?(key==='flow'?sum:sum/n):NaN;
+   }
+  }
+  save('year',out);
+ }
  if(trace.length)fs.writeFileSync(name+'.trace.gz',gzipSync(JSON.stringify(trace)));
  const rain=(w.S.weather??makeRain(CN,CDX))(toCoarse(f.g,f.h),place.classes);
  const wet=new Float32Array(12*CN*CN);

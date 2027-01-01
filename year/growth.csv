@@ -1,0 +1,10 @@
+seed,margin,climate,before,trial,sea_pct,identical,passed
+86011,Central Andes,no,1013.72,2247.59,25.27,False,True
+86037,Central Andes,na,1352.06,2386.99,22.79,False,True
+86040,Central Andes,pt,1005.3,no ocean,0,False,False
+86009,Western Mexico,za,319.49,319.49,39.08,True,True
+86010,Western Mexico,us,416.7,416.7,20.36,True,True
+86019,Western Mexico,or,446.51,446.51,32.16,True,True
+86001,Izu-Bonin,mg,470.48,470.48,15.78,True,True
+86002,Tonga,na,897.63,897.63,13.64,True,True
+86003,East Java,mx,514.77,514.77,16.59,True,True

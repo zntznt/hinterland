@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {history} from '../src/world/margin.mjs';
-import {bolivia,width,thickness} from '../src/world/bolivia.mjs';
+import {bolivia,width,thickness} from './bolivia.mjs';
 const p=history(86011),years=p.minimumYears;
 const phases=p.events.filter(e=>e.trace==='backarc'&&e.type==='collision').map(e=>({
  retroarc:true,from:years-e.start*1e6,to:years-e.end*1e6,peak:e.km*1000/((e.start-e.end)*1e6)

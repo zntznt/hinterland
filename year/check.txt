@@ -1,0 +1,11 @@
+sam 21 17 1620.16
+cam 11 5 881.62
+cas 4 2 944.61
+rest 91 1 352.48
+iid P(X<=1) 0.23360858797795547
+84007 Western Mexico 375.067
+84011 Central Andes 694.673
+85001 Western Mexico 419.022
+85002 Western Mexico 446.269
+85006 Western Mexico 403.034
+pin604,1812,nearest [213.  100.5   0. ]

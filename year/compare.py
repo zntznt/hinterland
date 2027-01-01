@@ -31,5 +31,5 @@ for seed in (86011,86037,86040,86009,86010,86019,86001,86002,86003):
  rows.append(dict(seed=seed,margin=r['plan']['younger'],climate=r['place'],before=round(a,2),trial=round(b,2),sea_pct=round(r['ocean']/4000,2),identical=eq,passed=ok))
 export('growth',rows)
 print('Gate',all(r['passed'] for r in rows))
-months=np.fromfile(d/'trial-86011.year','<f4').reshape(12,5,250,400)
+months=np.fromfile(d/'comb-86011.year','<f4').reshape(12,5,250,400)
 export('monthly',[dict(month=m+1,temperature=round(float(np.nanmean(t)),2),rain=round(float(np.nanmean(p)),2),snow=round(float(np.nanmean(s)),2),max_flow=round(float(np.nanmax(q)),2),growing_pct=round(float(np.nanmean(g)*100),2)) for m,(t,p,s,q,g) in enumerate(months)])

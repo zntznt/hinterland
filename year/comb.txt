@@ -1,0 +1,8 @@
+normal 100 total, creep, uplift, remainder [10.93  6.13] [20.25  6.08] [3.61 4.72] [11.94  2.7 ]
+normal 400 total, creep, uplift, remainder [91.09 34.5 ] [123.22  36.47] [14.53 18.7 ] [43.07 10.68]
+normal 760 total, creep, uplift, remainder [265.65  48.3 ] [371.34  60.4 ] [18.84 24.63] [131.76  25.4 ]
+flip 100 total, creep, uplift, remainder [3.48 8.17] [3.48 6.15] [3.61 4.72] [1.05 1.37]
+flip 400 total, creep, uplift, remainder [10.58 23.4 ] [15.79 32.46] [14.53 18.7 ] [ 9.92 14.39]
+flip 760 total, creep, uplift, remainder [65.98 36.84] [81.82 74.65] [18.84 24.63] [29.7 61. ]
+before parent [265.65  48.3 ] finished [40.18 11.8 ]
+comb parent [13.32 17.92] finished [3.11 4.49]

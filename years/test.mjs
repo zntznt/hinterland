@@ -21,3 +21,14 @@ assert.deepEqual(x,read(-10,inputs));
 assert.equal(x.months[0].precipitation[0],(x.sourceYear-1900)*10);
 assert.equal(x.months[0].flow[0]*2,x.months[0].flow[1]);
 console.log('Time addressing, water balance, coherent climate and routed discharge passed.');
+import {climateReader} from '../src/world/years.mjs';
+import library from '../src/world/coasts.json' with {type:'json'};
+for(const place of library){
+ const reader=await climateReader(83001,place.key);
+ const r=reader(7,{...inputs,place,latitude:()=>place.lat});
+ assert(r.sourceYear>=1901&&r.sourceYear<=2024);
+ for(const m of r.months)for(const [key,a] of Object.entries(m)){
+  assert(a.every(x=>Number.isFinite(x)&&(key==='temperature'||x>=0)),place.key+' '+key);
+ }
+}
+console.log('All coast modules loaded with finite fields');

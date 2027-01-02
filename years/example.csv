@@ -1,0 +1,4 @@
+case,year,source,precipitation_mm,temperature_C,rain_mm,peak_pack_mm,max_mean_flow_m3s,growing_months
+normal,53,1954,265.44,16.25,254.40,2.43,7.65,4.05
+drought,37,2019,132.27,17.01,129.24,0.60,1.36,1.66
+wet,67,1987,538.35,16.75,517.82,4.52,218.29,5.39

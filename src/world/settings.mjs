@@ -1,3 +1,4 @@
+import {ventClock} from './vents.mjs';
 import {metricLine} from './distance.mjs';
 import {matchMarker} from './marker.mjs';
 import {buildCone} from './edifice.mjs';
@@ -256,15 +257,17 @@ export function past(r, n, place, plan, distances=plan?.coastal?'all':'legacy') 
       const gap = M.vents(r), band = M.band(r);
 
       arcs.push((x, y) => Math.abs(distance(x, y) - line) < band / 2 ? 1 : 0);
-      vents = { from:begin,to:until,line,band,angle,weight:(x,y)=>{ const d=Math.abs(distance(x,y)-line)/band;return d>=.5?0:Math.cos(Math.PI*d)**2; },rate: 1.5e6 * gap / 1e6, place: () => { for (let q = 0; q < 60; q++) { const x = r.between(-7e4, wide + 7e4), y = r.between(-7e4, SHEET.h + 7e4); if (Math.abs(distance(x, y) - line) < band / 2) return [x, y]; } } };
+      const pad=70000;
+      const births=ventClock(r,begin,until,wide+2*pad,SHEET.h+2*pad,band,gap,
+       (x,y)=>Math.abs(distance(x-pad,y-pad)-line)<band/2);
+      vents = {from:begin,to:until,line,band,angle,
+       weight:(x,y)=>{const d=Math.abs(distance(x,y)-line)/band;return d>=.5?0:Math.cos(Math.PI*d)**2;},
+       births,pad};
     }
     names.unshift(tag);
     if (vents) {
-      let next = begin;
       bursts.push((t, span, h, lava, g, sparse, exposed) => {
-        for (; next < t + span && (!plan || next < until); next += -Math.log(1 - r.u()) * vents.rate) {
-          const p = vents.place(); if (p) cone(r, p, h, lava, g, sparse, exposed);
-        }
+        vents.births(t+span,(x,y)=>cone(r,[x-vents.pad,y-vents.pad],h,lava,g,sparse,exposed));
       });
       sources.push({...vents,emit:bursts.at(-1)});
     }

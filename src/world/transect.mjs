@@ -2,8 +2,8 @@
 // Interpolate forcing responses, not a target rain total. Keep monthly
 // weather for finished maps and the original directional grouping for growth.
 import {makeRain,yearly} from './climate.mjs';
-import {CN as n,CDX as dx,SHEET} from './land.mjs';
-export function atmosphere(sites,inland){
+import {CN,CDX,SHEET} from './land.mjs';
+export function atmosphere(sites,inland,n=CN,dx=CDX){
  const N=n*n,run=makeRain(n,dx);
  const weights=sites.map(()=>new Float64Array(N));
  for(let i=0;i<N;i++){

@@ -1,0 +1,9 @@
+rain vs isolated peak density rho -0.368
+arcMyr vs isolated peak density rho 0.132
+mean vs isolated peak density rho 0.295
+rugged vs isolated peak density rho 0.678
+land [  0.     2.03   5.04  10.89 124.15] 295
+sub [ 6.69 11.27 15.18 20.68 23.32] 5
+rain third 1 land peaks, old, median old/land area per full frame 536 393 38.6
+rain third 2 land peaks, old, median old/land area per full frame 405 261 34.9
+rain third 3 land peaks, old, median old/land area per full frame 277 109 13.0

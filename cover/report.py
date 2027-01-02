@@ -1,6 +1,6 @@
 import csv,numpy as np
 data=list(csv.DictReader(open('cover/validation.csv')))
-with open('cover/summary.csv','w') as f:
+with open('cover/climate-summary.csv','w') as f:
  w=csv.writer(f,lineterminator='\n');w.writerow('period measure n actual_median generated_median inside90 median_absolute_error iid_error'.split())
  for p in ['recent','century','descriptive']:
   for m in ['dry','wet','duration','longest','worst','temperature']:

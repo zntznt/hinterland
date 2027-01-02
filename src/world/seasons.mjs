@@ -9,7 +9,7 @@ export function workspace(){
 // Solve December carry-in exactly. For the snow reservoir, ending
 // snow is max(start + annual net, largest nonnegative suffix of net).
 // Any permanent annual accumulation moves to ice at the year boundary.
-export function balance(a){
+export function balance(a,state){
  const {temp:T,precip:P,rain,pet:E,snow,liquid,grow,flow,surplus}=a;
  let total=0,pack=0;
  for(let m=0;m<12;m++){
@@ -20,6 +20,8 @@ export function balance(a){
  }
  a.ice=Math.max(0,total);
  pack-=a.ice;
+ if(state?.ready)pack=state.pack;
+ let perennial=pack;
  // The soil map for a full cycle is min(c, b+s*x) at initial water x.
  const capacity=155;
  let c=capacity,b=0,s=1;
@@ -27,21 +29,29 @@ export function balance(a){
   pack+=P[m]-rain[m];
   const thaw=Math.min(pack,3*DAYS[m]*Math.max(0,T[m]));
   snow[m]=pack-=thaw;
+  perennial=Math.min(perennial,pack);
   liquid[m]=rain[m]+thaw;
   const net=liquid[m]-E[m];
   if(net>=0){b+=net;c=Math.min(capacity,c+net);}
   else{const f=Math.exp(net/capacity);b*=f;c*=f;s*=f;}
  }
  let soil=s<1?Math.min(c,b/(1-s)):c,storage=0;
+ if(state?.ready){soil=state.soil;storage=state.store;}
  for(let m=0;m<12;m++){
   grow[m]=+(T[m]>5 && liquid[m]+soil>E[m]/2);
   const net=liquid[m]-E[m];
   if(net>=0){const next=soil+net;surplus[m]=Math.max(0,next-capacity);soil=Math.min(next,capacity);}
   else{soil*=Math.exp(net/capacity);surplus[m]=0;}
-  storage=.5*(storage+surplus[m]);
+  flow[m]=storage=.5*(storage+surplus[m]);
+ }
+ if(state?.ready){
+  // Snow surviving the whole year moves into permanent ice.
+  a.ice=perennial;state.pack=pack-perennial;state.soil=soil;state.store=storage;
+  return a;
  }
  storage/=1-.5**12;
  for(let m=0;m<12;m++)flow[m]=storage=.5*(storage+surplus[m]);
+ if(state){state.ready=true;state.pack=pack-a.ice;state.soil=soil;state.store=storage;}
  return a;
 }
 export function climateAt(a,place,km,height,lat,precip,i){
@@ -52,7 +62,7 @@ export function climateAt(a,place,km,height,lat,precip,i){
  }
  return balance(a);
 }
-export function seasons({place,h,lem,into,dx,km,latitude,precip}){
+export function seasons({place,h,lem,into,dx,km,latitude,precip},cell=climateAt){
  const months=Array.from({length:12},()=>({
   temperature:new Float32Array(h.length),precipitation:new Float32Array(h.length),
   rain:new Float32Array(h.length),snow:new Float32Array(h.length),flow:new Float32Array(h.length),
@@ -60,7 +70,7 @@ export function seasons({place,h,lem,into,dx,km,latitude,precip}){
  }));
  const ice=new Float32Array(h.length),a=workspace(),vol=dx*dx/1000;
  for(let i=0;i<h.length;i++){
-  climateAt(a,place,km(i),h[i],latitude(i),precip,i);
+  cell(a,place,km(i),h[i],latitude(i),precip,i);
   if(!lem.wet[i])ice[i]=a.ice;
   for(let m=0;m<12;m++){
    const f=months[m];

@@ -16,7 +16,7 @@ def read(k):
   except ValueError:pass
  return result
 p,t=read('PRCP'),read('TAVG')
-rows=[];used=set();blocks=[]
+rows=[];extra=[];used=set();blocks=[]
 for r in csv.DictReader(open('climates/coasts.csv')):
  k=r['key'];lat=float(r['lat']);lon=float(r['lon']);sgn=1 if r['sea']=='W' else -1
  c=111.32*np.cos(np.radians(lat))
@@ -27,14 +27,14 @@ for r in csv.DictReader(open('climates/coasts.csv')):
  dy,dx=np.meshgrid((np.arange(512)-255.5)*2,(np.arange(512)-255.5)*2,indexing='ij')
  sample(uniform_filter(a,(round(120/111.32),round(120/c))),lat-dy/111.32,x0+sgn*dx/c).tofile(d/(k+'.fine'))
  off=len(rows)
- for id,y,x,z in sorted(p.keys()&t.keys()):
+ for id,y,x,z in sorted(p,key=lambda a:(a not in t,a)):
   X=(x-x0)*sgn*c;Y=(lat-y)*111.32
   if abs(X)>241.6 or abs(Y)>151 or (x,y) in used:continue
   used.add((x,y))
   az=np.arange(8)[:,None]*np.pi/4;km=np.arange(1,61)
   ray=sample(a,y+km*np.sin(az)/111.32,x-sgn*km*np.cos(az)/c).max(1)>z+300
   group='basin' if ray.all() else 'lee' if ray[0] else 'sea'
-  rows.append(dict(id=id,key=k,X=X,Y=Y,z=z,lat=y,group=group,P=p[id,y,x,z],T=t[id,y,x,z]))
+  (rows if (id,y,x,z) in t else extra).append(dict(id=id,key=k,X=X,Y=Y,z=z,lat=y,group=group,P=p[id,y,x,z],T=t.get((id,y,x,z))))
  print(k,len(rows)-off)
  def grid(tag):return np.fromfile(old/(k+'.'+tag),'f').reshape(500,800)
  h=grid('h');ref=grid('obs');sim=grid('supply')
@@ -48,6 +48,9 @@ seen={'00047629','00047610','00076692','00076687'}
 eligible=[r for r in rows if r['id'] not in seen]
 test={digest(r) for r in eligible[1::2]}
 for r in rows:r['split']='test' if digest(r) in test else 'dev'
+extra.sort(key=lambda r:(r['key'],r['group'],digest(r)))
+for i,r in enumerate(extra):r['split']='extra-test' if i%2 else 'extra-dev'
+rows+=extra
 (d/'stations.json').write_text(json.dumps(rows))
 with open('years/membership.csv','w') as f:
  w=csv.writer(f,lineterminator='\n');w.writerow(['coast','group','split','digest'])

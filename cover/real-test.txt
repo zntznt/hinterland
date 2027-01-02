@@ -1,0 +1,5 @@
+Jan orientation r 0.9958709637307473
+Jan orientation r 0.2816172816182257
+valid 639 952
+represented 20 wins 14 accuracy 0.5211267605633803 constant B 0.23630672926447574 macro 0.4776562569523711 constant macro 0.125
+Pass True

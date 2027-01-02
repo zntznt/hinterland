@@ -3,6 +3,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 from scipy.ndimage import map_coordinates, uniform_filter1d
+sys.dont_write_bytecode=True
 sys.path[:0]=['balance','check','rain']
 from metrics import assess,score,strip,rain_grid
 d=Path('years/raw')
@@ -21,7 +22,7 @@ def scan(h):
  v,t,axis,x,y=max(best)
  return dict(comb=round(float(v),3),line_median=round(float(t),3),direction=['NS','EW'][axis],x=x,y=y)
 def grid(h):return h[:498,:798].reshape(166,3,266,3).mean((1,3))
-def realboxes():
+def realboxes(raw=False):
  im=Image.open('../30-climates/climates/raw/etopo.tif')
  for r in csv.DictReader(open('balance/real.csv')):
   lat,lon=float(r['lat']),float(r['lon'])
@@ -33,6 +34,9 @@ def realboxes():
   a=np.array(im.crop((l,t,min(l+w,im.width),b)),dtype='f')
   if a.shape[1]<w:a=np.c_[a,np.array(im.crop((0,t,w-a.shape[1],b)),dtype='f')]
   h=map_coordinates(a,np.meshgrid(y-t,x-np.floor(x.min()),indexing='ij'),order=1)
+  if raw:
+   yield r,h
+   continue
   yield dict(sample='real',seed=r['seed'],margin=r['arm'],key='',mean=r['mean'],rugged=r['rugged'],sea=r['sea'],ocean604=r['ocean604'],pin=int(strip(grid(h),1).sum()),largest1=r['largest1'],largest3=r['largest3'],rain=r['rain'],**scan(h))
 def lands(sample,folder):
  for p in sorted(folder.glob('all-*.json')):

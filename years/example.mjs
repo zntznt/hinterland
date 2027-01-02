@@ -11,7 +11,7 @@ const json=p=>JSON.parse(fs.readFileSync(p));
 const read=(s,T=Float32Array)=>new T(fs.readFileSync(name+s).buffer);
 const {place,east}=coast(seed,json('src/world/coasts.json'));
 const {shift}=json(name+'json'),g=makeGrid(604,30000);
-g.N=g.nx*g.ny;
+for(const k of ['X','Y'])assert.deepEqual(Float32Array.from(g[k]),read(k));
 const order=read('order',Int32Array),P=read('rain');
 const f=withYear(seed,{h:read('height'),place,g,L:{ground:{inland:read('km')}},into:{Q:read('Q')},
  lem:{order,count:order.length,wet:read('wet',Uint8Array),down:read('down',Int32Array)},

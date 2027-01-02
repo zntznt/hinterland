@@ -1,0 +1,2 @@
+climate boxes kinds 20 [3. 5. 8.] rho 0.7763605969193674
+climate boxes mixed 20 [ 0.88   19.0415 35.829 ] rho 0.3488721804511278

@@ -1,0 +1,5 @@
+Evaluating 36411 locations
+generated kinds 36 [1. 5. 7.] rho 0.6572792331833393
+generated mixed 36 [ 0.    21.714 46.321] rho 0.4678550752979098
+real kinds 127 [0. 3. 8.] rho 0.47123996582719946
+real mixed 119 [ 0.    15.931 47.826] rho 0.22785958883838445

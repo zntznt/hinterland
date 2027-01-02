@@ -432,7 +432,7 @@ export function externalSupply(w, inIt) {
 // The last act at a finer grain: valleys the coarse grid could not hold, then the ice-age sea falls and returns.
 // Allocate monthly maps on first access. Both a fresh world and a restored
 // one use the same supply as growth, even if water() has not been called.
-function withYear(seed,f){
+export function withYear(seed,f){
  let saved,params,reader;
  function inputs(){
   if(params)return params;

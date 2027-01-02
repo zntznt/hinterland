@@ -1,3 +1,4 @@
+import {early} from './era.mjs';
 import {seasons} from './seasons.mjs';
 import {allowance} from './shortening.mjs';
 // The land: crust, time, water and weather. Nothing here says where a mountain or a valley goes.
@@ -433,6 +434,7 @@ export function externalSupply(w, inIt) {
 // Allocate monthly maps on first access. Both a fresh world and a restored
 // one use the same supply as growth, even if water() has not been called.
 export function withYear(seed,f){
+ f.place=early(f.place);
  let saved,params,reader;
  function inputs(){
   if(params)return params;
